@@ -8,6 +8,8 @@ export interface ProcRule {
   sourceType: ProcSourceType
   trigger: string | null
   note: string
+  /** The log never says "proc". Weapon hits with no cast stay inferred. */
+  inferred?: boolean
 }
 
 export interface AbilityRow {
@@ -58,6 +60,7 @@ export interface ProcRow {
   count: number
   /** Ranks seen on the proc spell itself, not the buff that grants it. */
   ranks: number[]
+  inferred: boolean
   damage: number
   healing: number
   ppm: number
@@ -182,11 +185,14 @@ export class Session {
   private recentEvents: { t: number; ev: LogEvent; inFight: boolean }[] = []
   private rules: Map<string, ProcRule>
 
-  constructor(character: string, rules: ProcRule[], links?: BuffProcIndex) {
+  constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
     this.character = character || "You"
     this.rules = new Map(rules.map((r) => [spellKey(r.name), r]))
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
+    this.notProcs = new Set([...(notProcs || [])].map((name) => spellKey(name)))
   }
+
+  private notProcs: Set<string>
 
   setProcRule(rule: ProcRule) {
     this.rules.set(spellKey(rule.name), rule)
@@ -205,7 +211,7 @@ export class Session {
   }
 
   apply(ev: LogEvent) {
-    ev = interpretEvent(ev, this.links)
+    ev = interpretEvent(ev, this.links, this.buffRanks)
     if (ev.kind === "zone") {
       this.closeFight()
       this.zone = ev.zone
@@ -255,8 +261,8 @@ export class Session {
       return
     }
     if (ev.kind === "exaltation") {
-      this.addProc(this.session, ev.item, "item", ev.item, "The item's exaltation line. It does not include a damage number.", 0, 0)
-      if (this.fight) this.addProc(this.fight, ev.item, "item", ev.item, "The item's exaltation line. It does not include a damage number.", 0, 0)
+      this.addProc(this.session, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
+      if (this.fight) this.addProc(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
       this.noteRecent(ev.t, ev, true)
       return
     }
@@ -315,6 +321,13 @@ export class Session {
 
   fightSummaries(): FightSummary[] {
     return this.fights.map((f, i) => this.summarize(f, i + 1))
+  }
+
+  /** The fight that is still open, if the last hit has not gone quiet. */
+  openFightId(): number | null {
+    if (!this.fight) return null
+    const idx = this.fights.indexOf(this.fight)
+    return idx < 0 ? null : idx + 1
   }
 
   detail(id: number | "session"): Detail {
@@ -512,19 +525,24 @@ export class Session {
   }
 
   private considerProc(ev: Extract<LogEvent, { kind: "damage" }>, fight: Tally | null) {
-    if (!this.isYou(ev.source)) return
     if (ev.lane !== "spell" && ev.lane !== "dot") return
     const base = spellBase(ev.ability)
-    if (this.casts.has(spellKey(base))) return
-    const procRank = splitRank(ev.ability).rank
+    const key = spellKey(base)
+    const yours = this.isYou(ev.source)
+    const pet = this.isPetName(ev.source)
     const link = linkForProc(this.links, base)
+    const rule = this.rules.get(key)
+    if (!yours && !(pet && (link || rule))) return
+    if (this.notProcs.has(key) && !rule) return
+    const procRank = splitRank(ev.ability).rank
+    if (yours && this.casts.has(key) && !sameNameProc(link, this.buffRanks, procRank) && !link?.strikeHeal) return
     const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, procRank)
-    const rule = this.rules.get(spellKey(base))
     const sourceType = link ? linked.sourceType : rule?.sourceType ?? "unclassified"
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
-    this.addProc(this.session, base, sourceType, trigger, note, ev.amount, 0, procRank)
-    if (fight) this.addProc(fight, base, sourceType, trigger, note, ev.amount, 0, procRank)
+    const inferred = Boolean(rule?.inferred || link?.inferred)
+    this.addProc(this.session, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
+    if (fight) this.addProc(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
   }
 
   private considerProcHeal(ev: Extract<LogEvent, { kind: "heal" }>, fight: Tally | null) {
@@ -534,14 +552,15 @@ export class Session {
     const fromYou = this.isYou(ev.source)
     const fromPet = this.isPetName(ev.source)
     if (!fromYou && !(fromPet && (rule || link))) return
-    if (fromYou && this.casts.has(spellKey(base))) return
     const procRank = splitRank(ev.ability).rank
+    if (fromYou && this.casts.has(spellKey(base)) && !sameNameProc(link, this.buffRanks, procRank) && !link?.strikeHeal) return
     const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, procRank)
     const sourceType = link ? linked.sourceType : rule?.sourceType ?? "unclassified"
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "A heal with no cast of this name."
-    this.addProc(this.session, base, sourceType, trigger, note, 0, ev.amount, procRank)
-    if (fight) this.addProc(fight, base, sourceType, trigger, note, 0, ev.amount, procRank)
+    const inferred = Boolean(rule?.inferred || link?.inferred)
+    this.addProc(this.session, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
+    if (fight) this.addProc(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
   }
 
   private addProc(
@@ -552,7 +571,8 @@ export class Session {
     note: string,
     damage: number,
     healing: number,
-    rank: number | null = null
+    rank: number | null = null,
+    inferred = false
   ) {
     const k = spellKey(name)
     let row = tally.procs.get(k)
@@ -568,11 +588,13 @@ export class Session {
         ppm: 0,
         damageShare: 0,
         healShare: 0,
-        editable: sourceType !== "buff",
-        ranks: []
+        editable: sourceType !== "buff" && sourceType !== "weapon",
+        ranks: [],
+        inferred
       }
       tally.procs.set(k, row)
     }
+    if (inferred) row.inferred = true
     if (rank && !row.ranks.includes(rank)) row.ranks.push(rank)
     row.count++
     row.damage += damage
@@ -709,6 +731,17 @@ export class Session {
         .slice(0, 14)
     }
   }
+}
+
+function sameNameProc(
+  link: { sameName?: boolean; buff: string } | null,
+  buffRanks: Map<string, number>,
+  procRank: number | null
+): boolean {
+  if (!link?.sameName || procRank == null) return false
+  const buffRank = buffRanks.get(spellKey(link.buff)) ?? null
+  if (buffRank == null) return false
+  return procRank < buffRank && procRank === Math.floor(buffRank / 2)
 }
 
 function escapeReg(s: string): string {

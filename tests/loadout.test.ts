@@ -18,7 +18,10 @@ describe("SK NEC SHM loadout", () => {
     expect(spells.level_cap.value).toBe(55)
     expect(spellsAboveCap(spells, "Shadow Knight").every((s) => s.level >= 56)).toBe(true)
     expect(spellsWithinCap(spells, "Shaman", 55).some((s) => s.level > 55)).toBe(false)
-    expect(spellsWithinCap(spells, "Wizard", 10)).toEqual([])
+    expect(spells.classes_pending).toEqual([])
+    expect(spellsWithinCap(spells, "Wizard", 10).length).toBeGreaterThan(0)
+    expect(spellsWithinCap(spells, "Berserker", 55)).toEqual([])
+    expect(spells.classes["Berserker"].has_spell_list).toBe(false)
   })
 
   it("matches the worked example for each band and both modes", () => {
@@ -47,13 +50,13 @@ describe("SK NEC SHM loadout", () => {
     const owned = new Map<string, number>([["spirit of the puma", 7]])
     const got = recipientLoadout(buffs, trio, 55, null, {
       owned,
-      catalog: { spells: [{ name: "Spirit of the Puma", ranks: [{ rank: 7, durationSec: 60 }, { rank: 10, durationSec: 72 }] }] },
+      catalog: null,
       durations: null
     })
     const pools = [...got.recommended, ...got.stackingUnknown, ...got.shortDuration]
     const puma = pools.find((b) => b.name === "Spirit of the Puma")
     expect(puma?.yourRank).toBe(7)
     expect(puma?.yourRankLabel).toBe(formatRanked("Spirit of the Puma", 7))
-    expect(puma?.higherRanks).toEqual([10])
+    expect(puma?.higherRanks).toEqual([8, 9, 10, 11])
   })
 })

@@ -450,8 +450,8 @@ export function parseLine(line: string): LogEvent | null {
   if (exalt) return { ...base, kind: "exaltation", item: exalt[1], phrase: exalt[2] }
   const worn = WORN.exec(body)
   if (worn) {
-    const ranked = splitRank(worn[1])
-    return { ...base, kind: "worn", spell: ranked.raw, base: ranked.base, rank: ranked.rank, target: worn[2] }
+    // The rank is never on this line. Keep the whole spell name and take the rank from the open cast.
+    return { ...base, kind: "worn", spell: worn[1], base: worn[1], rank: null, target: worn[2] }
   }
   const blockedOn = BLOCKED_ON.exec(body)
   if (blockedOn) {

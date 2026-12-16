@@ -1,5 +1,6 @@
-import type { DurationAnswer, DurationBook, RanksFile } from "./buffprocs"
-import { formatRanked, spellKey } from "./text"
+import type { DurationAnswer, DurationBook } from "./buffprocs"
+import type { RankIndex } from "./ranks"
+import { formatRanked, MAX_SPELL_RANK, spellKey } from "./text"
 
 /** EverQuest Legends Wiki spell extract. Keyed by class so later batches can be appended. */
 export interface SpellFile {
@@ -154,16 +155,18 @@ export function allBuffs(file: SpellFile): Buff[] {
 export interface RankContext {
   /** Highest rank the player has, from the log or the spellbook. Keyed by spellKey. */
   owned: Map<string, number>
-  /** Ranks the research file lists, even if the player does not have them yet. */
-  catalog: RanksFile | null
+  /** Rank table. Higher ranks run through its max (11), not a per-spell list. */
+  catalog: RankIndex | null
   durations: DurationBook | null
 }
 
 function annotate(buff: Buff, ctx: RankContext | null): LoadoutBuff {
   const key = spellKey(buff.name)
   const yourRank = ctx?.owned.get(key) ?? null
-  const listed = ctx?.catalog?.spells.find((s) => spellKey(s.name) === key)?.ranks.map((r) => r.rank) ?? []
-  const higher = [...new Set(listed.filter((r) => yourRank === null ? false : r > yourRank))].sort((a, b) => a - b)
+  const cap = ctx?.catalog?.maxRank ?? MAX_SPELL_RANK
+  const higher = yourRank != null && yourRank < cap
+    ? Array.from({ length: cap - yourRank }, (_, i) => yourRank + 1 + i)
+    : []
   const wiki = durationSeconds(buff.duration)
   const wikiSec = wiki !== null && wiki < 1_000_000_000 ? wiki : null
   return {

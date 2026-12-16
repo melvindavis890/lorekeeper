@@ -1,11 +1,26 @@
 /** Shared string helpers. No I/O. */
 
 const ROMAN_VALUE: Record<string, number> = {
-  I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10
+  I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10, XI: 11
 }
 
-/** Longer numerals first so "VIII" is not read as "V". */
-const RANK_SUFFIX = /^(.*\S)\s+(X|IX|VIII|VII|VI|IV|V|III|II|I)$/i
+/** Longer numerals first so "VIII" is not read as "V", and XI is not read as X. */
+const RANK_TOKEN = "XI|X|IX|VIII|VII|VI|IV|V|III|II|I"
+const ONE_RANK = new RegExp(`^(.*\\S)\\s+(${RANK_TOKEN})$`, "i")
+const TWO_RANKS = new RegExp(`^(.*\\S)\\s+(${RANK_TOKEN})\\s+(${RANK_TOKEN})$`, "i")
+
+/**
+ * These names end in a Roman numeral. That numeral is the spell, not a rank.
+ * "Cannibalize III IV" is Cannibalize III at rank IV, handled separately.
+ */
+const NAME_IS_THE_SPELL = new Set(["harm touch x", "frenzied spirit x"])
+
+let knownSpellKeys = new Set<string>()
+
+/** Spell names from the dataset, including ones that already end in a numeral. */
+export function configureSpellNames(names: Iterable<string>) {
+  knownSpellKeys = new Set([...names].map((name) => looseKey(name)))
+}
 
 export interface RankedSpell {
   /** Name with the trailing rank removed. "Augment Death V" → "Augment Death". */
@@ -18,18 +33,32 @@ export interface RankedSpell {
 }
 
 /**
- * EverQuest Legends spells carry a Roman rank suffix from I to X.
- * The wiki lists the base spell once. The rank stays attached everywhere else.
+ * Ranks run from 0 (no suffix) through XI. The wiki still says 10. The 8 Dec 2026
+ * Kunark notes added rank 11. Worn-off lines never carry a rank; do not call this on them.
  */
 export function splitRank(name: string): RankedSpell {
   const raw = name.trim()
-  const m = raw.match(RANK_SUFFIX)
+  const whole = looseKey(raw)
+  if (NAME_IS_THE_SPELL.has(whole) || knownSpellKeys.has(whole)) {
+    return { base: raw, rank: null, rankLabel: null, raw }
+  }
+  const two = raw.match(TWO_RANKS)
+  if (two) {
+    const rankLabel = two[3].toUpperCase()
+    const base = `${two[1]} ${two[2].toUpperCase()}`.replace(/\s+/g, " ").trim()
+    return { base, rank: ROMAN_VALUE[rankLabel], rankLabel, raw }
+  }
+  const m = raw.match(ONE_RANK)
   if (!m) return { base: raw, rank: null, rankLabel: null, raw }
   const rankLabel = m[2].toUpperCase()
-  const rank = ROMAN_VALUE[rankLabel]
-  if (!rank) return { base: raw, rank: null, rankLabel: null, raw }
-  return { base: m[1].trim(), rank, rankLabel, raw }
+  return { base: m[1].trim(), rank: ROMAN_VALUE[rankLabel], rankLabel, raw }
 }
+
+export function looseKey(name: string): string {
+  return name.toLowerCase().replace(/[`’']/g, "").replace(/[^a-z0-9]+/g, " ").trim()
+}
+
+export const MAX_SPELL_RANK = 11
 
 export function spellBase(name: string): string {
   return splitRank(name).base
@@ -43,11 +72,7 @@ export function formatRanked(base: string, rank: number | null): string {
 
 /** Match key: case and apostrophes ignored, rank removed. */
 export function spellKey(name: string): string {
-  return spellBase(name)
-    .toLowerCase()
-    .replace(/[`’']/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
+  return looseKey(spellBase(name))
 }
 
 export function normalizeItemName(name: string): string {

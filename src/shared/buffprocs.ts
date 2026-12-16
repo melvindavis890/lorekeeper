@@ -1,4 +1,5 @@
 import type { LogEvent, ProcSourceType } from "./parse"
+import { durationKey, formulaIsWeak, type RankIndex } from "./ranks"
 import { spellKey, splitRank, type RankedSpell } from "./text"
 
 /**
@@ -11,6 +12,15 @@ export interface BuffProcLink {
   proc: string
   /** When true, "begins casting <proc>" is a proc fire for every name in the log. */
   castIsProcFire: boolean
+  /**
+   * The proc spell is the buff spell. Only floor(buff rank / 2), and only when that
+   * is lower than the buff rank, is a proc fire. A cast at the buff's own rank stays a cast.
+   */
+  sameName?: boolean
+  /** True when the same-name reading is inferred rather than stated. */
+  inferred?: boolean
+  /** The heal line uses the buff's own name, so a cast of the buff does not hide it. */
+  strikeHeal?: boolean
   source: "wiki" | "manual"
   fade: string | null
   note: string
@@ -130,10 +140,17 @@ export function isProcFireCast(index: BuffProcIndex, spellName: string): boolean
 }
 
 /** Rewrite a cast of a granted proc into a proc-fire. Other events pass through. */
-export function interpretEvent(ev: LogEvent, index: BuffProcIndex): LogEvent {
+export function interpretEvent(ev: LogEvent, index: BuffProcIndex, buffRanks?: Map<string, number>): LogEvent {
   if (ev.kind !== "cast") return ev
   const link = linkForProc(index, ev.base)
-  if (!link?.castIsProcFire) return ev
+  if (!link) return ev
+  if (link.sameName) {
+    const buffRank = buffRanks?.get(spellKey(link.buff)) ?? null
+    if (ev.rank == null || buffRank == null) return ev
+    if (!(ev.rank < buffRank && ev.rank === Math.floor(buffRank / 2))) return ev
+  } else if (!link.castIsProcFire) {
+    return ev
+  }
   return {
     t: ev.t,
     stamp: ev.stamp,
@@ -148,20 +165,40 @@ export function interpretEvent(ev: LogEvent, index: BuffProcIndex): LogEvent {
   }
 }
 
-export interface RankDuration {
-  rank: number
-  durationSec: number
-  note?: string
+/** Merge ranks.json proc grants and fade lines. A manual link for the same proc is kept. */
+export function applyRankData(index: BuffProcIndex, ranks: RankIndex) {
+  for (const row of ranks.procs) {
+    const key = spellKey(row.proc)
+    const existing = index.byProc.get(key)
+    if (existing && !row.sameName) {
+      if (row.inferred) existing.inferred = true
+      continue
+    }
+    const link: BuffProcLink = {
+      buff: row.buff,
+      proc: row.proc,
+      castIsProcFire: !row.sameName,
+      sameName: row.sameName,
+      inferred: row.inferred,
+      source: row.observed ? "manual" : "wiki",
+      fade: null,
+      note: row.note
+    }
+    const list = index.byBuff.get(spellKey(link.buff)) || []
+    if (!list.some((item) => spellKey(item.proc) === key && Boolean(item.sameName) === Boolean(link.sameName))) {
+      list.push(link)
+    }
+    index.byBuff.set(spellKey(link.buff), list)
+    index.byProc.set(key, link)
+  }
+  for (const fade of ranks.fades) {
+    for (const line of fade.lines) {
+      for (const spell of fade.spells) rememberFade(index.fades, line, spell)
+    }
+  }
 }
 
-/** Shape of the coming ranks.json. Missing file means no rank-specific durations yet. */
-export interface RanksFile {
-  source?: string
-  note?: string
-  spells: { name: string; ranks: RankDuration[] }[]
-}
-
-export type DurationSource = "observed" | "ranks" | "estimated" | "wiki"
+export type DurationSource = "observed" | "estimated" | "wiki"
 
 export interface DurationAnswer {
   seconds: number | null
@@ -207,25 +244,47 @@ export class DurationBook {
     return [...this.rows.values()]
   }
 
-  resolve(base: string, rank: number | null, wikiSec: number | null, ranks: RanksFile | null): DurationAnswer {
+  resolve(base: string, rank: number | null, wikiSec: number | null, ranks: RankIndex | null): DurationAnswer {
+    const named = label(base, rank)
     const observed = this.get(base, rank)
     const count = observed?.samples.length ?? 0
     const median = observed ? medianOf(observed.samples) : null
+    const derived = ranks?.derived.get(spellKey(base))
+    const weak = formulaIsWeak(derived)
+    const seed = rank === null ? ranks?.seed.get(durationKey(base, null)) : ranks?.seed.get(durationKey(base, rank))
+    const formula = rank === null ? null : derived?.compound.get(rank) ?? null
+
     if (count >= OBSERVED_MIN && median !== null) {
       return {
         seconds: median,
         source: "observed",
         samples: count,
-        detail: `Median of ${count} log timings for ${label(base, rank)}.`
+        detail: `Median of ${count} timings from your log for ${named}.`
       }
     }
-    const fromRanks = lookupRank(ranks, base, rank)
-    if (fromRanks) {
+    if (seed && seed.count >= OBSERVED_MIN && !(weak && count > 0)) {
+      const where = seed.received ? " cast on you" : ""
       return {
-        seconds: fromRanks.durationSec,
-        source: "ranks",
+        seconds: Math.round(seed.median),
+        source: "observed",
+        samples: seed.count,
+        detail: `Sample log, median of ${seed.count} timings for ${named}${where}. Your own fades replace this.`
+      }
+    }
+    if (weak && count > 0 && median !== null) {
+      return {
+        seconds: median,
+        source: "estimated",
         samples: count,
-        detail: fromRanks.note || `Rank duration for ${label(base, rank)}.`
+        detail: `${count} timing${count === 1 ? "" : "s"} from your log for ${named}. A buff's own timing is used instead of the rank formula.`
+      }
+    }
+    if (formula !== null) {
+      return {
+        seconds: Math.round(formula),
+        source: "estimated",
+        samples: count,
+        detail: `Estimated from rank formula for ${named}. Compounding, unverified.`
       }
     }
     if (count > 0 && median !== null) {
@@ -233,7 +292,15 @@ export class DurationBook {
         seconds: median,
         source: "estimated",
         samples: count,
-        detail: `${count} log timing${count === 1 ? "" : "s"} for ${label(base, rank)}. A few more fades will switch this to observed.`
+        detail: `${count} timing${count === 1 ? "" : "s"} from your log for ${named}. A few more fades will switch this to observed.`
+      }
+    }
+    if (seed && seed.count > 0) {
+      return {
+        seconds: Math.round(seed.median),
+        source: "estimated",
+        samples: seed.count,
+        detail: `Sample log, ${seed.count} timing${seed.count === 1 ? "" : "s"} for ${named}. Thin. Your own fades replace this.`
       }
     }
     if (wikiSec !== null) {
@@ -242,29 +309,12 @@ export class DurationBook {
         source: "wiki",
         samples: 0,
         detail: rank
-          ? `Wiki duration of the base spell ${spellBaseOf(base)}. The rank-specific duration is not in yet.`
+          ? `Wiki duration of the base spell ${spellBaseOf(base)}, not this rank.`
           : `Wiki duration of ${spellBaseOf(base)}.`
       }
     }
     return { seconds: null, source: "none", samples: 0, detail: "No duration yet." }
   }
-}
-
-export function emptyRanksFile(): RanksFile {
-  return {
-    note: "Per-rank durations are not in this build yet. The Spell Upgrade System page on the EverQuest Legends Wiki explains ranks. Observed log timings are used when a buff fades.",
-    spells: []
-  }
-}
-
-function lookupRank(file: RanksFile | null, base: string, rank: number | null): RankDuration | null {
-  if (!file || rank === null) return null
-  const row = file.spells.find((s) => spellKey(s.name) === spellKey(base))
-  return row?.ranks.find((r) => r.rank === rank) ?? null
-}
-
-function durationKey(base: string, rank: number | null): string {
-  return `${spellKey(base)}|${rank ?? 0}`
 }
 
 function spellBaseOf(name: string): string {
@@ -274,7 +324,8 @@ function spellBaseOf(name: string): string {
 function label(base: string, rank: number | null): string {
   const ranked = splitRank(base)
   const n = rank ?? ranked.rank
-  return n ? `${ranked.base} ${["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][n]}` : ranked.base
+  const roman = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+  return n ? `${ranked.base} ${roman[n] || n}` : ranked.base
 }
 
 function medianOf(values: number[]): number {
@@ -291,6 +342,20 @@ export interface OpenBuff {
   targetKey: string | null
   target: string | null
   started: number
+  /** Pet buffs never log an expiry. Count them down and do not learn a duration. */
+  timerOnly: boolean
+}
+
+export interface LiveBuff {
+  name: string
+  base: string
+  rank: number | null
+  started: number
+  remaining: number | null
+  source: DurationSource | "none"
+  detail: string
+  timerOnly: boolean
+  overdue: boolean
 }
 
 export interface LearnedDuration {
@@ -311,11 +376,17 @@ export class BuffTimerBook {
   readonly book: DurationBook
   private fades: Map<string, string[]>
   private buffKeys: Set<string>
+  /** Normalized land line → spell names. Shared lines stay ambiguous. */
+  readonly lands = new Map<string, string[]>()
+  /** Spell keys that never log an expiry. */
+  readonly timerOnly = new Set<string>()
+  private quickUntil = 0
 
-  constructor(book: DurationBook, index: BuffProcIndex, buffNames: string[]) {
+  constructor(book: DurationBook, index: BuffProcIndex, buffNames: string[], timerOnlyNames: string[] = []) {
     this.book = book
     this.fades = index.fades
     this.buffKeys = new Set(buffNames.map((n) => spellKey(n)))
+    for (const name of timerOnlyNames) this.timerOnly.add(spellKey(name))
   }
 
   addObservedFade(buff: string, line: string) {
@@ -333,17 +404,20 @@ export class BuffTimerBook {
     if (ranked.rank > prev) this.seenRanks.set(key, ranked.rank)
   }
 
+  onQuickBuff(t: number) {
+    this.quickUntil = t + 8_000
+  }
+
   onCast(ranked: RankedSpell, t: number) {
     if (!this.buffKeys.has(spellKey(ranked.base))) return
     this.noteOwnedRank(ranked.raw)
-    this.open.push({
-      base: ranked.base,
-      rank: ranked.rank,
-      rankLabel: ranked.rankLabel,
-      targetKey: null,
-      target: null,
-      started: t
-    })
+    if (this.blockedByHigher(ranked)) return
+    const same = this.open.filter((row) => spellKey(row.base) === spellKey(ranked.base) && row.rank === ranked.rank && !row.targetKey)
+    if (same.length) {
+      same[same.length - 1].started = t
+      return
+    }
+    this.open.push(this.row(ranked.base, ranked.rank, ranked.rankLabel, t))
   }
 
   /** A land message restarts the timer of the newest open cast of that buff. */
@@ -359,11 +433,11 @@ export class BuffTimerBook {
   }
 
   onWorn(spell: string, target: string | undefined, t: number): LearnedDuration | null {
-    const ranked = splitRank(spell)
-    const rows = this.matching(ranked.base, ranked.rank, target)
+    // Worn-off lines never carry a rank. The open cast keeps it.
+    const rows = this.matching(spell, null, target)
     const row = rows[0]
     if (!row) return null
-    return this.close(row, t, target || row.target)
+    return this.close(row, t, target || row.target, true)
   }
 
   onBlockedOrOverwritten(spell: string, target?: string) {
@@ -374,20 +448,68 @@ export class BuffTimerBook {
     this.open.splice(this.open.indexOf(row), 1)
   }
 
-  /** Custom fade text from the wiki or from observed lines. Returns a sample only when unambiguous. */
+  /**
+   * Custom fade text. A line shared by several open spells is left alone.
+   * Several open copies of one spell drop the oldest and do not learn a duration.
+   */
   onFadeLine(line: string, t: number): LearnedDuration | null {
     const buffs = this.fades.get(normalizeFade(line))
     if (!buffs) return null
-    for (const buff of buffs) {
-      const rows = this.open.filter((r) => spellKey(r.base) === spellKey(buff))
-      if (rows.length === 1) return this.close(rows[0], t, rows[0].target)
-      if (rows.length > 1) {
-        const oldest = rows[0]
-        this.open.splice(this.open.indexOf(oldest), 1)
-        return null
-      }
+    const rows = this.open.filter((row) => buffs.some((buff) => spellKey(buff) === spellKey(row.base)))
+    const keys = new Set(rows.map((row) => spellKey(row.base)))
+    if (keys.size === 0) return null
+    if (keys.size > 1) return null
+    if (rows.length > 1) {
+      this.open.splice(this.open.indexOf(rows[0]), 1)
+      return null
     }
-    return null
+    return this.close(rows[0], t, rows[0].target, true)
+  }
+
+  /** A landing line. Quick Buff has no rank, so a new timer uses the last known rank. */
+  onLandLine(line: string, t: number): boolean {
+    const names = this.lands.get(normalizeFade(line))
+    if (!names?.length) return false
+    const openNames = [...new Set(names.filter((name) => this.open.some((row) => spellKey(row.base) === spellKey(name))).map((name) => spellKey(name)))]
+    if (openNames.length > 1) return false
+    if (openNames.length === 1) {
+      const rows = this.open.filter((row) => spellKey(row.base) === openNames[0])
+      const row = rows[rows.length - 1]
+      row.started = t
+      return true
+    }
+    if (t > this.quickUntil) return false
+    const unique = [...new Set(names.map((name) => spellKey(name)))]
+    if (unique.length !== 1) return false
+    const base = names[0]
+    if (!this.buffKeys.has(spellKey(base))) return false
+    const rank = this.seenRanks.get(spellKey(base)) ?? null
+    this.open.push(this.row(base, rank, null, t))
+    return true
+  }
+
+  active(now: number, secondsFor: (base: string, rank: number | null) => DurationAnswer): LiveBuff[] {
+    const live: LiveBuff[] = []
+    const keep: OpenBuff[] = []
+    for (const row of this.open) {
+      const answer = secondsFor(row.base, row.rank)
+      const elapsed = (now - row.started) / 1000
+      if (row.timerOnly && answer.seconds !== null && elapsed >= answer.seconds) continue
+      keep.push(row)
+      live.push({
+        name: label(row.base, row.rank),
+        base: row.base,
+        rank: row.rank,
+        started: row.started,
+        remaining: answer.seconds === null ? null : Math.max(0, Math.round(answer.seconds - elapsed)),
+        source: answer.source,
+        detail: row.timerOnly ? `${answer.detail} Timer only. Pet buffs do not log an expiry.` : answer.detail,
+        timerOnly: row.timerOnly,
+        overdue: answer.seconds !== null && elapsed > answer.seconds
+      })
+    }
+    this.open.splice(0, this.open.length, ...keep)
+    return live
   }
 
   private matching(base: string, rank: number | null, target?: string | null): OpenBuff[] {
@@ -401,10 +523,28 @@ export class BuffTimerBook {
     })
   }
 
-  private close(row: OpenBuff, t: number, target: string | null): LearnedDuration | null {
+  private row(base: string, rank: number | null, rankLabel: string | null, t: number): OpenBuff {
+    return {
+      base,
+      rank,
+      rankLabel,
+      targetKey: null,
+      target: null,
+      started: t,
+      timerOnly: this.timerOnly.has(spellKey(base))
+    }
+  }
+
+  /** A lower rank does not replace a higher rank that is already up. */
+  private blockedByHigher(ranked: RankedSpell): boolean {
+    if (ranked.rank === null) return false
+    return this.open.some((row) => spellKey(row.base) === spellKey(ranked.base) && row.rank !== null && row.rank > ranked.rank!)
+  }
+
+  private close(row: OpenBuff, t: number, target: string | null, learn: boolean): LearnedDuration | null {
     this.open.splice(this.open.indexOf(row), 1)
     const seconds = Math.round((t - row.started) / 1000)
-    this.book.add(row.base, row.rank, seconds)
+    if (learn && !row.timerOnly) this.book.add(row.base, row.rank, seconds)
     return { base: row.base, rank: row.rank, target, seconds }
   }
 }
@@ -419,9 +559,13 @@ export function procAttribution(link: BuffProcLink | null, buffRank: number | nu
   }
   const buffLabel = buffRank ? label(link.buff, buffRank) : link.buff
   const procLabel = procRank ? label(link.proc, procRank) : link.proc
+  const expected = buffRank != null && procRank != null && procRank === Math.floor(buffRank / 2)
+    ? ` Proc rank is floor(${buffRank} / 2).`
+    : ""
+  const inferred = link.inferred ? " Inferred." : ""
   return {
     sourceType: "buff",
     trigger: buffLabel,
-    note: `${procLabel} is granted by the buff ${buffLabel}. ${link.note}`
+    note: `${procLabel} is granted by the buff ${buffLabel}.${expected}${inferred} ${link.note}`
   }
 }
