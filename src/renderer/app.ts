@@ -1,3 +1,4 @@
+import { flattenGear, type ContainerView, type GearItem, type WornSlotView } from "../shared/inventoryLayout"
 import { CLASSES } from "../shared/spells"
 import { formatDuration, formatNumber, formatXp } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
@@ -8,6 +9,7 @@ const TABS = [
   ["procs", "Procs"],
   ["leveling", "Leveling"],
   ["epics", "Epics"],
+  ["inventory", "Inventory"],
   ["loot", "Loot"],
   ["patches", "Patch Notes"],
   ["settings", "Settings"]
@@ -19,6 +21,8 @@ let snap: Snapshot | null = null
 let tab: Tab = "meter"
 let query = ""
 let petsOpen = false
+let invQuery = ""
+let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 
 const api = window.lorekeeper
 api?.onSnapshot((next) => {
@@ -101,6 +105,9 @@ function header(): HTMLElement {
       snap.berserk === "innate" ? "Berserk" : ""
     ].filter(Boolean)
     if (extras.length) who.append(el("p", "faint", extras.join(" · ")))
+    if (snap.classSource === "auto" && snap.whoClasses.length === 0 && snap.logPath) {
+      who.append(el("p", "faint", "Type /who in game to confirm your classes."))
+    }
   }
   const actions = el("div", "row")
   actions.append(button(snap?.theme === "light" ? "Dark theme" : "Light theme", () => send({ type: "theme", theme: snap?.theme === "light" ? "dark" : "light" })))
@@ -133,8 +140,10 @@ function panel(): HTMLElement {
     return main
   }
   for (const alert of snap.alerts) main.append(note(alert, "warn"))
+  const offer = updateBanner(snap)
+  if (offer) main.append(offer)
   if (snap.reading) main.append(note(`Reading the log… ${snap.progress}%`))
-  if (snap.truncated) main.append(note("This log is larger than 40 MB. Lorekeeper read the latest 40 MB."))
+  if (snap.historyLoading) main.append(historyBar(snap.historyProgress))
   if (snap.reincarnated) main.append(note("Level dropped. This looks like Reincarnation. Spell lists follow the new level. Whether scribed spells remain is unverified — set that in Settings."))
   const body = {
     meter: meter,
@@ -142,6 +151,7 @@ function panel(): HTMLElement {
     procs: procs,
     leveling: leveling,
     epics: epics,
+    inventory: inventory,
     loot: loot,
     patches: patches,
     settings: settings
@@ -153,7 +163,7 @@ function panel(): HTMLElement {
 function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
-    ? `${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
+    ? `Lorekeeper ${snap.appVersion} · ${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
     : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool."
   return foot
 }
@@ -483,6 +493,240 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   return block
 }
 
+function inventory(s: Snapshot): HTMLElement {
+  const wrap = el("div", "stack")
+  const head = el("section", "card stack")
+  head.append(el("p", "kicker", "Inventory"))
+  if (s.inventoryWhen) head.append(el("p", "", `Exported ${s.inventoryWhen}`))
+  head.append(el("p", "faint", "Run /output inventory in game to refresh."))
+  if (!s.gear) {
+    head.append(el("p", "", s.inventoryPrompt || "No inventory export found."))
+    wrap.append(head)
+    return wrap
+  }
+  head.append(el("p", "", `${formatNumber(s.gear.total)} items`))
+  const search = document.createElement("input")
+  search.id = "inv-search"
+  search.placeholder = "Find an item"
+  search.value = invQuery
+  search.addEventListener("input", () => {
+    invQuery = search.value
+    render()
+  })
+  head.append(search)
+  const filters = el("div", "row filters")
+  for (const [id, label] of [["all", "All"], ["worn", "Worn"], ["bag", "Bags"], ["bank", "Bank"], ["other", "Other"]] as const) {
+    const b = button(label, () => {
+      invFilter = id
+      render()
+    }, invFilter === id ? "primary" : "ghost")
+    b.setAttribute("aria-pressed", invFilter === id ? "true" : "false")
+    filters.append(b)
+  }
+  head.append(filters)
+  wrap.append(head)
+  const q = invQuery.trim().toLowerCase()
+  const hits = flattenGear(s.gear).filter((item) => (invFilter === "all" || item.where === invFilter) && (!q || item.name.toLowerCase().includes(q)))
+  if (q) {
+    const found = el("section", "card stack")
+    found.append(el("p", "kicker", "Matches"))
+    if (!hits.length) found.append(el("p", "muted", "No items match."))
+    for (const item of hits.slice(0, 40)) {
+      const line = el("p", "item")
+      line.append(gearName(item, invQuery))
+      line.append(el("span", "faint", ` · ${item.whereLabel}`))
+      found.append(line)
+    }
+    if (hits.length > 40) found.append(el("p", "faint", `Showing 40 of ${hits.length}. Narrow the search to see the rest.`))
+    wrap.append(found)
+  }
+  const show = (where: GearItem["where"]) => invFilter === "all" || invFilter === where
+  if (show("worn")) wrap.append(wornSection(s.gear.worn, q))
+  if (show("bag")) wrap.append(containerSection("Bags", "General 1–12", s.gear.bags, q))
+  if (show("bank")) wrap.append(containerSection("Bank", "Bank 1–16", s.gear.bank, q))
+  if (show("other")) wrap.append(otherSection(s.gear.other, q))
+  return wrap
+}
+
+function wornSection(slots: WornSlotView[], q: string): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", "Worn"))
+  const grid = el("div", "doll")
+  for (const slot of slots) {
+    const sockets = slot.sockets.filter((item) => !q || item.name.toLowerCase().includes(q))
+    const self = Boolean(slot.item && (!q || slot.item.name.toLowerCase().includes(q)))
+    if (q && !self && !sockets.length) continue
+    const cell = el("article", slot.empty ? "slot empty" : "slot")
+    if (slot.area) cell.style.gridArea = slot.area
+    cell.append(el("b", "", slot.label))
+    if (slot.item && (!q || self)) cell.append(gearName(slot.item, invQuery))
+    else if (!slot.item) cell.append(el("p", "faint", "Empty"))
+    if (sockets.length) {
+      const more = el("details", "sockets")
+      if (q) more.setAttribute("open", "")
+      more.append(el("summary", "", sockets.length === 1 ? "1 socket" : `${sockets.length} sockets`))
+      for (const socket of sockets) {
+        const line = el("p", "socket")
+        line.append(el("span", "faint", `${socket.slot} `))
+        line.append(gearName(socket, invQuery))
+        more.append(line)
+      }
+      cell.append(more)
+    }
+    grid.append(cell)
+  }
+  card.append(grid)
+  return card
+}
+
+function containerSection(title: string, hint: string, boxes: ContainerView[], q: string): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", title))
+  card.append(el("p", "faint", hint))
+  const grid = el("div", "bags")
+  for (const box of boxes) {
+    const items = box.items.filter((item) => itemMatches(item, q) || item.sockets.some((socket) => !q || socket.name.toLowerCase().includes(q)))
+    const containerHit = Boolean(box.container && (!q || box.container.name.toLowerCase().includes(q)))
+    if (q && !containerHit && !items.length) continue
+    const cell = el("article", box.empty ? "bag empty" : "bag")
+    cell.append(el("b", "", box.label))
+    if (box.container && (!q || containerHit)) cell.append(gearName(box.container, invQuery))
+    else if (box.empty) cell.append(el("p", "faint", "Empty"))
+    for (const item of items) {
+      if (q && !item.name.toLowerCase().includes(q) && !item.sockets.some((socket) => socket.name.toLowerCase().includes(q))) continue
+      const line = el("p", "socket")
+      if (!q || item.name.toLowerCase().includes(q)) line.append(gearName(item, invQuery))
+      for (const socket of item.sockets) {
+        if (q && !socket.name.toLowerCase().includes(q)) continue
+        const sub = el("span", "faint", "")
+        sub.append(document.createTextNode(q && !item.name.toLowerCase().includes(q) ? "" : " · "))
+        line.append(gearName(socket, invQuery))
+      }
+      cell.append(line)
+    }
+    grid.append(cell)
+  }
+  card.append(grid)
+  return card
+}
+
+function otherSection(groups: ContainerView[], q: string): HTMLElement {
+  const wrap = el("div", "stack")
+  const order = ["Equipment", "Personal", "Augmentation", "Hoard", "Activated", "Held", "Other"]
+  const names = [...new Set([...order, ...groups.map((group) => group.group)])]
+  for (const name of names) {
+    const list = groups.filter((group) => group.group === name)
+    if (!list.length) continue
+    const matched = list.filter((group) => groupHas(group, q))
+    if (q && !matched.length) continue
+    const block = el("details", "fold")
+    if (q) block.setAttribute("open", "")
+    const count = list.reduce((n, group) => n + (group.container ? 1 : 0) + group.items.length + group.items.reduce((m, item) => m + item.sockets.length, 0), 0)
+    block.append(el("summary", "", `${name} · ${formatNumber(count)}`))
+    for (const group of (q ? matched : list)) {
+      if (group.container && (!q || group.container.name.toLowerCase().includes(q))) {
+        const line = el("p", "item")
+        line.append(gearName(group.container, invQuery))
+        line.append(el("span", "faint", ` · ${group.label}`))
+        block.append(line)
+      }
+      for (const item of group.items) {
+        if (q && !item.name.toLowerCase().includes(q) && !item.sockets.some((socket) => socket.name.toLowerCase().includes(q))) continue
+        if (!q || item.name.toLowerCase().includes(q)) {
+          const line = el("p", "item")
+          line.append(gearName(item, invQuery))
+          if (group.label !== name) line.append(el("span", "faint", ` · ${group.label}`))
+          block.append(line)
+        }
+        for (const socket of item.sockets) {
+          if (q && !socket.name.toLowerCase().includes(q)) continue
+          const line = el("p", "item")
+          line.append(gearName(socket, invQuery))
+          block.append(line)
+        }
+      }
+    }
+    wrap.append(block)
+  }
+  return wrap
+}
+
+function groupHas(group: ContainerView, q: string): boolean {
+  if (!q) return true
+  if (group.container && group.container.name.toLowerCase().includes(q)) return true
+  return group.items.some((item) => item.name.toLowerCase().includes(q) || item.sockets.some((socket) => socket.name.toLowerCase().includes(q)))
+}
+
+function itemMatches(item: GearItem, q: string): boolean {
+  return !q || item.name.toLowerCase().includes(q)
+}
+
+function gearName(item: GearItem, q: string): HTMLElement {
+  const row = el("span", "gear-name")
+  if (item.wiki) {
+    const link = el("button", "texty") as HTMLButtonElement
+    link.type = "button"
+    link.append(highlight(item.name, q))
+    link.addEventListener("click", () => send({ type: "open-external", url: item.wiki || "" }))
+    row.append(link)
+  } else {
+    row.append(highlight(item.name, q))
+  }
+  if (item.count > 1) row.append(el("span", "faint", ` × ${formatNumber(item.count)}`))
+  if (item.epic) row.append(tag("Epic", "warn"))
+  return row
+}
+
+function highlight(text: string, q: string): HTMLElement {
+  const span = document.createElement("span")
+  const needle = q.trim()
+  if (!needle) {
+    span.textContent = text
+    return span
+  }
+  const lower = text.toLowerCase()
+  const want = needle.toLowerCase()
+  let from = 0
+  let at = lower.indexOf(want)
+  if (at < 0) {
+    span.textContent = text
+    return span
+  }
+  while (at >= 0) {
+    if (at > from) span.append(text.slice(from, at))
+    const mark = document.createElement("mark")
+    mark.textContent = text.slice(at, at + want.length)
+    span.append(mark)
+    from = at + want.length
+    at = lower.indexOf(want, from)
+  }
+  if (from < text.length) span.append(text.slice(from))
+  return span
+}
+
+function updateBanner(s: Snapshot): HTMLElement | null {
+  if (s.updateStatus !== "available" || !s.updateVersion || s.updateDismissed) return null
+  const block = el("div", "banner")
+  block.append(el("strong", "", `Lorekeeper ${s.updateVersion} is available`))
+  if (s.updateNotes) {
+    const notes = s.updateNotes.length > 700 ? `${s.updateNotes.slice(0, 700)}…` : s.updateNotes
+    block.append(el("p", "note", notes))
+  }
+  const row = el("div", "row")
+  row.append(button("Update now", () => send({ type: "update-now" }), "primary"))
+  row.append(button("Later", () => send({ type: "update-later" }), "ghost"))
+  block.append(row)
+  return block
+}
+
+function historyBar(pct: number): HTMLElement {
+  const bar = el("div", "hist")
+  const fill = document.createElement("i")
+  fill.style.width = `${Math.max(0, Math.min(100, pct))}%`
+  bar.append(fill, el("span", "", `Reading older history... ${pct}%`))
+  return bar
+}
+
 function loot(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
@@ -522,6 +766,8 @@ function patches(s: Snapshot): HTMLElement {
 }
 
 function settings(s: Snapshot): HTMLElement {
+  const page = el("div", "stack")
+  page.append(updateCard(s), historyCard(s))
   const wrap = el("div", "grid-2")
   const log = el("section", "card stack")
   log.append(el("p", "kicker", "Log"))
@@ -542,7 +788,11 @@ function settings(s: Snapshot): HTMLElement {
   play.append(el("p", "kicker", "Character"))
   const detected = s.detectedClasses.filter((name) => name.length > 0)
   play.append(el("p", "", s.classSource === "auto"
-    ? (detected.length ? `Detected: ${detected.join(", ")}` : "Classes will be detected from the log.")
+    ? (s.whoClasses.length
+      ? `Detected from /who: ${detected.join(", ")}`
+      : detected.length
+        ? `Detected from spells: ${detected.join(", ")}`
+        : "Classes will be detected from the log.")
     : "Classes are set by hand."))
   if (s.invocation) play.append(el("p", "faint", `Invocation: ${labelName(s.invocation)}`))
   const source = el("div", "row")
@@ -615,9 +865,54 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
   wrap.append(log, play)
-  const page = el("div", "stack")
   page.append(wrap, about)
   return page
+}
+
+function updateCard(s: Snapshot): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", "Updates"))
+  card.append(el("h2", "", `Lorekeeper ${s.appVersion}`))
+  const row = el("div", "row")
+  row.append(button(s.updateCheck ? "Auto-check is on" : "Auto-check is off", () => send({ type: "set-update-check", on: !s.updateCheck }), s.updateCheck ? "primary" : "ghost"))
+  row.append(button(s.updateStatus === "checking" ? "Checking…" : "Check for updates", () => send({ type: "check-update" }), "ghost"))
+  card.append(row)
+  card.append(el("p", "faint", updateStatusLine(s)))
+  if (s.updateDetail) card.append(el("p", "", s.updateDetail))
+  return card
+}
+
+function historyCard(s: Snapshot): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", "History"))
+  card.append(el("p", "", "History to load"))
+  const select = document.createElement("select")
+  select.id = "history-mode"
+  for (const [value, label] of [
+    ["all", "All"],
+    ["7d", "Last 7 days"],
+    ["30d", "Last 30 days"],
+    ["40mb", "Last 40 MB"]
+  ] as const) {
+    const option = document.createElement("option")
+    option.value = value
+    option.textContent = label
+    if (value === s.history) option.selected = true
+    select.append(option)
+  }
+  select.addEventListener("change", () => send({ type: "set-history", mode: select.value as Snapshot["history"] }))
+  card.append(select)
+  card.append(el("p", "faint", "All reads the whole log. The latest part opens first, then older fights, experience, loot, and /who lines fill in behind it."))
+  return card
+}
+
+function updateStatusLine(s: Snapshot): string {
+  if (s.updateStatus === "checking") return "Checking for updates…"
+  if (s.updateStatus === "available" && s.updateVersion) return `Lorekeeper ${s.updateVersion} is available.`
+  if (s.updateStatus === "current") return "You're on the latest release."
+  if (s.updateStatus === "none") return "No release has been published yet."
+  if (s.updateStatus === "offline") return "GitHub didn't answer. Lorekeeper will try again later."
+  return "Lorekeeper checks GitHub for a newer release."
 }
 
 function emptyLog(s: Snapshot): HTMLElement {

@@ -1,6 +1,42 @@
 import https from "node:https"
+import { allowedUpdateUrl } from "../shared/update"
 
 const AGENT = "Lorekeeper/1.0 (unofficial fan log tracker; low-frequency check)"
+
+export interface HttpResult {
+  status: number
+  body: string
+}
+
+/** Update checks keep the status code. Redirects stay on the GitHub allowlist. */
+export function getResponse(url: string, timeoutMs = 20000, redirects = 4): Promise<HttpResult> {
+  return requestUrl(url, timeoutMs, redirects).then((result) => ({ status: result.status, body: result.body.toString("utf8") }))
+}
+
+export function getBuffer(url: string, timeoutMs = 120000, redirects = 4): Promise<{ status: number; body: Buffer }> {
+  return requestUrl(url, timeoutMs, redirects)
+}
+
+function requestUrl(url: string, timeoutMs: number, redirects: number): Promise<{ status: number; body: Buffer }> {
+  if (!allowedUpdateUrl(url)) return Promise.reject(new Error("That download URL is not allowed."))
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers: { "User-Agent": AGENT, Accept: "application/octet-stream, application/json" } }, (res) => {
+      const code = res.statusCode || 0
+      if (code >= 300 && code < 400 && res.headers.location && redirects > 0) {
+        res.resume()
+        const next = new URL(res.headers.location, url).toString()
+        requestUrl(next, timeoutMs, redirects - 1).then(resolve, reject)
+        return
+      }
+      const chunks: Buffer[] = []
+      res.on("data", (chunk) => chunks.push(chunk as Buffer))
+      res.on("end", () => resolve({ status: code, body: Buffer.concat(chunks) }))
+      res.on("error", reject)
+    })
+    req.setTimeout(timeoutMs, () => req.destroy(new Error("The request timed out.")))
+    req.on("error", reject)
+  })
+}
 
 export function getText(url: string, timeoutMs = 20000, redirects = 4): Promise<string> {
   return new Promise((resolve, reject) => {

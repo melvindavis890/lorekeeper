@@ -20,9 +20,15 @@ On first launch it looks for logs in:
 
 Files are named `eqlog_Name_server.txt`. Lorekeeper follows whichever log in that folder was written last, and you can pick a file or a different folder in Settings. The choice of theme is saved.
 
+The end of the log is shown first. Older lines are then read in the background, and a slim progress line counts that down. Settings → History to load can keep the whole log (the default), the last 7 days, the last 30 days, or the last 40 MB.
+
 In game, `/outputfile inventory` writes `Name_server-Inventory.txt` in the install folder (the parent of `Logs`). Lorekeeper reads that export, including worn slots, `Any Slot-SlotN` augments, `General N` bags, `BankN`, `SharedBankN`, `Personal-DepotN`, `Hoard N`, and the later Equipment and Augmentation table. Empty slots are skipped. If the export is missing or older than six hours, the Epics tab asks you to run the command again.
 
 A spellbook export named `Name_server-CLASS-Spellbook.txt` is read when it is present. The format is loose: one spell name per line, or a table.
+
+The Inventory tab uses that same inventory export. It shows worn slots, bags, bank, and the other groups, and it refreshes when the file is written again. A name that matches a wiki page opens that page.
+
+This build is version 1.0.0. On Windows, Lorekeeper can check GitHub for a newer release and replace its exe after the published checksum matches. Offline, rate limits, and a repo with no release stay quiet. Settings can turn the automatic check off.
 
 From a checkout:
 

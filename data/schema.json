@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "files": ["spells.json", "ranks.json", "procs.json", "epics.json", "stacking.json"]
+}

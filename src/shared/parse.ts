@@ -88,12 +88,13 @@ export type LogEvent =
   | (LogEventBase & { kind: "pet"; name: string; target?: string; via: "tell" | "leader" })
   | (LogEventBase & {
       kind: "who"
-      level: number
+      level: number | null
       classes: string[]
       name: string
       race: string
-      zone: string
-      shortName: string
+      zone: string | null
+      shortName: string | null
+      anonymous: boolean
     })
   | (LogEventBase & { kind: "exaltation"; item: string; phrase: string })
   | (LogEventBase & { kind: "worn"; spell: string; base: string; rank: number | null; target?: string })
@@ -140,7 +141,7 @@ const RESIST_THEM = /^(.+?) resisted your (.+)!$/
 const ACTIVATE = /^You activate (.+)\.$/
 const PET = /^(.+) told you, 'Attacking (.+) Master\.'$/
 const LEADER = /^(.+) says, 'My leader is (.+)\.'$/
-const WHO = /^(?:AFK\s+)?(?:\* RIP \*)?\[(\d+) ([A-Z]{3}(?:\/[A-Z]{3}){0,3})\] (.+?) \(([^)]+)\)(?:\s+<[^>]+>)?\s+ZONE:\s+(.+?)\s+\(([a-z0-9]+)\)\s*$/
+const WHO = /^(?:AFK\s+)?(?:\*\s*RIP\s*\*)?\s*\[(?:(\d+)\s+([A-Za-z]{2,4}(?:\/[A-Za-z]{2,4}){0,3})|ANONYMOUS)\]\s+(.+?)\s+\(([^)]+)\)\s*(.*)$/i
 const EXALT = /^Your (.+?) \(Exaltation\) (feels alive with power|shimmers briefly|flickers with a pale light)\.$/
 const WORN = /^Your (.+?) spell has worn off(?: of (.+?))?\.$/
 const BLOCKED_ON = /^Your (.+?) spell did not take hold on (.+?)\. \(Blocked by (.+?)\.\)$/
@@ -172,6 +173,32 @@ function coinToCopper(text: string): number {
     return m ? Number(m[1]) * worth : 0
   }
   return grab("platinum", 1000) + grab("gold", 100) + grab("silver", 10) + grab("copper", 1)
+}
+
+/** A /who row. Role tags, AFK, and an anonymous bracket are tolerated. The zone tail is optional. */
+export function parseWhoBody(body: string): {
+  level: number | null
+  classes: string[]
+  name: string
+  race: string
+  zone: string | null
+  shortName: string | null
+  anonymous: boolean
+} | null {
+  const row = WHO.exec(body.trim())
+  if (!row) return null
+  const anonymous = !row[1]
+  const tail = row[5] || ""
+  const zone = tail.match(/\bZONE:\s+(.+?)(?:\s+\(([A-Za-z0-9]+)\))?\s*$/i)
+  return {
+    level: row[1] ? Number(row[1]) : null,
+    classes: row[2] ? row[2].toUpperCase().split("/") : [],
+    name: row[3].trim(),
+    race: row[4].trim(),
+    zone: zone?.[1]?.trim() || null,
+    shortName: zone?.[2] || null,
+    anonymous
+  }
 }
 
 export function parseLine(line: string): LogEvent | null {
@@ -432,19 +459,8 @@ export function parseLine(line: string): LogEvent | null {
   if (level) return { ...base, kind: "level", level: Number(level[1]) }
   if (AA_GAIN.test(body) || AA_BUY.test(body)) return { ...base, kind: "aa", text: body }
 
-  const who = WHO.exec(body)
-  if (who) {
-    return {
-      ...base,
-      kind: "who",
-      level: Number(who[1]),
-      classes: who[2].split("/"),
-      name: who[3],
-      race: who[4],
-      zone: who[5],
-      shortName: who[6]
-    }
-  }
+  const who = parseWhoBody(body)
+  if (who) return { ...base, kind: "who", ...who }
 
   const exalt = EXALT.exec(body)
   if (exalt) return { ...base, kind: "exaltation", item: exalt[1], phrase: exalt[2] }

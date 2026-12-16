@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install, test, and build
+        run: |
+          npm ci
+          npm test
+          npm run dist:win
+
+      - name: Check the tag and write the checksum
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match package.json version $version"
+          }
+          $exe = "release/Lorekeeper.exe"
+          if (-not (Test-Path $exe)) { throw "Lorekeeper.exe was not built." }
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          @"
+          Lorekeeper ${{ github.ref_name }}
+
+          The portable Windows build is Lorekeeper.exe. Lorekeeper.exe.sha256 is its SHA256 checksum.
+          "@ | Set-Content -Encoding utf8 release-notes.txt
+          gh release create "${{ github.ref_name }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 --title "Lorekeeper ${{ github.ref_name }}" --notes-file release-notes.txt

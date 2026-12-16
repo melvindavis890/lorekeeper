@@ -15,8 +15,10 @@ import {
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
-import { detectClasses } from "../shared/classes"
+import { detectClasses, resolveClasses } from "../shared/classes"
+import { historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
 import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
+import { annotateInventory, layoutInventory, type InventoryLayout } from "../shared/inventoryLayout"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
@@ -34,9 +36,14 @@ import {
   type Snapshot,
   type SpellView
 } from "../shared/view"
-import { getText } from "./net"
+import { getResponse, getText } from "./net"
 import { PatchBook } from "./patches"
 import { PATCH_CREDIT, PATCH_TIME_NOTE } from "../shared/patchNotes"
+import { overlayStacking } from "../shared/dataSync"
+import { readWikiCache, refreshWikiCache, wikiCacheDir, type CatalogBundle } from "./dataRefresh"
+import { APP_VERSION } from "../shared/version"
+import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
+import { downloadVerified, installedExePath, scheduleOldExeCleanup, stageAndSwap } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
 const STALE_HOURS = 6
@@ -58,6 +65,10 @@ interface Persisted {
   procRules: ProcRule[]
   observed: ObservedDuration[]
   overlays: boolean
+  history: HistoryMode
+  updateCheck: boolean
+  updateCheckedAt: number | null
+  dismissedUpdate: string | null
 }
 
 export interface HostOptions {
@@ -65,16 +76,21 @@ export interface HostOptions {
   dataDir: string
   logPath?: string | null
   inventoryPath?: string | null
+  /** Test hook. The app uses the 40 MB tail. */
+  maxRead?: number
+  /** Test hook. The app checks GitHub. */
+  network?: boolean
 }
 
 export class Host {
   onChange: (() => void) | null = null
+  onQuit: (() => void) | null = null
   overlays = true
   private settings: Persisted
-  private spells: SpellFile
-  private ranks: RankIndex
-  private guides: EpicGuide[]
-  private links: ReturnType<typeof buildBuffProcIndex>
+  private spells!: SpellFile
+  private ranks!: RankIndex
+  private guides!: EpicGuide[]
+  private links!: ReturnType<typeof buildBuffProcIndex>
   private book = new DurationBook()
   private timers: BuffTimerBook
   private buffNames: string[] = []
@@ -111,53 +127,62 @@ export class Host {
   private readQueued: "reset" | "tail" | null = null
   private watcher: ReturnType<typeof watch> | null = null
   private overrideInventory: string | null
-  private catalog: ProcCatalog
+  private catalog!: ProcCatalog
   private recentCasts: { name: string; t: number }[] = []
   private castCounts = new Map<string, number>()
   private spellOwners = new Map<string, string[]>()
   private berserk: "innate" | null = null
+  private maxRead = MAX_READ
+  private network = true
+  private historyGen = 0
+  private historyLoading = false
+  private historyProgress = 0
+  private historyWait: (() => void)[] = []
+  private gear: InventoryLayout | null = null
+  private inventoryText: string | null = null
+  private invWatch: ReturnType<typeof watch> | null = null
+  private updateStatus: UpdateStatus = "idle"
+  private updateRelease: ReleaseInfo | null = null
+  private updateDetail: string | null = null
+  private booted = false
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
     this.settings = loadSettings(path.join(opts.userData, "settings.json"))
     this.overlays = this.settings.overlays
-    this.spells = JSON.parse(readFileSync(path.join(opts.dataDir, "spells.json"), "utf8")) as SpellFile
-    this.ranks = rankIndexFromJson(JSON.parse(readFileSync(path.join(opts.dataDir, "ranks.json"), "utf8")))
-    this.guides = loadGuides(opts.dataDir, opts.userData)
-    this.catalog = loadCatalog(opts.dataDir)
-    const spellLikes = Object.values(this.spells.classes).flatMap((c) => c.spells)
-    configureSpellNames(spellLikes.map((s) => s.name))
-    this.links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
-    applyRankData(this.links, this.ranks)
-    applyCatalogLinks(this.links, [...this.catalog.links, ...roguePoisonLinks(this.ranks)])
-    this.buffNames = spellLikes.filter((s) => s.is_buff).map((s) => s.name)
-    this.buffKeys = new Set(this.buffNames.map((name) => spellKey(name)))
-    this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
-    for (const [className, data] of Object.entries(this.spells.classes)) {
-      for (const spell of data.spells || []) {
-        const key = spellKey(spell.name)
-        const list = this.spellOwners.get(key) || []
-        if (!list.includes(className)) list.push(className)
-        this.spellOwners.set(key, list)
-      }
-    }
+    this.maxRead = opts.maxRead && opts.maxRead > 0 ? Math.floor(opts.maxRead) : MAX_READ
+    this.network = opts.network !== false
     this.book.load(this.settings.observed)
+    const cached = readWikiCache(wikiCacheDir(opts.userData))
+    this.applyBundle(cached ?? bundledCatalog(opts.dataDir, opts.userData), Boolean(cached))
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
+    this.booted = true
+    const installed = installedExePath()
+    if (installed) scheduleOldExeCleanup(installed)
   }
 
   async start() {
     this.bindLog()
     this.loadSideFiles()
     this.kickPoll()
-    void this.patches.refresh(this.settings.lastSeenPatchEpoch == null, (max) => {
-      this.settings.lastSeenPatchEpoch = max
-      this.saveSoon()
-    }).finally(() => this.publish())
+    if (this.network) {
+      void this.patches.refresh(this.settings.lastSeenPatchEpoch == null, (max) => {
+        this.settings.lastSeenPatchEpoch = max
+        this.saveSoon()
+      }).finally(() => this.publish())
+      void this.checkForUpdates(false)
+      void this.refreshWiki()
+    }
     await this.readFile(true)
+  }
+
+  whenHistoryIdle(): Promise<void> {
+    if (!this.historyLoading) return Promise.resolve()
+    return new Promise((resolve) => this.historyWait.push(resolve))
   }
 
   whenIdle(): Promise<void> {
@@ -203,7 +228,17 @@ export class Host {
       followNewest: this.settings.followNewest,
       reading: this.reading,
       progress: this.progress,
-      truncated: this.truncated,
+      truncated: false,
+      history: this.settings.history,
+      historyLoading: this.historyLoading,
+      historyProgress: this.historyProgress,
+      appVersion: APP_VERSION,
+      updateCheck: this.settings.updateCheck,
+      updateStatus: this.updateStatus,
+      updateVersion: this.updateRelease?.version ?? null,
+      updateNotes: this.updateRelease?.notes ?? null,
+      updateDetail: this.updateDetail,
+      updateDismissed: Boolean(this.updateRelease && this.settings.dismissedUpdate === this.updateRelease.version),
       zone: zone ? zoneLabel(zone) : "No zone yet",
       zoneNote: zone ? [zone.kind === "unknown" ? "This zone is not in the bundled list." : zone.source, zone.note].filter(Boolean).join(" ") : "",
       kunark: zone?.kunark ?? false,
@@ -232,6 +267,7 @@ export class Host {
       inventoryStale: !this.inventoryPath || (age !== null && age > STALE_HOURS),
       inventoryCount: this.inventoryItems.length,
       inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
+      gear: this.gear,
       spellbooks: this.spellbookFiles.map((file) => path.basename(file)),
       live: openListed && selected === open,
       fileLive: this.fileIsLive,
@@ -331,6 +367,26 @@ export class Host {
       case "set-warn":
         this.settings.buffWarnSec = Math.max(5, Math.min(120, Math.round(cmd.seconds)))
         break
+      case "set-history":
+        if (cmd.mode !== "all" && cmd.mode !== "7d" && cmd.mode !== "30d" && cmd.mode !== "40mb") break
+        this.settings.history = cmd.mode
+        this.bindLog(true)
+        await this.readFile(true)
+        break
+      case "set-update-check":
+        this.settings.updateCheck = cmd.on
+        if (cmd.on) void this.checkForUpdates(false)
+        break
+      case "check-update":
+        await this.checkForUpdates(true)
+        void this.refreshWiki()
+        break
+      case "update-later":
+        if (this.updateRelease) this.settings.dismissedUpdate = this.updateRelease.version
+        break
+      case "update-now":
+        await this.applyUpdate()
+        break
       case "toggle-epic": {
         const bag = this.settings.epicDone[cmd.className] || {}
         bag[String(cmd.step)] = cmd.done
@@ -399,6 +455,114 @@ export class Host {
     }
   }
 
+  private applyBundle(bundle: CatalogBundle, overlay = false) {
+    const spells = bundle.spells
+    if (overlay) overlayStacking(spells, bundle.stacking)
+    const ranks = rankIndexFromJson(bundle.ranks)
+    const catalog = procCatalogFromJson(bundle.procs)
+    const spellLikes = Object.values(spells.classes).flatMap((c) => c.spells)
+    configureSpellNames(spellLikes.map((s) => s.name))
+    const links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
+    applyRankData(links, ranks)
+    applyCatalogLinks(links, [...catalog.links, ...roguePoisonLinks(ranks)])
+    const buffNames = spellLikes.filter((s) => s.is_buff).map((s) => s.name)
+    const owners = new Map<string, string[]>()
+    for (const [className, data] of Object.entries(spells.classes)) {
+      for (const spell of data.spells || []) {
+        const key = spellKey(spell.name)
+        const list = owners.get(key) || []
+        if (!list.includes(className)) list.push(className)
+        owners.set(key, list)
+      }
+    }
+    this.spells = spells
+    this.ranks = ranks
+    this.guides = bundle.epics
+    this.catalog = catalog
+    this.links = links
+    this.buffNames = buffNames
+    this.buffKeys = new Set(buffNames.map((name) => spellKey(name)))
+    this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
+    this.spellOwners = owners
+    if (!this.booted) return
+    this.session.setLinks(this.links)
+    this.retimer()
+    if (this.inventoryText) this.rebuildGear()
+  }
+
+  private retimer() {
+    const prev = this.timers
+    const next = this.makeTimers(this.book)
+    next.seenRanks = prev.seenRanks
+    for (const row of prev.open) next.open.push(row)
+    this.timers = next
+  }
+
+  private async checkForUpdates(manual: boolean) {
+    if (!this.network) return
+    const now = Date.now()
+    if (!shouldCheckForUpdate({ enabled: this.settings.updateCheck, manual, lastCheckedAt: this.settings.updateCheckedAt, now })) return
+    this.updateStatus = "checking"
+    this.updateDetail = null
+    this.publish()
+    try {
+      const res = await getResponse(RELEASES_URL)
+      this.settings.updateCheckedAt = now
+      this.applyOutcome(interpretRelease(res.status, res.body))
+    } catch (err) {
+      this.settings.updateCheckedAt = now
+      this.applyOutcome(outcomeFromFailure(err))
+    }
+    this.saveSoon()
+    this.publish()
+  }
+
+  private applyOutcome(outcome: UpdateOutcome) {
+    if (outcome.status === "offline" && this.updateRelease) {
+      this.updateStatus = "available"
+      return
+    }
+    this.updateStatus = outcome.status
+    if (outcome.release) this.updateRelease = outcome.release
+    else if (outcome.status !== "offline") this.updateRelease = null
+  }
+
+  private async refreshWiki() {
+    if (!this.network || !this.settings.updateCheck) return
+    try {
+      const bundle = await refreshWikiCache(wikiCacheDir(this.opts.userData), async (url) => {
+        const res = await getResponse(url)
+        return { status: res.status, body: res.body }
+      })
+      if (!bundle) return
+      this.applyBundle(bundle, true)
+      this.publish()
+    } catch {
+      // A missed data refresh keeps the files already loaded.
+    }
+  }
+
+  private async applyUpdate() {
+    if (!this.updateRelease) return
+    const exe = installedExePath()
+    if (!exe) {
+      this.updateDetail = "Update now replaces Lorekeeper.exe on Windows."
+      this.publish()
+      return
+    }
+    this.updateDetail = "Downloading the update…"
+    this.publish()
+    try {
+      const bytes = await downloadVerified(this.updateRelease)
+      stageAndSwap(exe, bytes)
+      this.onQuit?.()
+    } catch (err) {
+      this.updateStatus = "available"
+      this.updateDetail = err instanceof Error ? err.message : "The update did not download."
+      this.publish()
+    }
+  }
+
   private bindLog(force = false) {
     const logs = listLogs(this.settings.logDir)
     if (this.settings.followNewest && logs[0] && !this.opts.logPath) this.settings.logPath = logs[0].path
@@ -409,6 +573,10 @@ export class Host {
     const parsed = next ? parseLogName(path.basename(next)) : null
     this.character = parsed?.character || "You"
     this.server = parsed?.server || null
+    this.historyGen++
+    this.historyLoading = false
+    this.historyProgress = 0
+    this.finishHistory()
     this.offset = 0
     this.truncated = false
     this.lastT = 0
@@ -426,8 +594,8 @@ export class Host {
     this.loadSideFiles()
   }
 
-  private makeTimers(): BuffTimerBook {
-    const timers = new BuffTimerBook(this.book, this.links, this.buffNames, this.petNames)
+  private makeTimers(book: DurationBook = this.book): BuffTimerBook {
+    const timers = new BuffTimerBook(book, this.links, this.buffNames, this.petNames)
     for (const spell of Object.values(this.spells.classes).flatMap((c) => c.spells)) {
       const line = spell.buff?.log_messages?.cast_on_you
       if (!line || line.trim().length < 8 || /^you\s*\.?$/i.test(line.trim())) continue
@@ -443,6 +611,8 @@ export class Host {
     this.inventoryPath = null
     this.inventoryItems = []
     this.inventoryUpdated = null
+    this.inventoryText = null
+    this.gear = null
     this.spellbookFiles = []
     this.spellbookNames = new Set()
     const dirs = new Set<string>()
@@ -454,10 +624,13 @@ export class Host {
     if (inv) {
       try {
         const st = statSync(inv)
-        const parsed = parseInventory(readFileSync(inv, "utf8"), st.mtimeMs)
+        const text = readFileSync(inv, "utf8")
+        const parsed = parseInventory(text, st.mtimeMs)
         this.inventoryPath = inv
         this.inventoryItems = parsed.items
         this.inventoryUpdated = st.mtimeMs
+        this.inventoryText = text
+        this.rebuildGear()
       } catch (err) {
         this.readError = err instanceof Error ? err.message : "The inventory file could not be read."
       }
@@ -475,7 +648,38 @@ export class Host {
         }
       }
     }
+    this.armInventoryWatch()
     this.noteReady()
+  }
+
+  private rebuildGear() {
+    if (!this.inventoryText) {
+      this.gear = null
+      return
+    }
+    try {
+      this.gear = annotateInventory(layoutInventory(this.inventoryText), this.guides)
+    } catch {
+      this.gear = null
+    }
+  }
+
+  private armInventoryWatch() {
+    this.invWatch?.close()
+    this.invWatch = null
+    if (!this.inventoryPath) return
+    try {
+      this.invWatch = watch(this.inventoryPath, () => {
+        if (!this.inventoryPath || !existsSync(this.inventoryPath)) return
+        const mtime = statSync(this.inventoryPath).mtimeMs
+        if (this.inventoryUpdated && mtime <= this.inventoryUpdated + 500) return
+        this.loadSideFiles()
+        this.publish()
+      })
+      this.invWatch.unref()
+    } catch {
+      this.invWatch = null
+    }
   }
 
   private findInventory(dirs: string[]): string | null {
@@ -503,6 +707,8 @@ export class Host {
     this.reading = true
     this.readError = null
     this.publish()
+    let historyFrom = 0
+    const gen = this.historyGen
     try {
       const st = statSync(this.logPath)
       this.fileIsLive = Date.now() - st.mtimeMs < 120_000
@@ -513,9 +719,9 @@ export class Host {
         await this.readFile(true)
         return
       }
-      if (start === 0 && st.size > MAX_READ) {
-        start = st.size - MAX_READ
-        this.truncated = true
+      if (start === 0 && st.size > this.maxRead) {
+        start = st.size - this.maxRead
+        historyFrom = start
       }
       if (st.size <= start) {
         this.offset = st.size
@@ -558,7 +764,101 @@ export class Host {
       const queued = this.readQueued
       this.readQueued = null
       if (queued) void this.readFile(queued === "reset")
+      else if (historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb") void this.runHistory(historyFrom, gen)
     }
+  }
+
+  private async runHistory(tailStart: number, gen: number) {
+    if (gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
+    this.historyLoading = true
+    this.historyProgress = 0
+    this.publish()
+    const session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    session.useCompact()
+    const book = new DurationBook()
+    const timers = this.makeTimers(book)
+    const casts = new Map<string, number>()
+    try {
+      await scanLogPrefix({
+        file: this.logPath,
+        end: tailStart,
+        cancelled: () => gen !== this.historyGen,
+        onProgress: (pct) => {
+          if (gen !== this.historyGen) return
+          this.historyProgress = pct
+          this.publish()
+        },
+        onLine: (line) => {
+          if (gen !== this.historyGen) return
+          this.ingestHistoryLine(session, timers, casts, line)
+        }
+      })
+      if (gen !== this.historyGen) return
+      this.session.absorbHistory(session.exportHistory())
+      for (const row of book.all()) {
+        for (const sample of row.samples) this.book.add(row.base, row.rank, sample)
+      }
+      for (const [key, count] of casts) this.castCounts.set(key, (this.castCounts.get(key) || 0) + count)
+      this.settings.observed = this.book.all()
+      this.saveSoon()
+      this.historyProgress = 100
+    } catch (err) {
+      if (gen === this.historyGen) {
+        this.readError = err instanceof Error ? `Older history could not be read. ${err.message}` : "Older history could not be read."
+      }
+    } finally {
+      if (gen === this.historyGen) {
+        this.historyLoading = false
+        this.finishHistory()
+        this.publish()
+      }
+    }
+  }
+
+  private ingestHistoryLine(session: Session, timers: BuffTimerBook, casts: Map<string, number>, line: string) {
+    const trimmed = line.replace(/\r$/, "")
+    if (!trimmed) return
+    const cutoff = historyCutoff(this.settings.history, this.lastT)
+    const t = stampTime(trimmed)
+    if (cutoff && t && t < cutoff) return
+    const ev = parseLine(trimmed)
+    if (!ev) {
+      const body = stripStamp(trimmed)
+      timers.onFadeLine(body, t)
+      timers.onLandLine(body, t)
+      return
+    }
+    session.apply(ev)
+    this.feedHistory(session, timers, casts, ev)
+  }
+
+  private feedHistory(session: Session, timers: BuffTimerBook, casts: Map<string, number>, ev: NonNullable<ReturnType<typeof parseLine>>) {
+    const seen = interpretEvent(ev, this.links, session.buffRanks)
+    if (seen.kind === "proc-fire") return
+    if (seen.kind === "cast") {
+      if (!youName(seen.source, this.character)) return
+      const ranked = splitRank(seen.spell)
+      const key = spellKey(ranked.base)
+      casts.set(key, (casts.get(key) || 0) + 1)
+      if (this.buffKeys.has(key)) timers.onCast(ranked, seen.t)
+      return
+    }
+    if (seen.kind === "worn") {
+      timers.onWorn(seen.base, seen.target, seen.t)
+      return
+    }
+    if (seen.kind === "activate" && /quick buff/i.test(seen.name)) {
+      timers.onQuickBuff(seen.t)
+      return
+    }
+    if (seen.kind === "buff-blocked" || seen.kind === "buff-overwritten") {
+      timers.onBlockedOrOverwritten(seen.spell, seen.target)
+    }
+  }
+
+  private finishHistory() {
+    const wait = this.historyWait.splice(0)
+    for (const fn of wait) fn()
   }
 
   private ingestLine(line: string) {
@@ -638,6 +938,7 @@ export class Host {
     if (!this.logPath) return
     try {
       this.watcher = watch(this.logPath, () => void this.readFile(false))
+      this.watcher.unref()
     } catch {
       this.watcher = null
     }
@@ -655,9 +956,22 @@ export class Host {
           return
         }
       }
-      if (this.inventoryPath && existsSync(this.inventoryPath)) {
+      const invDirs = new Set<string>()
+      if (this.logPath) {
+        invDirs.add(path.dirname(this.logPath))
+        invDirs.add(path.dirname(path.dirname(this.logPath)))
+      }
+      if (!this.inventoryPath || !existsSync(this.inventoryPath)) {
+        if (this.findInventory([...invDirs])) {
+          this.loadSideFiles()
+          this.publish()
+        }
+      } else {
         const mtime = statSync(this.inventoryPath).mtimeMs
-        if (this.inventoryUpdated && mtime > this.inventoryUpdated + 500) this.loadSideFiles()
+        if (this.inventoryUpdated && mtime > this.inventoryUpdated + 500) {
+          this.loadSideFiles()
+          this.publish()
+        }
       }
       if (!this.reading && this.logPath && existsSync(this.logPath)) {
         const size = statSync(this.logPath).size
@@ -665,9 +979,10 @@ export class Host {
         else if (size < this.offset) {
           this.bindLog(true)
           void this.readFile(true)
-        } else if (this.fileIsLive) this.publish()
+        }         else if (this.fileIsLive) this.publish()
       }
     }, 1000)
+    this.pollTimer.unref()
   }
 
   private clock(): number {
@@ -692,21 +1007,31 @@ export class Host {
     return map
   }
 
-  private activeClasses(): [string, string, string] {
-    if (this.settings.classSource === "manual") return this.settings.classes
-    const found = this.detectedClassList()
-    if (!found.length) return this.settings.classes
-    return [found[0] || "", found[1] || "", found[2] || ""]
-  }
-
-  private detectedClassList(): string[] {
+  private classEvidence(): { name: string; weight: number }[] {
     const evidence: { name: string; weight: number }[] = []
     for (const [name, weight] of this.castCounts) evidence.push({ name, weight })
     for (const name of this.spellbookNames) {
       if (!this.castCounts.has(name)) evidence.push({ name, weight: 1 })
     }
+    return evidence
+  }
+
+  private activeClasses(): [string, string, string] {
+    if (this.settings.classSource === "manual") return this.settings.classes
+    const found = resolveClasses({
+      source: "auto",
+      manual: [...this.settings.classes],
+      who: this.session.whoClasses,
+      owners: this.spellOwners,
+      evidence: this.classEvidence()
+    })
+    if (!found.length) return this.settings.classes
+    return [found[0] || "", found[1] || "", found[2] || ""]
+  }
+
+  private detectedClassList(): string[] {
     const who = this.session.whoClasses
-    return detectClasses(this.spellOwners, evidence, who.length ? who : null)
+    return detectClasses(this.spellOwners, this.classEvidence(), who.length ? who : null)
   }
 
   private leveling(): Snapshot["leveling"] {
@@ -858,6 +1183,23 @@ export class Host {
       this.dirtyTimer = null
       this.onChange?.()
     }, 200)
+    this.dirtyTimer.unref()
+  }
+
+  /** Stop timers and file watchers. Tests call this before deleting the temp directory. */
+  close() {
+    this.historyGen++
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
+    this.dirtyTimer = null
+    if (this.pollTimer) clearInterval(this.pollTimer)
+    this.pollTimer = null
+    this.watcher?.close()
+    this.watcher = null
+    this.invWatch?.close()
+    this.invWatch = null
+    this.settingsDirty = false
   }
 
   private saveSoon() {
@@ -868,9 +1210,14 @@ export class Host {
       if (!this.settingsDirty) return
       this.settings.observed = this.book.all()
       this.settings.overlays = this.overlays
-      writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
-      this.settingsDirty = false
+      try {
+        writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
+        this.settingsDirty = false
+      } catch {
+        // The directory can disappear when a test tears the host down.
+      }
     }, 800)
+    this.saveTimer.unref()
   }
 
   private finishIdle() {
@@ -963,7 +1310,11 @@ function loadSettings(file: string): Persisted {
     epicDone: {},
     procRules: [],
     observed: [],
-    overlays: true
+    overlays: true,
+    history: "all",
+    updateCheck: true,
+    updateCheckedAt: null,
+    dismissedUpdate: null
   }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
@@ -971,7 +1322,11 @@ function loadSettings(file: string): Persisted {
       ...base,
       ...raw,
       classes: normalizeTrio(raw.classes) || base.classes,
-      classSource: raw.classSource === "manual" ? "manual" : "auto"
+      classSource: raw.classSource === "manual" ? "manual" : "auto",
+      history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
+      updateCheck: raw.updateCheck === false ? false : true,
+      updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
+      dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null
     }
   } catch {
     return base
@@ -994,6 +1349,16 @@ function loadGuides(dataDir: string, userData: string): EpicGuide[] {
     // The bundled quest file is the source until a refresh is saved.
   }
   return bundled
+}
+
+function bundledCatalog(dataDir: string, userData: string): CatalogBundle {
+  return {
+    spells: JSON.parse(readFileSync(path.join(dataDir, "spells.json"), "utf8")) as SpellFile,
+    ranks: JSON.parse(readFileSync(path.join(dataDir, "ranks.json"), "utf8")) as unknown,
+    procs: JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")) as unknown,
+    epics: loadGuides(dataDir, userData),
+    stacking: JSON.parse(readFileSync(path.join(dataDir, "stacking.json"), "utf8")) as unknown
+  }
 }
 
 function loadCatalog(dataDir: string): ProcCatalog {

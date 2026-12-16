@@ -220,5 +220,40 @@ export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]
   }
 }
 
+export interface EpicNeedIndex {
+  exact: Set<string>
+  fuzzy: string[]
+}
+
+/** Names from every epic step, normalized the same way inventory matching works. */
+export function epicNeedIndex(guides: EpicGuide[]): EpicNeedIndex {
+  const exact = new Set<string>()
+  const fuzzy: string[] = []
+  for (const guide of guides) {
+    for (const step of guide.steps || []) {
+      for (const item of step.required_items || []) {
+        for (const key of aliasKeys(item.name)) {
+          exact.add(key)
+          if (key.length >= 8 && !fuzzy.includes(key)) fuzzy.push(key)
+        }
+      }
+    }
+  }
+  return { exact, fuzzy }
+}
+
+export function matchesEpicNeed(have: string, index: EpicNeedIndex): boolean {
+  const keys = aliasKeys(have)
+  for (const key of keys) if (index.exact.has(key)) return true
+  for (const key of keys) {
+    for (const needle of index.fuzzy) {
+      const short = key.length <= needle.length ? key : needle
+      const long = key.length <= needle.length ? needle : key
+      if (short.length >= 8 && long.includes(short)) return true
+    }
+  }
+  return false
+}
+
 export const EPIC_CREDIT =
   "Quest steps are from the EverQuest Legends Wiki (eqlwiki.com), licensed CC BY-SA 4.0. The data file stays CC BY-SA 4.0. Lorekeeper's code is MIT. Reward names were checked against Daybreak's Rulers of Kunark pages."

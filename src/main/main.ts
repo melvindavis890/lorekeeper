@@ -29,6 +29,7 @@ app.whenReady().then(async () => {
     }
   }
   host.onChange = send
+  host.onQuit = () => app.quit()
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
@@ -154,7 +155,7 @@ async function previewShots(main: BrowserWindow, dir: string) {
 
 async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWindow, dir: string) {
   mkdirSync(dir, { recursive: true })
-  const tabs = ["meter", "breakdown", "procs", "leveling", "epics", "loot", "patches", "settings"]
+  const tabs = ["meter", "breakdown", "procs", "leveling", "epics", "inventory", "loot", "patches", "settings"]
   for (const theme of ["dark", "light"] as const) {
     await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
     await delay(400)

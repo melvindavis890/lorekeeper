@@ -236,6 +236,70 @@ tr.pet td:first-child { padding-left: 22px; color: var(--muted); }
 .overlay-meta { margin: 4px 0 0; }
 .checks { display: flex; gap: 14px; align-items: center; }
 .note { white-space: pre-wrap; }
+.doll {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-areas:
+    ". charm . . ."
+    "ear1 head face ear2 neck"
+    "shoulder arms back wrist1 wrist2"
+    "range hands primary secondary ammo"
+    "finger1 chest finger2 waist power"
+    "legs feet any . .";
+  gap: 8px;
+}
+.slot, .bag {
+  background: var(--bg-sink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-height: 72px;
+}
+.slot b, .bag b {
+  display: block;
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.slot.empty, .bag.empty { opacity: 0.55; }
+.slot p, .bag p { margin: 4px 0 0; }
+.bags { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sockets { margin-top: 6px; }
+.sockets summary, .socket { font-size: 13px; }
+.gear-name { display: inline; }
+mark { background: transparent; color: var(--copper); font-weight: 700; }
+.hist {
+  position: relative;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--bg-sink);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.hist i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--copper) 55%, transparent);
+}
+.hist span {
+  position: relative;
+  z-index: 1;
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--ink);
+}
+.filters button[aria-pressed="true"] {
+  background: var(--copper);
+  color: var(--copper-ink);
+  border-color: transparent;
+}
 @media (max-width: 1100px) {
   .grid-3, .grid-2, .load-cols { grid-template-columns: 1fr; }
   .dps { font-size: 56px; }

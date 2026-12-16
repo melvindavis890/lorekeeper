@@ -12,6 +12,18 @@ export interface ClassEvidence {
  * or scribed, highest exclusive count first. A class is added for shared
  * spells only when those spells are not already explained.
  */
+/** A hand-picked trio wins. Otherwise the newest /who of this character wins over spells. */
+export function resolveClasses(input: {
+  source: "auto" | "manual"
+  manual: string[]
+  who: string[] | null
+  owners: Map<string, string[]>
+  evidence: ClassEvidence[]
+}): string[] {
+  if (input.source === "manual") return input.manual.filter((name) => name.length > 0).slice(0, 3)
+  return detectClasses(input.owners, input.evidence, input.who)
+}
+
 export function detectClasses(
   owners: Map<string, string[]>,
   evidence: ClassEvidence[],
@@ -19,7 +31,8 @@ export function detectClasses(
 ): string[] {
   const fromWho: string[] = []
   for (const code of who || []) {
-    const name = classByCode(code)?.name
+    const known = classByCode(code)?.name
+    const name = known || (/^[A-Za-z]{2,4}$/.test(code) ? code.toUpperCase() : "")
     if (name && !fromWho.includes(name)) fromWho.push(name)
   }
   if (fromWho.length) return fromWho.slice(0, 3)

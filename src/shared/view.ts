@@ -1,7 +1,10 @@
 import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
+import type { HistoryMode } from "./history"
+import type { InventoryLayout } from "./inventoryLayout"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
+import type { UpdateStatus } from "./update"
 import type { LiveBuff } from "./buffprocs"
 
 export const DEFAULT_LOG_DIR =
@@ -81,6 +84,16 @@ export interface Snapshot {
   reading: boolean
   progress: number
   truncated: boolean
+  history: HistoryMode
+  historyLoading: boolean
+  historyProgress: number
+  appVersion: string
+  updateCheck: boolean
+  updateStatus: UpdateStatus
+  updateVersion: string | null
+  updateNotes: string | null
+  updateDetail: string | null
+  updateDismissed: boolean
   zone: string
   zoneNote: string
   kunark: boolean
@@ -107,6 +120,7 @@ export interface Snapshot {
   inventoryStale: boolean
   inventoryCount: number
   inventoryPrompt: string | null
+  gear: InventoryLayout | null
   spellbooks: string[]
   live: boolean
   fileLive: boolean
@@ -163,6 +177,11 @@ export type Command =
   | { type: "set-level"; level: number | null }
   | { type: "set-scribed"; value: "unknown" | "kept" | "rescribed" }
   | { type: "set-warn"; seconds: number }
+  | { type: "set-history"; mode: HistoryMode }
+  | { type: "set-update-check"; on: boolean }
+  | { type: "check-update" }
+  | { type: "update-later" }
+  | { type: "update-now" }
   | { type: "toggle-epic"; className: string; step: number; done: boolean }
   | { type: "set-proc"; name: string; sourceType: string; trigger: string; note: string }
   | { type: "refresh-patches" }

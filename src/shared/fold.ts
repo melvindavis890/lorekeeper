@@ -1,7 +1,27 @@
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { spellBase, spellKey, splitRank } from "./text"
-import { namedMatch, zoneLabel, type ZoneHit } from "./zones"
+import { describeZone, namedMatch, zoneLabel, type ZoneHit } from "./zones"
+
+export interface HistorySlice {
+  fights: FightSummary[]
+  damage: number
+  healing: number
+  incoming: number
+  xpPct: number
+  kills: number
+  coinCopper: number
+  loot: LootRow[]
+  procs: ProcRow[]
+  whoClasses: string[]
+  level: number | null
+  race: string | null
+  zone: ZoneHit | null
+  stance: string | null
+  invocation: string | null
+  casts: string[]
+  buffRanks: [string, number][]
+}
 
 export interface ProcRule {
   name: string
@@ -202,6 +222,11 @@ export class Session {
   private pendingXp: { pct: number; t: number } | null = null
   private recentEvents: { t: number; ev: LogEvent; inFight: boolean }[] = []
   private rules: Map<string, ProcRule>
+  private compact = false
+  private prefixFights: FightSummary[] = []
+  private extraDamage = 0
+  private extraHealing = 0
+  private extraIncoming = 0
 
   constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
     this.character = character || "You"
@@ -209,6 +234,66 @@ export class Session {
     for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
     this.notProcs = new Set([...(notProcs || [])].map((name) => spellKey(name)))
+  }
+
+  /** Drop each fight's raw lines once it closes. Session totals stay as numbers. */
+  useCompact() {
+    this.compact = true
+  }
+
+  setLinks(links: BuffProcIndex) {
+    this.links = links
+  }
+
+  exportHistory(): HistorySlice {
+    this.closeFight()
+    return {
+      fights: this.prefixFights.map((fight) => ({ ...fight })),
+      damage: this.extraDamage,
+      healing: this.extraHealing,
+      incoming: this.extraIncoming,
+      xpPct: this.session.xpPct,
+      kills: this.session.kills,
+      coinCopper: this.coinCopper,
+      loot: this.loot.map((row) => ({ ...row })),
+      procs: [...this.session.procs.values()].map((row) => ({ ...row, ranks: [...row.ranks] })),
+      whoClasses: [...this.whoClasses],
+      level: this.level,
+      race: this.race,
+      zone: this.zone,
+      stance: this.stance,
+      invocation: this.invocation,
+      casts: [...this.casts],
+      buffRanks: [...this.buffRanks.entries()]
+    }
+  }
+
+  /** Merge an older pass. A newer /who, level, or zone already on this session is left as it is. */
+  absorbHistory(slice: HistorySlice) {
+    const base = this.prefixFights.length
+    const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
+    this.prefixFights = [...this.prefixFights, ...older]
+    this.extraDamage += slice.damage
+    this.extraHealing += slice.healing
+    this.extraIncoming += slice.incoming
+    this.session.xpPct += slice.xpPct
+    this.session.kills += slice.kills
+    this.coinCopper += slice.coinCopper
+    if (slice.loot.length) {
+      this.loot = [...slice.loot, ...this.loot]
+      if (this.loot.length > 500) this.loot.splice(0, this.loot.length - 500)
+    }
+    for (const proc of slice.procs) this.mergeProc(proc)
+    for (const cast of slice.casts) this.casts.add(cast)
+    for (const [key, rank] of slice.buffRanks) {
+      if (rank > (this.buffRanks.get(key) ?? 0)) this.buffRanks.set(key, rank)
+    }
+    if (!this.whoClasses.length && slice.whoClasses.length) this.whoClasses = [...slice.whoClasses]
+    if (this.level == null && slice.level != null) this.level = slice.level
+    if (!this.race && slice.race) this.race = slice.race
+    if (!this.zone && slice.zone) this.zone = slice.zone
+    if (!this.stance && slice.stance) this.stance = slice.stance
+    if (!this.invocation && slice.invocation) this.invocation = slice.invocation
   }
 
   private notProcs: Set<string>
@@ -255,8 +340,7 @@ export class Session {
       this.invocation = ev.name
       const rule = this.ruleFor(ev.name)
       const note = rule?.note || "Invocation. The log records the recitation, not a separate proc hit."
-      this.addProc(this.session, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
-      if (this.fight) this.addProc(this.fight, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
+      this.addBoth(this.fight, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
       return
     }
     if (ev.kind === "special") {
@@ -276,9 +360,12 @@ export class Session {
       return
     }
     if (ev.kind === "who" && this.isYou(ev.name)) {
-      this.level = ev.level
-      this.race = ev.race
-      this.whoClasses = ev.classes
+      if (!ev.anonymous && ev.classes.length) {
+        if (ev.level) this.level = ev.level
+        if (ev.race) this.race = ev.race
+        this.whoClasses = ev.classes
+        if (ev.zone) this.zone = describeZone(ev.zone)
+      }
       return
     }
     if (ev.kind === "pet") {
@@ -295,8 +382,7 @@ export class Session {
       return
     }
     if (ev.kind === "exaltation") {
-      this.addProc(this.session, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
-      if (this.fight) this.addProc(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
+      this.addBoth(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
       this.noteRecent(ev.t, ev, true)
       return
     }
@@ -354,7 +440,8 @@ export class Session {
   }
 
   fightSummaries(): FightSummary[] {
-    return this.fights.map((f, i) => this.summarize(f, i + 1))
+    const live = this.fights.map((f, i) => this.summarize(f, i + 1))
+    return this.prefixFights.length ? [...this.prefixFights, ...live] : live
   }
 
   /** The fight that is still open, if the last hit has not gone quiet. */
@@ -366,6 +453,11 @@ export class Session {
 
   detail(id: number | "session"): Detail {
     if (id === "session") return this.toDetail(this.session, "session", "Whole log")
+    if (id < 0) {
+      const older = this.prefixFights.find((fight) => fight.id === id)
+      if (older) return detailFromSummary(older)
+      return this.toDetail(this.session, "session", "Whole log")
+    }
     const fight = this.fights[id - 1]
     if (!fight) return this.toDetail(this.session, "session", "Whole log")
     return this.toDetail(fight, "fight", this.summarize(fight, id).label)
@@ -413,6 +505,11 @@ export class Session {
   }
 
   private closeFight() {
+    if (this.compact && this.fight) {
+      this.prefixFights.push(this.summarize(this.fight, this.prefixFights.length + 1))
+      const idx = this.fights.lastIndexOf(this.fight)
+      if (idx >= 0) this.fights.splice(idx, 1)
+    }
     this.fight = null
   }
 
@@ -488,6 +585,11 @@ export class Session {
 
   private recordDamage(tally: Tally | null, ev: Extract<LogEvent, { kind: "damage" }>, friendly: boolean) {
     if (!tally) return
+    if (this.compact && tally === this.session) {
+      tally.touch(ev.t)
+      if (friendly) this.extraDamage += ev.amount
+      return
+    }
     tally.touch(ev.t)
     const pet = this.isPetName(ev.source)
     const actor = this.actor(tally.actors, ev.source, pet)
@@ -499,7 +601,7 @@ export class Session {
     ab.hits++
     if (ev.crit) ab.crits++
     ab.max = Math.max(ab.max, ev.amount)
-    if (friendly) {
+    if (friendly && !this.compact) {
       const sec = Math.floor(ev.t / 1000)
       tally.timeline.set(sec, (tally.timeline.get(sec) || 0) + ev.amount)
       const tk = keyOf(ev.target)
@@ -513,6 +615,10 @@ export class Session {
   }
 
   private recordIncoming(tally: Tally, ev: Extract<LogEvent, { kind: "damage" }>) {
+    if (this.compact && tally === this.session) {
+      this.extraIncoming += ev.amount
+      return
+    }
     const actor = this.actor(tally.incoming, ev.source, false)
     actor.damage += ev.amount
     actor.hits++
@@ -533,6 +639,12 @@ export class Session {
 
   private recordHeal(tally: Tally | null, ev: Extract<LogEvent, { kind: "heal" }>, _friendly: boolean) {
     if (!tally) return
+    if (this.compact && tally === this.session) {
+      tally.touch(ev.t)
+      tally.overheal += ev.overheal
+      this.extraHealing += ev.amount
+      return
+    }
     tally.touch(ev.t)
     tally.overheal += ev.overheal
     const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source))
@@ -549,6 +661,7 @@ export class Session {
     const fight = this.ensureFight(ev.t, ev.target, friendly)
     const apply = (tally: Tally | null) => {
       if (!tally) return
+      if (this.compact && tally === this.session) return
       const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source))
       actor.misses++
       const ab = this.ability(actor, ev.ability, "melee")
@@ -575,8 +688,7 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    this.addProc(this.session, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
-    if (fight) this.addProc(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
+    this.addBoth(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
   }
 
   private considerProcHeal(ev: Extract<LogEvent, { kind: "heal" }>, fight: Tally | null) {
@@ -593,8 +705,35 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "A heal with no cast of this name."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    this.addProc(this.session, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
-    if (fight) this.addProc(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
+    this.addBoth(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
+  }
+
+  private addBoth(
+    fight: Tally | null,
+    name: string,
+    sourceType: ProcSourceType,
+    trigger: string | null,
+    note: string,
+    damage: number,
+    healing: number,
+    rank: number | null,
+    inferred: boolean
+  ) {
+    this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred)
+    if (fight && !this.compact) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred)
+  }
+
+  private mergeProc(row: ProcRow) {
+    const key = spellKey(row.name)
+    const existing = this.session.procs.get(key)
+    if (!existing) {
+      this.session.procs.set(key, { ...row, ranks: [...row.ranks] })
+      return
+    }
+    existing.count += row.count
+    existing.damage += row.damage
+    existing.healing += row.healing
+    for (const rank of row.ranks) if (!existing.ranks.includes(rank)) existing.ranks.push(rank)
   }
 
   private addProc(
@@ -644,7 +783,7 @@ export class Session {
     if (this.recentEvents.length > 80) {
       this.recentEvents = this.recentEvents.filter((r) => r.t >= cutoff)
     }
-    if (ev.kind === "damage" || ev.kind === "heal" || ev.kind === "death") {
+    if (!this.compact && (ev.kind === "damage" || ev.kind === "heal" || ev.kind === "death")) {
       this.session.recent.push(ev.raw)
       if (this.session.recent.length > MAX_RECENT) this.session.recent.shift()
       if (this.fight) {
@@ -659,6 +798,7 @@ export class Session {
     for (const [k, a] of tally.actors) {
       if (this.isYou(a.name) || a.pet || this.pets.has(k)) n += a.damage
     }
+    if (tally === this.session) n += this.extraDamage
     return n
   }
 
@@ -667,12 +807,14 @@ export class Session {
     for (const [k, a] of tally.actors) {
       if (this.isYou(a.name) || a.pet || this.pets.has(k)) n += a.healing
     }
+    if (tally === this.session) n += this.extraHealing
     return n
   }
 
   private incomingDamage(tally: Tally): number {
     let n = 0
     for (const a of tally.incoming.values()) n += a.damage
+    if (tally === this.session) n += this.extraIncoming
     return n
   }
 
@@ -801,6 +943,31 @@ export class Session {
         .sort((x, y) => y.damage + y.healing - (x.damage + x.healing))
         .slice(0, 14)
     }
+  }
+}
+
+function detailFromSummary(fight: FightSummary): Detail {
+  return {
+    scope: "fight",
+    label: fight.label,
+    zone: fight.zone,
+    kunark: fight.kunark,
+    duration: fight.duration,
+    dps: fight.dps,
+    damage: fight.damage,
+    healing: fight.healing,
+    incoming: fight.incoming,
+    overheal: 0,
+    absorbs: 0,
+    xpPct: 0,
+    kills: fight.kills,
+    actors: [],
+    incomingActors: [],
+    abilities: [],
+    targets: fight.label && fight.label !== "Combat" ? [{ name: fight.label, damage: fight.damage, named: fight.named }] : [],
+    procs: [],
+    recent: [],
+    timeline: []
   }
 }
 
