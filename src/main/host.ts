@@ -43,7 +43,7 @@ import { overlayStacking } from "../shared/dataSync"
 import { readWikiCache, refreshWikiCache, wikiCacheDir, type CatalogBundle } from "./dataRefresh"
 import { APP_VERSION } from "../shared/version"
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
-import { downloadVerified, installedExePath, scheduleOldExeCleanup, stageAndSwap } from "./updater"
+import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
 const STALE_HOURS = 6
@@ -544,17 +544,31 @@ export class Host {
 
   private async applyUpdate() {
     if (!this.updateRelease) return
-    const exe = installedExePath()
-    if (!exe) {
+    const target = updateTarget({
+      platform: process.platform,
+      portableFile: process.env.PORTABLE_EXECUTABLE_FILE,
+      execPath: process.execPath
+    })
+    if (!target) {
       this.updateDetail = "Update now replaces Lorekeeper.exe on Windows."
+      this.publish()
+      return
+    }
+    if (target.kind === "installed" && (!this.updateRelease.setupUrl || !this.updateRelease.setupShaUrl)) {
+      this.updateDetail = "This release did not include the per-user installer."
       this.publish()
       return
     }
     this.updateDetail = "Downloading the update…"
     this.publish()
     try {
-      const bytes = await downloadVerified(this.updateRelease)
-      stageAndSwap(exe, bytes)
+      if (target.kind === "installed" && this.updateRelease.setupUrl && this.updateRelease.setupShaUrl) {
+        const bytes = await downloadVerifiedFile(this.updateRelease.setupUrl, this.updateRelease.setupShaUrl)
+        stageInstaller(target.exe, bytes)
+      } else {
+        const bytes = await downloadVerified(this.updateRelease)
+        stageAndSwap(target.exe, bytes)
+      }
       this.onQuit?.()
     } catch (err) {
       this.updateStatus = "available"

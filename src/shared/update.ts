@@ -23,6 +23,8 @@ export interface ReleaseInfo {
   notes: string
   exeUrl: string
   shaUrl: string
+  setupUrl: string | null
+  setupShaUrl: string | null
 }
 
 export interface UpdateOutcome {
@@ -54,13 +56,17 @@ export function interpretRelease(status: number, body: string, current = APP_VER
   const tag = payload.tag_name || ""
   const exe = payload.assets?.find((asset) => asset.name === "Lorekeeper.exe")
   const sha = payload.assets?.find((asset) => asset.name === "Lorekeeper.exe.sha256")
+  const setup = payload.assets?.find((asset) => asset.name === "Lorekeeper-Setup.exe")
+  const setupSha = payload.assets?.find((asset) => asset.name === "Lorekeeper-Setup.exe.sha256")
   if (!tag || !exe?.browser_download_url || !sha?.browser_download_url) return { status: "none", release: null }
   const release: ReleaseInfo = {
     tag,
     version: tag.replace(/^v/i, ""),
     notes: (payload.body || "").trim(),
     exeUrl: exe.browser_download_url,
-    shaUrl: sha.browser_download_url
+    shaUrl: sha.browser_download_url,
+    setupUrl: setup?.browser_download_url || null,
+    setupShaUrl: setupSha?.browser_download_url || null
   }
   if (!isNewerVersion(release.version, current)) return { status: "current", release: null }
   return { status: "available", release }

@@ -4,13 +4,26 @@ import path from "node:path"
 import { allowedUpdateUrl, checksumMatches, type ReleaseInfo } from "../shared/update"
 import { getBuffer, getResponse } from "./net"
 
-/** The portable build's real exe, not the temp copy Electron extracts. */
-export function installedExePath(): string | null {
-  if (process.platform !== "win32") return null
-  const portable = process.env.PORTABLE_EXECUTABLE_FILE || ""
-  if (/lorekeeper\.exe$/i.test(portable)) return portable
-  if (/lorekeeper\.exe$/i.test(process.execPath)) return process.execPath
+export interface UpdateTarget {
+  kind: "portable" | "installed"
+  exe: string
+}
+
+/** Portable builds report PORTABLE_EXECUTABLE_FILE. An installed copy uses its own exe. */
+export function updateTarget(input: { platform: NodeJS.Platform; portableFile?: string; execPath: string }): UpdateTarget | null {
+  if (input.platform !== "win32") return null
+  const portable = input.portableFile || ""
+  if (/lorekeeper\.exe$/i.test(portable)) return { kind: "portable", exe: portable }
+  if (/lorekeeper\.exe$/i.test(input.execPath)) return { kind: "installed", exe: input.execPath }
   return null
+}
+
+export function installedExePath(): string | null {
+  return updateTarget({
+    platform: process.platform,
+    portableFile: process.env.PORTABLE_EXECUTABLE_FILE,
+    execPath: process.execPath
+  })?.exe ?? null
 }
 
 export function windowsSwapScript(pid: number, exe: string): string {
@@ -55,16 +68,40 @@ export function scheduleOldExeCleanup(exe: string) {
   timer.unref?.()
 }
 
-export async function downloadVerified(release: ReleaseInfo): Promise<Buffer> {
-  if (!allowedUpdateUrl(release.exeUrl) || !allowedUpdateUrl(release.shaUrl)) {
+export async function downloadVerifiedFile(url: string, shaUrl: string): Promise<Buffer> {
+  if (!allowedUpdateUrl(url) || !allowedUpdateUrl(shaUrl)) {
     throw new Error("The release URL is not from the Lorekeeper GitHub repository.")
   }
-  const sha = await getResponse(release.shaUrl, 20000)
+  const sha = await getResponse(shaUrl, 20000)
   if (sha.status !== 200) throw new Error("The checksum file could not be downloaded.")
-  const exe = await getBuffer(release.exeUrl, 120000)
-  if (exe.status !== 200) throw new Error("The new build could not be downloaded.")
-  if (!checksumMatches(exe.body, sha.body)) throw new Error("The download did not match its checksum.")
-  return exe.body
+  const file = await getBuffer(url, 120000)
+  if (file.status !== 200) throw new Error("The new build could not be downloaded.")
+  if (!checksumMatches(file.body, sha.body)) throw new Error("The download did not match its checksum.")
+  return file.body
+}
+
+export async function downloadVerified(release: ReleaseInfo): Promise<Buffer> {
+  return downloadVerifiedFile(release.exeUrl, release.shaUrl)
+}
+
+/** Silent per-user install. The installer adds the shortcuts; this relaunches the same exe afterward. */
+export function windowsInstallScript(pid: number, setup: string, relaunch: string): string {
+  const q = (value: string) => `"${value.replace(/"/g, "")}"`
+  return [
+    "@echo off",
+    "setlocal",
+    `set PID=${pid}`,
+    ":wait",
+    'tasklist /FI "PID eq %PID%" | find "%PID%" >nul',
+    "if not errorlevel 1 (",
+    "  timeout /t 1 /nobreak >nul",
+    "  goto wait",
+    ")",
+    `start "" /wait ${q(setup)} /S`,
+    `start "" ${q(relaunch)}`,
+    "endlocal",
+    ""
+  ].join("\r\n")
 }
 
 export function stageAndSwap(exe: string, bytes: Buffer, pid = process.pid) {
@@ -74,6 +111,17 @@ export function stageAndSwap(exe: string, bytes: Buffer, pid = process.pid) {
   renameSync(part, fresh)
   const script = path.join(path.dirname(exe), "lorekeeper-update.bat")
   writeFileSync(script, windowsSwapScript(pid, exe), "utf8")
+  const child = spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true })
+  child.unref()
+}
+
+export function stageInstaller(exe: string, bytes: Buffer, pid = process.pid) {
+  const setup = path.join(path.dirname(exe), "Lorekeeper-Setup.exe")
+  const part = `${setup}.part`
+  writeFileSync(part, bytes)
+  renameSync(part, setup)
+  const script = path.join(path.dirname(exe), "lorekeeper-update.bat")
+  writeFileSync(script, windowsInstallScript(pid, setup, exe), "utf8")
   const child = spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true })
   child.unref()
 }

@@ -12,7 +12,7 @@ Lorekeeper is an original program. [everquest-companion](https://github.com/jmoy
 
 ## Run it
 
-The Windows build is a portable executable, `Lorekeeper.exe`. It does not need an installer. Put it anywhere and double-click it. A zip of the same build is produced next to it.
+The Windows build includes a portable executable, `Lorekeeper.exe`, and a per-user installer, `Lorekeeper-Setup.exe`. The installer does not ask for an administrator password. It adds a Start menu shortcut and a desktop shortcut. The portable exe can still be copied anywhere and double-clicked. A zip of the portable build is produced next to it.
 
 On first launch it looks for logs in:
 
@@ -28,7 +28,7 @@ A spellbook export named `Name_server-CLASS-Spellbook.txt` is read when it is pr
 
 The Inventory tab uses that same inventory export. It shows worn slots, bags, bank, and the other groups, and it refreshes when the file is written again. A name that matches a wiki page opens that page.
 
-This build is version 1.0.0. On Windows, Lorekeeper can check GitHub for a newer release and replace its exe after the published checksum matches. Offline, rate limits, and a repo with no release stay quiet. Settings can turn the automatic check off.
+This build is version 1.0.0. On Windows, Lorekeeper can check GitHub for a newer release. A portable exe is replaced after the published checksum matches. An installed copy downloads `Lorekeeper-Setup.exe`, checks that checksum, and runs it quietly. Offline, rate limits, and a repo with no release stay quiet. Settings can turn the automatic check off.
 
 From a checkout:
 

@@ -7,7 +7,7 @@ import type { SpellFile } from "../src/shared/loadout"
 import { checksumMatches, interpretRelease, outcomeFromFailure, parseSha256File, shouldCheckForUpdate, allowedUpdateUrl, sha256Of } from "../src/shared/update"
 import { APP_VERSION, UPDATE_INTERVAL_MS } from "../src/shared/version"
 import { refreshWikiCache } from "../src/main/dataRefresh"
-import { windowsSwapScript } from "../src/main/updater"
+import { updateTarget, windowsInstallScript, windowsSwapScript } from "../src/main/updater"
 
 describe("versions", () => {
   it("matches package.json", () => {
@@ -38,7 +38,19 @@ describe("update checks", () => {
     expect(interpretRelease(200, release("1.0.0")).status).toBe("current")
     const newer = interpretRelease(200, release("1.2.0"))
     expect(newer.status).toBe("available")
-    expect(newer.release).toMatchObject({ version: "1.2.0", notes: "Notes for the release" })
+    expect(newer.release).toMatchObject({ version: "1.2.0", notes: "Notes for the release", setupUrl: null, setupShaUrl: null })
+    const withSetup = interpretRelease(200, JSON.stringify({
+      tag_name: "v1.2.0",
+      body: "Notes",
+      assets: [
+        { name: "Lorekeeper.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper.exe" },
+        { name: "Lorekeeper.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper.exe.sha256" },
+        { name: "Lorekeeper-Setup.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper-Setup.exe" },
+        { name: "Lorekeeper-Setup.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper-Setup.exe.sha256" }
+      ]
+    }))
+    expect(withSetup.release?.setupUrl).toContain("Lorekeeper-Setup.exe")
+    expect(withSetup.release?.setupShaUrl).toContain("Lorekeeper-Setup.exe.sha256")
     expect(interpretRelease(200, release("2.0.0", false)).status).toBe("none")
     expect(outcomeFromFailure(new Error("The site returned 404.")).status).toBe("none")
     expect(outcomeFromFailure(new Error("timed out")).status).toBe("offline")
@@ -75,6 +87,33 @@ describe("update checks", () => {
     expect(script).toContain("Lorekeeper.exe.new")
     expect(script).toContain("move /Y")
     expect(script).toContain("timeout /t 8")
+  })
+
+  it("updates a portable exe in place and an installed copy through the per-user installer", () => {
+    expect(updateTarget({ platform: "linux", portableFile: "", execPath: "/usr/bin/electron" })).toBeNull()
+    expect(updateTarget({ platform: "win32", portableFile: "C:\\Portable\\Lorekeeper.exe", execPath: "C:\\Temp\\Lorekeeper.exe" })).toEqual({
+      kind: "portable",
+      exe: "C:\\Portable\\Lorekeeper.exe"
+    })
+    expect(updateTarget({ platform: "win32", portableFile: "", execPath: "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe" })).toEqual({
+      kind: "installed",
+      exe: "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe"
+    })
+    expect(updateTarget({ platform: "win32", portableFile: "", execPath: "C:\\dev\\electron.exe" })).toBeNull()
+    const script = windowsInstallScript(99, "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper-Setup.exe", "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe")
+    expect(script).toContain("99")
+    expect(script).toContain("/S")
+    expect(script).toContain("Lorekeeper-Setup.exe")
+    expect(script).not.toContain(".old")
+    const builder = readFileSync("electron-builder.yml", "utf8")
+    expect(builder).toMatch(/perMachine:\s*false/)
+    expect(builder).toMatch(/allowElevation:\s*false/)
+    expect(builder).toContain("createDesktopShortcut: always")
+    expect(builder).toContain("createStartMenuShortcut: true")
+    expect(builder).toContain("Lorekeeper-Setup.${ext}")
+    const workflow = readFileSync(".github/workflows/release.yml", "utf8")
+    expect(workflow).toContain("Lorekeeper-Setup.exe")
+    expect(workflow).toContain("Lorekeeper.exe.sha256")
   })
 })
 

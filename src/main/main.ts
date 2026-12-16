@@ -11,7 +11,21 @@ const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
 
+const singleInstance = app.requestSingleInstanceLock()
+if (!singleInstance) {
+  app.quit()
+} else {
+  app.on("second-instance", () => {
+    const win = BrowserWindow.getAllWindows().find((item) => !item.isAlwaysOnTop()) || BrowserWindow.getAllWindows()[0]
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
+}
+
 app.whenReady().then(async () => {
+  if (!singleInstance) return
   const host = new Host({
     userData: app.getPath("userData"),
     dataDir: findData(),

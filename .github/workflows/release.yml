@@ -33,9 +33,13 @@ jobs:
             throw "Tag ${{ github.ref_name }} does not match package.json version $version"
           }
           $exe = "release/Lorekeeper.exe"
+          $setup = "release/Lorekeeper-Setup.exe"
           if (-not (Test-Path $exe)) { throw "Lorekeeper.exe was not built." }
+          if (-not (Test-Path $setup)) { throw "Lorekeeper-Setup.exe was not built." }
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          $setupHash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
           Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
+          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper-Setup.exe.sha256" -Value "$setupHash  Lorekeeper-Setup.exe"
 
       - name: Publish the GitHub Release
         env:
@@ -45,6 +49,6 @@ jobs:
           @"
           Lorekeeper ${{ github.ref_name }}
 
-          The portable Windows build is Lorekeeper.exe. Lorekeeper.exe.sha256 is its SHA256 checksum.
+          Lorekeeper.exe is the portable build. Lorekeeper-Setup.exe installs for the current user, without an administrator prompt, and adds Start menu and desktop shortcuts. Each file has a SHA256 checksum next to it.
           "@ | Set-Content -Encoding utf8 release-notes.txt
-          gh release create "${{ github.ref_name }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 --title "Lorekeeper ${{ github.ref_name }}" --notes-file release-notes.txt
+          gh release create "${{ github.ref_name }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 release/Lorekeeper-Setup.exe release/Lorekeeper-Setup.exe.sha256 --title "Lorekeeper ${{ github.ref_name }}" --notes-file release-notes.txt

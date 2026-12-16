@@ -17,9 +17,21 @@ win:
     - target: portable
       arch:
         - x64
+    - target: nsis
+      arch:
+        - x64
     - target: zip
       arch:
         - x64
   artifactName: Lorekeeper-${version}.${ext}
 portable:
   artifactName: Lorekeeper.exe
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Lorekeeper
+  uninstallDisplayName: Lorekeeper
+  artifactName: Lorekeeper-Setup.${ext}
