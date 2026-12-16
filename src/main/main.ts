@@ -71,6 +71,7 @@ app.whenReady().then(async () => {
   if (preview || shots) {
     await loaded(main)
     await host.whenIdle()
+    await host.whenHistoryIdle()
     await delay(500)
     if (preview) await previewShots(main, preview)
     if (shots) {
@@ -159,6 +160,10 @@ async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWind
   for (const theme of ["dark", "light"] as const) {
     await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
     await delay(400)
+    await main.webContents.executeJavaScript(`window.__sidebar("expanded")`)
+    await main.webContents.executeJavaScript(`window.__showTab("meter")`)
+    await delay(250)
+    writeFileSync(path.join(dir, `${theme}-sidebar-expanded.png`), (await main.webContents.capturePage()).toPNG())
     for (const tab of tabs) {
       await main.webContents.executeJavaScript(`window.__showTab(${JSON.stringify(tab)})`)
       await delay(500)
@@ -172,6 +177,11 @@ async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWind
         await delay(150)
       }
     }
+    await main.webContents.executeJavaScript(`window.__showTab("meter")`)
+    await main.webContents.executeJavaScript(`window.__sidebar("collapsed")`)
+    await delay(250)
+    writeFileSync(path.join(dir, `${theme}-sidebar-collapsed.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__sidebar("expanded")`)
     writeFileSync(path.join(dir, `overlay-dps-${theme}.png`), (await dps.webContents.capturePage()).toPNG())
     writeFileSync(path.join(dir, `overlay-buffs-${theme}.png`), (await buffs.webContents.capturePage()).toPNG())
   }

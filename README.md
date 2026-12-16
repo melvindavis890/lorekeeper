@@ -42,7 +42,7 @@ npm start
 
 ## What you see
 
-Dark is the default. Light is a toggle on every tab and both overlays.
+Dark is the default. Sections run down the left. Settings, the theme, overlays, and the version stay pinned at the bottom of that column, and the column can collapse to icons. Light is the theme toggle. Both overlays follow the same theme.
 
 ![Meter, dark](docs/screenshots/dark-meter.png)
 

@@ -2,23 +2,19 @@ import { flattenGear, type ContainerView, type GearItem, type WornSlotView } fro
 import { CLASSES } from "../shared/spells"
 import { formatDuration, formatNumber, formatXp } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
-
-const TABS = [
-  ["meter", "Meter"],
-  ["breakdown", "Breakdown"],
-  ["procs", "Procs"],
-  ["leveling", "Leveling"],
-  ["epics", "Epics"],
-  ["inventory", "Inventory"],
-  ["loot", "Loot"],
-  ["patches", "Patch Notes"],
-  ["settings", "Settings"]
-] as const
-
-type Tab = (typeof TABS)[number][0]
+import {
+  SECTIONS,
+  SIDEBAR_STORAGE_KEY,
+  characterSwitcherView,
+  moveSectionId,
+  navOrder,
+  shortcutSectionId,
+  type Section
+} from "./sections"
 
 let snap: Snapshot | null = null
-let tab: Tab = "meter"
+let tab = "meter"
+let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 let petsOpen = false
 let invQuery = ""
@@ -32,11 +28,27 @@ api?.onSnapshot((next) => {
 void api?.command({ type: "snapshot" })
 
 window.__showTab = (next: string) => {
-  if (TABS.some(([id]) => id === next)) {
-    tab = next as Tab
-    render()
-  }
+  showSection(next)
 }
+
+window.__sidebar = (mode: string) => {
+  setSidebarCollapsed(mode === "collapsed")
+}
+
+window.addEventListener("keydown", (event) => {
+  if (isTypingTarget(event.target)) return
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    event.preventDefault()
+    showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    const id = shortcutSectionId(event.key)
+    if (!id) return
+    event.preventDefault()
+    showSection(id)
+  }
+})
 
 window.__summary = () => {
   if (!snap) return { ready: false }
@@ -74,31 +86,52 @@ function render() {
   if (next) next.scrollTop = scroll
   if (focus) {
     const field = document.getElementById(focus)
-    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) field.focus()
+    if (
+      field instanceof HTMLInputElement ||
+      field instanceof HTMLTextAreaElement ||
+      field instanceof HTMLSelectElement ||
+      field instanceof HTMLButtonElement
+    ) {
+      field.focus()
+    }
   }
 }
 
 function shell(): HTMLElement {
   const page = el("div", "page")
-  page.append(header(), tabs(), panel(), footer())
+  page.append(sidebar(), stage())
   return page
 }
 
-function header(): HTMLElement {
-  const bar = el("header", "top")
-  const brand = el("div", "brand")
-  brand.append(el("h1", "word", "Lorekeeper"))
-  brand.append(el("p", "tag", "an unofficial log tracker and DPS meter for EverQuest Legends"))
-  const who = el("div", "who")
+function stage(): HTMLElement {
+  const column = el("div", "stage")
+  column.append(panel(), footer())
+  return column
+}
+
+function sidebar(): HTMLElement {
+  const aside = el("aside", sidebarCollapsed ? "sidebar collapsed" : "sidebar")
+  aside.setAttribute("aria-label", "Sections")
+  const brand = el("div", "side-brand")
+  const word = el("h1", "word", "Lorekeeper")
+  const mark = el("span", "word-mark", "Lk")
+  brand.append(word, mark)
+  brand.append(el("p", "tagline", "an unofficial log tracker"))
+  aside.append(brand, characterBlock(), sectionNav(), sidePin())
+  return aside
+}
+
+function characterBlock(): HTMLElement {
+  const who = el("div", "side-who")
   if (!snap) {
     who.append(el("p", "", "Opening the log…"))
   } else {
-    const name = el("strong", "", snap.server ? `${snap.character} · ${snap.server}` : snap.character)
-    who.append(name)
-    who.append(el("p", "", snap.zone))
+    who.append(el("strong", "", snap.character || "No character"))
+    if (snap.server) who.append(el("p", "", snap.server))
     const classes = snap.classes.filter((name) => name.length > 0)
     const classLine = [...classes, snap.level ? `level ${snap.level}` : ""].filter(Boolean).join(" · ")
     if (classLine) who.append(el("p", "", classLine))
+    if (snap.zone) who.append(el("p", "faint", snap.zone))
     const extras = [
       snap.invocation ? `Invocation: ${labelName(snap.invocation)}` : "",
       snap.stance ? `Stance: ${labelName(snap.stance)}` : "",
@@ -109,27 +142,94 @@ function header(): HTMLElement {
       who.append(el("p", "faint", "Type /who in game to confirm your classes."))
     }
   }
-  const actions = el("div", "row")
-  actions.append(button(snap?.theme === "light" ? "Dark theme" : "Light theme", () => send({ type: "theme", theme: snap?.theme === "light" ? "dark" : "light" })))
-  actions.append(button("Overlays", () => send({ type: "overlays", open: true }), "ghost"))
-  who.append(actions)
-  bar.append(brand, who)
-  return bar
+  const slot = el("div", "switcher-slot")
+  slot.id = "character-switcher"
+  const switcher = snap ? characterSwitcherView() : null
+  if (switcher && snap) {
+    const node = switcher(snap)
+    if (node instanceof HTMLElement) slot.append(node)
+  }
+  who.append(slot)
+  return who
 }
 
-function tabs(): HTMLElement {
-  const nav = el("nav", "tabs")
-  for (const [id, label] of TABS) {
-    const b = el("button", "", label) as HTMLButtonElement
-    b.type = "button"
-    b.setAttribute("aria-selected", tab === id ? "true" : "false")
-    b.addEventListener("click", () => {
-      tab = id
-      render()
-    })
-    nav.append(b)
-  }
+function sectionNav(): HTMLElement {
+  const nav = el("nav", "side-nav")
+  nav.setAttribute("aria-label", "Sections")
+  const main = navOrder().filter((section) => !section.pinned)
+  main.forEach((section, index) => nav.append(sectionButton(section, index)))
   return nav
+}
+
+function sidePin(): HTMLElement {
+  const pin = el("div", "side-pin")
+  for (const section of navOrder().filter((section) => section.pinned)) pin.append(sectionButton(section, -1))
+  const themeLabel = snap?.theme === "light" ? "Dark theme" : "Light theme"
+  pin.append(pinButton(themeLabel, themeIcon(snap?.theme === "light"), () => send({ type: "theme", theme: snap?.theme === "light" ? "dark" : "light" }), "side-theme"))
+  pin.append(pinButton("Overlays", "M4 6 h10 v8 H4 z|M10 10 h10 v8 H10 z", () => send({ type: "overlays", open: true }), "side-overlays"))
+  pin.append(versionLine())
+  pin.append(pinButton(sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar", "M4 5 h16 v14 H4 z|M9 5 v14", () => setSidebarCollapsed(!sidebarCollapsed), "side-collapse"))
+  return pin
+}
+
+function versionLine(): HTMLElement {
+  const line = el("p", "side-version")
+  const version = el("span", "ver", snap ? snap.appVersion : "")
+  line.append(version)
+  if (snap?.updateStatus === "available" && snap.updateVersion && !snap.updateDismissed) {
+    const badge = el("span", "update-badge", "Update")
+    badge.title = `Lorekeeper ${snap.updateVersion} is available`
+    line.append(badge)
+  }
+  return line
+}
+
+function sectionButton(section: Section, shortcutIndex: number): HTMLButtonElement {
+  const button = iconButton(section.label, section.icon, () => showSection(section.id), `nav-${section.id}`)
+  if (tab === section.id) button.setAttribute("aria-current", "page")
+  if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
+  return button
+}
+
+function pinButton(label: string, icon: string, onClick: () => void, id: string): HTMLButtonElement {
+  return iconButton(label, icon, onClick, id)
+}
+
+function iconButton(label: string, icon: string, onClick: () => void, id: string): HTMLButtonElement {
+  const node = document.createElement("button")
+  node.type = "button"
+  node.className = "nav-btn"
+  node.id = id
+  node.dataset.label = label
+  node.setAttribute("aria-label", label)
+  node.append(navIcon(icon), el("span", "nav-label", label))
+  node.addEventListener("click", onClick)
+  return node
+}
+
+function navIcon(paths: string): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+  svg.setAttribute("viewBox", "0 0 24 24")
+  svg.setAttribute("width", "18")
+  svg.setAttribute("height", "18")
+  svg.setAttribute("aria-hidden", "true")
+  svg.setAttribute("fill", "none")
+  svg.setAttribute("stroke", "currentColor")
+  svg.setAttribute("stroke-width", "1.8")
+  svg.setAttribute("stroke-linecap", "round")
+  svg.setAttribute("stroke-linejoin", "round")
+  for (const d of paths.split("|")) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", d.trim())
+    svg.append(path)
+  }
+  return svg
+}
+
+function themeIcon(light: boolean | undefined): string {
+  return light
+    ? "M12 4 v2|M12 18 v2|M4 12 h2|M18 12 h2|M6.4 6.4 l1.4 1.4|M16.2 16.2 l1.4 1.4|M17.6 6.4 l-1.4 1.4|M7.8 16.2 l-1.4 1.4|M12 8 a4 4 0 1 0 0.01 0"
+    : "M16 14 a6 6 0 1 1 -6 -8 a4.5 4.5 0 0 0 6 8 z"
 }
 
 function panel(): HTMLElement {
@@ -145,25 +245,70 @@ function panel(): HTMLElement {
   if (snap.reading) main.append(note(`Reading the log… ${snap.progress}%`))
   if (snap.historyLoading) main.append(historyBar(snap.historyProgress))
   if (snap.reincarnated) main.append(note("Level dropped. This looks like Reincarnation. Spell lists follow the new level. Whether scribed spells remain is unverified — set that in Settings."))
-  const body = {
-    meter: meter,
-    breakdown: breakdown,
-    procs: procs,
-    leveling: leveling,
-    epics: epics,
-    inventory: inventory,
-    loot: loot,
-    patches: patches,
-    settings: settings
-  }[tab]
-  main.append(body(snap))
+  main.append(sectionBody(snap))
   return main
+}
+
+function sectionBody(s: Snapshot): HTMLElement {
+  const section = SECTIONS.find((item) => item.id === tab) || SECTIONS[0]
+  if (section.view) return section.view(s) as HTMLElement
+  const builtin: Record<string, (snap: Snapshot) => HTMLElement> = {
+    meter,
+    breakdown,
+    procs,
+    leveling,
+    epics,
+    inventory,
+    loot,
+    patches,
+    settings
+  }
+  if (builtin[section.id]) return builtin[section.id](s)
+  return placeholder(section)
+}
+
+function placeholder(section: Section): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", section.label))
+  card.append(el("h2", "", section.label))
+  card.append(el("p", "muted", section.placeholder || "This section is not in this build yet."))
+  return card
+}
+
+function showSection(id: string) {
+  if (!SECTIONS.some((section) => section.id === id)) return
+  tab = id
+  render()
+}
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
+  } catch {
+    return false
+  }
+}
+
+function setSidebarCollapsed(collapsed: boolean) {
+  sidebarCollapsed = collapsed
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "collapsed" : "expanded")
+  } catch {
+    // The choice still applies until the window closes.
+  }
+  render()
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 }
 
 function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
-    ? `Lorekeeper ${snap.appVersion} · ${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
+    ? `${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
     : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool."
   return foot
 }
@@ -1085,6 +1230,7 @@ declare global {
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
     }
     __showTab?: (tab: string) => void
+    __sidebar?: (mode: string) => void
     __summary?: () => unknown
   }
 }

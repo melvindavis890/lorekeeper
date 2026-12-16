@@ -4,7 +4,11 @@ Lorekeeper is Electron and TypeScript, compiled as CommonJS. `npm test` and `npm
 
 ## Where a change goes
 
-A new tab is a row in `TABS` and a function in the `panel()` map, both in `src/renderer/app.ts`. Put its styles at the end of `src/renderer/styles.css`, under a comment that names the tab.
+A new section is one object in `SECTIONS` in `src/renderer/sections.ts`. Give it an `id`, a `label`, and an `icon` (SVG path data). The shell lists every object, pinned entries last. Set `view` to a function that returns the section body. Until that exists, set `placeholder` to the sentence the shell should show. Raids and Alerts are placeholders; replace those objects, do not add a second row for either. Ctrl+1 through Ctrl+9 select the first nine sections that are not pinned. Arrow up and down move through the whole list, including Settings.
+
+The character switcher is not a section. Register it with `setCharacterSwitcher` in that same file. The shell renders it into `#character-switcher` on every paint, so do not write into that element after the fact.
+
+Put the section's styles at the end of `src/renderer/styles.css`, under a comment that names the section. The sidebar width is fixed, and the content column fills the rest. The window minimum stays 1180 by 720.
 
 Anything the tab needs to read is a field on `Snapshot` in `src/shared/view.ts`. Anything it writes is a new member of the `Command` union in that same file, handled in `Host.command` in `src/main/host.ts`. Add the field or the command at the end of the existing list.
 
