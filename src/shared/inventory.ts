@@ -16,42 +16,63 @@ export interface InventoryFile {
 const WORN = new Set([
   "Ear", "Head", "Face", "Neck", "Shoulders", "Arms", "Back", "Wrist", "Range",
   "Hands", "Primary", "Secondary", "Chest", "Legs", "Feet", "Waist", "Ammo",
-  "Charm", "Power Source", "Fingers", "Finger"
+  "Charm", "Power Source", "Fingers", "Finger", "Any Slot"
 ])
 
+/**
+ * `/outputfile inventory` is TSV. The worn and bag tables have
+ * Location, Name, ID, Count, Slots. A later KeyRing table repeats a header and
+ * then lists Augmentation and Equipment with only Location, Name, ID.
+ * Locations nest: `General 1-Slot1-Slot7` is an augment inside a bag item,
+ * `Any Slot-Slot7` is an augment, `Bank12` and `SharedBank1` are bank slots,
+ * `Personal-Depot4` is the personal depot, `Hoard 3` is the hoard.
+ */
 export function parseInventory(text: string, updatedAt: number | null = null): InventoryFile {
   const items: InventoryItem[] = []
   const lines = text.split(/\r?\n/)
   for (const line of lines) {
     if (!line.trim()) continue
     const parts = line.split("\t")
-    if (parts.length < 4) continue
-    const [location, name, idRaw, countRaw] = parts
-    if (location === "Location" && name === "Name") continue
-    if (!name || /^empty$/i.test(name)) continue
-    const count = Number(countRaw)
+    if (parts.length < 3) continue
+    const location = parts[0].trim()
+    const name = (parts[1] || "").trim()
+    const idRaw = (parts[2] || "").trim()
+    const countRaw = parts.length >= 4 ? (parts[3] || "").trim() : ""
+    if (!name || /^name$/i.test(name) || /^id$/i.test(idRaw)) continue
+    if (/^empty$/i.test(name)) continue
+    const count = countRaw === "" ? 1 : Number(countRaw)
     if (!Number.isFinite(count) || count <= 0) continue
     const id = Number(idRaw)
     items.push({
-      name: name.trim(),
+      name,
       id: Number.isFinite(id) && id > 0 ? id : null,
       count,
-      location: location.trim(),
-      place: placeLabel(location.trim())
+      location,
+      place: placeLabel(location)
     })
   }
   return { items, updatedAt }
 }
 
 export function placeLabel(location: string): string {
-  const base = location.split("-")[0].trim()
-  if (/^SharedBank/i.test(base)) return "Shared bank"
+  const raw = location.trim()
+  const augment = /-Slot\d+$/i.test(raw)
+  const base = raw.replace(/(-Slot\d+)+$/i, "")
+  if (/^SharedBank/i.test(base)) return `Shared bank (${base})`
   const bank = base.match(/^Bank(\d*)$/i)
   if (bank) return `In bank${bank[1] ? ` (Bank ${bank[1]})` : ""}`
   const bag = base.match(/^General\s*(\d*)$/i)
   if (bag) return `In bags${bag[1] ? ` (General ${bag[1]})` : ""}`
-  if (WORN.has(base)) return `Worn (${base})`
-  return location
+  const hoard = base.match(/^Hoard\s*(\d*)$/i)
+  if (hoard) return `In hoard${hoard[1] ? ` (Hoard ${hoard[1]})` : ""}`
+  if (/^Personal(?:-Depot\d+)?$/i.test(base)) return "Personal depot"
+  if (/^Equipment\b/i.test(base)) return "Equipment"
+  if (/^Augmentation$/i.test(base)) return "Augmentation"
+  if (/^KeyRing$/i.test(base)) return "Key ring"
+  if (/^Held$/i.test(base)) return "Held"
+  if (/^Activated$/i.test(base)) return "Activated"
+  if (WORN.has(base)) return augment ? `Augment (${base})` : `Worn (${base})`
+  return raw
 }
 
 export function inventoryAgeHours(updatedAt: number | null, now = Date.now()): number | null {
