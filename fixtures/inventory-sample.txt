@@ -1,0 +1,8 @@
+Location	Name	ID	Count	Slots
+Primary	Training Blade +5	1001	1	10
+Primary-Slot7	Training Blade (Exaltation)	1001	1	10
+General 1-Slot1	Pure Crystal	1002	1	10
+General 1-Slot2	Ghoulbane +2	1003	1	10
+Bank1-Slot1	Bucket of Pure Water	1004	1	10
+SharedBank1	Empty	0	0	0
+Head	Empty	0	0	0

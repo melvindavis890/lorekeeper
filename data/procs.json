@@ -1,0 +1,35 @@
+{
+  "note": "Seed list of castless effects seen in a December 2026 EverQuest Legends log (character Rahh, server Freeport). Source types the log does not name stay unclassified or other. Edit them in the app; your edits are saved locally and override this file.",
+  "rules": [
+    {
+      "name": "Reaving Strike",
+      "sourceType": "weapon",
+      "trigger": "Reave",
+      "note": "Magic damage on the same second as a reave swing, with no begin-casting line. The log does not name the weapon."
+    },
+    {
+      "name": "Blessing of the Lord Commander",
+      "sourceType": "other",
+      "trigger": null,
+      "note": "Small heal with no cast. Pets in the same log heal themselves with it too, so it is not only one worn item on the player."
+    },
+    {
+      "name": "Leech Touch",
+      "sourceType": "other",
+      "trigger": "Harm Touch",
+      "note": "Heal that appears with Harm Touch and is never cast on its own in the sample log."
+    },
+    {
+      "name": "Lifeburn Recourse",
+      "sourceType": "other",
+      "trigger": "Lifeburn",
+      "note": "The log names this heal as a recourse."
+    },
+    {
+      "name": "Earthquake",
+      "sourceType": "unclassified",
+      "trigger": null,
+      "note": "Direct damage with no cast. In the sample log it lands while recovery, spellblade, inversion, or no invocation is up, so it is not attributed to Spellblade."
+    }
+  ]
+}

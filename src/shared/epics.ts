@@ -1,0 +1,224 @@
+import type { InventoryItem } from "./inventory"
+import { normalizeItemName } from "./text"
+
+export interface EpicItem {
+  name: string
+  count: number
+  how_obtained?: string
+  item_id?: number
+  item_id_source?: string
+}
+
+export interface EpicStep {
+  n: number
+  title: string
+  npc: string
+  zone: string
+  location_hint?: string
+  instructions: string
+  required_items: EpicItem[]
+  reward_items?: string[]
+  reward?: string[] | string
+  log_hints?: string[]
+  verified: boolean
+  source_url: string
+  source_type?: string
+  absentFromLatestWiki?: boolean
+}
+
+export interface EpicGuide {
+  class: string
+  epic_name: string
+  final_reward: string
+  source_urls: string[]
+  license_note?: string
+  steps: EpicStep[]
+}
+
+export interface ItemHold {
+  name: string
+  need: number
+  have: number
+  places: string[]
+  match: "exact" | "fuzzy" | "alias" | "none"
+  how: string
+}
+
+export interface StepProgress {
+  step: EpicStep
+  items: ItemHold[]
+  ready: boolean
+  done: boolean
+  logHits: string[]
+}
+
+const ALIASES: [string, string][] = [
+  ["mcarik reagent bag", "mcarik reagent satchel"],
+  ["prepared regents", "prepared reagents"],
+  ["prepared regents box", "prepared reagents box"],
+  ["nature walkers scimitar", "nature walker s scimitar"],
+  ["innoruuk s curse", "innoruk s curse"],
+  ["drusilla sathir", "drusella sathir"],
+  ["tomar s terrorlands", "tomar s terrorfields"]
+]
+
+function aliasKeys(name: string): string[] {
+  const n = normalizeItemName(name)
+  const out = new Set<string>([n])
+  for (const [a, b] of ALIASES) {
+    if (n.includes(a)) out.add(n.replace(a, b))
+    if (n.includes(b)) out.add(n.replace(b, a))
+  }
+  return [...out]
+}
+
+export function matchItemName(need: string, have: string): "exact" | "fuzzy" | "alias" | null {
+  const needs = aliasKeys(need)
+  const haves = aliasKeys(have)
+  const baseNeed = normalizeItemName(need)
+  const baseHave = normalizeItemName(have)
+  for (const a of needs) {
+    for (const b of haves) {
+      if (a === b) return a === baseNeed && b === baseHave ? "exact" : "alias"
+    }
+  }
+  for (const a of needs) {
+    for (const b of haves) {
+      const short = a.length <= b.length ? a : b
+      const long = a.length <= b.length ? b : a
+      if (short.length >= 8 && long.includes(short)) return "fuzzy"
+    }
+  }
+  return null
+}
+
+export function holdingsFor(need: EpicItem, items: InventoryItem[]): ItemHold {
+  let have = 0
+  const places: string[] = []
+  let match: ItemHold["match"] = "none"
+  const rank = { none: 0, fuzzy: 1, alias: 2, exact: 3 }
+  for (const item of items) {
+    const how = matchItemName(need.name, item.name)
+    if (!how) continue
+    if (rank[how] > rank[match]) match = how
+    have += item.count
+    const label = `${item.place}: ${item.name}`
+    if (!places.includes(label)) places.push(label)
+  }
+  return {
+    name: need.name,
+    need: need.count || 1,
+    have,
+    places,
+    match,
+    how: need.how_obtained || ""
+  }
+}
+
+export function stepReady(holds: ItemHold[]): boolean {
+  return holds.length > 0 && holds.every((h) => h.have >= h.need)
+}
+
+/** Wiki log hints are candidate strings, not confirmed EverQuest Legends lines. */
+export function softHintMatch(hint: string, line: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+  const h = norm(hint)
+  const l = norm(line)
+  if (h.length < 6 || l.length < 6) return false
+  if (l.includes(h)) return true
+  const stop = new Set(["you", "have", "been", "given", "receive", "received", "looted", "the", "a", "an", "from", "your"])
+  const words = h.split(" ").filter((w) => !stop.has(w))
+  const item = words.slice(-5).join(" ")
+  return item.length >= 8 && l.includes(item)
+}
+
+export function progressFor(
+  guide: EpicGuide,
+  items: InventoryItem[],
+  done: Record<string, boolean>,
+  recentLines: string[]
+): StepProgress[] {
+  return guide.steps.map((step) => {
+    const holds = (step.required_items || []).map((need) => holdingsFor(need, items))
+    const logHits: string[] = []
+    for (const hint of step.log_hints || []) {
+      for (const line of recentLines) {
+        if (softHintMatch(hint, line)) {
+          logHits.push(hint)
+          break
+        }
+      }
+    }
+    return {
+      step,
+      items: holds,
+      ready: stepReady(holds),
+      done: Boolean(done[String(step.n)]),
+      logHits
+    }
+  })
+}
+
+export interface ParsedChecklistStep {
+  title: string
+  bullets: string[]
+}
+
+/** Pull the wiki Checklist headings. Used when the user refreshes; the bundled file stays the structured source. */
+export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
+  const start = wikitext.search(/==\s*Checklist\s*==/i)
+  if (start < 0) return []
+  let chunk = wikitext.slice(start)
+  const end = chunk.slice(3).search(/\n==[^=]/)
+  if (end >= 0) chunk = chunk.slice(0, end + 3)
+  const parts = chunk.split(/^====\s*(.+?)\s*====\s*$/m)
+  const steps: ParsedChecklistStep[] = []
+  for (let i = 1; i < parts.length; i += 2) {
+    const title = parts[i].replace(/!+\s*$/, "").trim()
+    const body = parts[i + 1] || ""
+    const bullets = body
+      .split(/\n/)
+      .map((line) => line.replace(/^[\*\#]+\s*/, "").trim())
+      .filter((line) => line.length > 0 && !line.startsWith("{{") && !line.startsWith("=="))
+    if (title) steps.push({ title, bullets })
+  }
+  return steps
+}
+
+export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]): { guide: EpicGuide; note: string } {
+  if (parsed.length === 0) {
+    return { guide, note: "The wiki page had no Checklist section, so the bundled steps were kept." }
+  }
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "")
+  const seen = new Set<string>()
+  const steps = guide.steps.map((step) => {
+    const hit = parsed.find((p) => norm(p.title) === norm(step.title))
+    if (hit) seen.add(norm(hit.title))
+    return { ...step, absentFromLatestWiki: !hit }
+  })
+  let added = 0
+  for (const p of parsed) {
+    if (seen.has(norm(p.title))) continue
+    added++
+    steps.push({
+      n: steps.length + 1,
+      title: p.title,
+      npc: "",
+      zone: "",
+      instructions: p.bullets.join(" "),
+      required_items: [],
+      verified: false,
+      source_url: guide.source_urls[0] || "https://eqlwiki.com/Class_Epic_Quest_List",
+      source_type: "EQL wiki refresh",
+      absentFromLatestWiki: false
+    })
+  }
+  const missing = steps.filter((s) => s.absentFromLatestWiki).length
+  return {
+    guide: { ...guide, steps },
+    note: `Wiki checklist: ${parsed.length} headings. ${added} new unverified heading${added === 1 ? "" : "s"}. ${missing} bundled step${missing === 1 ? "" : "s"} not on that checklist.`
+  }
+}
+
+export const EPIC_CREDIT =
+  "Quest steps are from the EverQuest Legends Wiki (eqlwiki.com), licensed CC BY-SA 4.0. The data file stays CC BY-SA 4.0. Lorekeeper's code is MIT. Reward names were checked against Daybreak's Rulers of Kunark pages."

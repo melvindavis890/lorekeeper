@@ -1,0 +1,3612 @@
+{
+ "source_url": "https://eqlwiki.com/Buff_Lines",
+ "source_note": "EQL wiki \"Buff Lines\" (Stacking Guide redirects here). Rule quoted from the page: \"Buffs under the same heading can't be stacked together. If a buff (except Focus of Spirit) combines multiple lines they will be listed below it in separate columns.\" The page says it \"is not 100% complete\" and that listed amounts are \"based on a maximum-level caster\".",
+ "license": "CC BY-SA 4.0 (EverQuest Legends Wiki)",
+ "rule": "Two buffs conflict (cannot both be on the same character) if they share at least one stacking group; otherwise, per the page, they stack. Buffs not listed on the page have unknown stacking (reported as \"unknown\", never assumed).",
+ "groups": [
+  {
+   "group": "Agility / Agility (Primary)",
+   "stat": "Agility",
+   "line": "Agility (Primary)",
+   "members": [
+    {
+     "spell": "Deliriously Nimble",
+     "listed_bonus": "+52",
+     "self_only": false,
+     "detail": "+52 Deliriously Nimble (Shaman 53);"
+    },
+    {
+     "spell": "Talisman of the Cat",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Talisman of the Cat (Group) (Shaman 57);"
+    },
+    {
+     "spell": "Agility",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Agility (Shaman 44);"
+    },
+    {
+     "spell": "Nimble",
+     "listed_bonus": "+36",
+     "self_only": false,
+     "detail": "+36 Nimble (Shaman 34);"
+    },
+    {
+     "spell": "Spirit of Cat",
+     "listed_bonus": "+27",
+     "self_only": false,
+     "detail": "+27 Spirit of Cat (Shaman 19);"
+    },
+    {
+     "spell": "Feet like Cat",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Feet like Cat (Ranger 15, Shaman 5);"
+    }
+   ]
+  },
+  {
+   "group": "Agility / Agility (Speed Augmentation)",
+   "stat": "Agility",
+   "line": "Agility (Speed Augmentation)",
+   "members": [
+    {
+     "spell": "Speed of the Shissar",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Speed of the Shissar (Click: Staff of the Serpent)"
+    },
+    {
+     "spell": "Visions of Grandeur",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Visions of Grandeur (Enchanter 60)"
+    },
+    {
+     "spell": "Augment",
+     "listed_bonus": "+35",
+     "self_only": false,
+     "detail": "+35 Augment (Enchanter 56)"
+    },
+    {
+     "spell": "Augmentation",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Augmentation (Enchanter 29)"
+    }
+   ]
+  },
+  {
+   "group": "Agility / Agility (March)",
+   "stat": "Agility",
+   "line": "Agility (March)",
+   "members": [
+    {
+     "spell": "Nillipus' March of the Wee",
+     "listed_bonus": "+18 (+50)",
+     "self_only": false,
+     "detail": "+18 (+50) Nillipus' March of the Wee (Bard 52)"
+    }
+   ]
+  },
+  {
+   "group": "Agility / Agility (Song of the Deep Seas)",
+   "stat": "Agility",
+   "line": "Agility (Song of the Deep Seas)",
+   "members": [
+    {
+     "spell": "Song of the Deep Seas",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Song of the Deep Seas (Proc: Nature's Melody, Siren Song, Dagger of the Sea)"
+    }
+   ]
+  },
+  {
+   "group": "Agility / Agility (Avatar)",
+   "stat": "Agility",
+   "line": "Agility (Avatar)",
+   "members": [
+    {
+     "spell": "Avatar",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Avatar (Lasts 6 min, Shaman 60, Proc: Primal Velium Weapons)"
+    },
+    {
+     "spell": "Primal Essence",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Primal Essence (Click: Hammer of the Dragonborn)"
+    }
+   ]
+  },
+  {
+   "group": "Agility / Agility (Potion)",
+   "stat": "Agility",
+   "line": "Agility (Potion)",
+   "members": [
+    {
+     "spell": "Graveyard Dust",
+     "listed_bonus": "+26",
+     "self_only": false,
+     "detail": "+26 Graveyard Dust (lasts 1.8m) (Consumable: Potion of Graveyard Dust);"
+    },
+    {
+     "spell": "Aura of Cold",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Cold (Consumable: Greater Potion of Cold);"
+    },
+    {
+     "spell": "Accuracy",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Accuracy (Consumable: Greater Potion of Accuracy);"
+    },
+    {
+     "spell": "Adroitness",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Adroitness (Consumable: Greater Potion of Adroitness);"
+    },
+    {
+     "spell": "Vigor",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Vigor (Consumable: Greater Potion of Vigor);"
+    }
+   ]
+  },
+  {
+   "group": "Charisma / Charisma (Primary)",
+   "stat": "Charisma",
+   "line": "Charisma (Primary)",
+   "members": [
+    {
+     "spell": "Unfailing Reverence",
+     "listed_bonus": "+55",
+     "self_only": false,
+     "detail": "+55 Unfailing Reverence (Shaman 59);"
+    },
+    {
+     "spell": "Overwhelming Splendor",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Overwhelming Splendor (Enchanter 56);"
+    },
+    {
+     "spell": "Talisman of the Serpent",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Talisman of the Serpent (Shaman 58);"
+    },
+    {
+     "spell": "Charisma",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Charisma (Shaman 49);"
+    },
+    {
+     "spell": "Adorning Grace",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Adorning Grace (Enchanter 49);"
+    },
+    {
+     "spell": "Glamour",
+     "listed_bonus": "+32",
+     "self_only": false,
+     "detail": "+32 Glamour (Shaman 39);"
+    },
+    {
+     "spell": "Radiant Visage",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Radiant Visage (Enchanter 34);"
+    },
+    {
+     "spell": "Alluring Aura",
+     "listed_bonus": "+23",
+     "self_only": false,
+     "detail": "+23 Alluring Aura (Shaman 29);"
+    },
+    {
+     "spell": "Sympathetic Aura",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Sympathetic Aura (Enchanter 20);"
+    },
+    {
+     "spell": "Spirit of Snake",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Spirit of Snake (Shaman 14);"
+    }
+   ]
+  },
+  {
+   "group": "Charisma / Charisma (Bard Song)",
+   "stat": "Charisma",
+   "line": "Charisma (Bard Song)",
+   "members": [
+    {
+     "spell": "Solon's Charismatic Concord",
+     "listed_bonus": "+45 (+126)",
+     "self_only": false,
+     "detail": "+45 (+126) Solon's Charismatic Concord (Bard 59)"
+    }
+   ]
+  },
+  {
+   "group": "Charisma / Charisma (Potion)",
+   "stat": "Charisma",
+   "line": "Charisma (Potion)",
+   "members": [
+    {
+     "spell": "Aura of Antibody",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Antibody (Consumable: Greater Potion of Antibody);"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Primary)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Primary)",
+   "members": [
+    {
+     "spell": "Mortal Deftness",
+     "listed_bonus": "+60",
+     "self_only": false,
+     "detail": "+60 Mortal Deftness (Shaman 58) *"
+    },
+    {
+     "spell": "Talisman of the Raptor",
+     "listed_bonus": "+60",
+     "self_only": false,
+     "detail": "+60 Talisman of the Raptor (Group) (Shaman 59)"
+    },
+    {
+     "spell": "Dexterity",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Dexterity (Shaman 49)"
+    },
+    {
+     "spell": "Deftness",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Deftness (Shaman 39)"
+    },
+    {
+     "spell": "Rising Dexterity",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Rising Dexterity (Shaman 29)"
+    },
+    {
+     "spell": "Spirit of Monkey",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Spirit of Monkey (Shaman 24)"
+    },
+    {
+     "spell": "Dexterous Aura",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Dexterous Aura (Shaman 1)"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Combination)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Combination)",
+   "members": [
+    {
+     "spell": "Focus of Spirit",
+     "listed_bonus": "+60",
+     "self_only": false,
+     "detail": "+60 Focus of Spirit (Shaman 60) *"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Power)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Power)",
+   "members": [
+    {
+     "spell": "Chant of Battle",
+     "listed_bonus": "+20 (+56)",
+     "self_only": false,
+     "detail": "+20 (+56) Chant of Battle (Bard 1)"
+    },
+    {
+     "spell": "Visions of Grandeur",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Visions of Grandeur (Enchanter 60)"
+    },
+    {
+     "spell": "Power",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Power (Consumable: Greater Potion of Power)"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Illusion)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Illusion)",
+   "members": [
+    {
+     "spell": "Boon of the Garou",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Boon of the Garou (Enchanter 44)"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Avatar)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Avatar)",
+   "members": [
+    {
+     "spell": "Avatar",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Avatar (Lasts 6 min, Shaman 60, Proc: Primal Velium Weapons)"
+    },
+    {
+     "spell": "Primal Essence",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Primal Essence (Click: Hammer of the Dragonborn)"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Potion)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Potion)",
+   "members": [
+    {
+     "spell": "Accuracy",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Accuracy (Consumable: Greater Potion of Accuracy)"
+    },
+    {
+     "spell": "Cohesion",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Cohesion (Consumable: Greater Potion of Cohesion)"
+    },
+    {
+     "spell": "Null Aura",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Null Aura (Consumable: Greater Null Potion)"
+    }
+   ]
+  },
+  {
+   "group": "Dexterity / Dexterity (Short Duration)",
+   "stat": "Dexterity",
+   "line": "Dexterity (Short Duration)",
+   "members": [
+    {
+     "spell": "Fleeting Fury",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Fleeting Fury (Shaman 5, Proc: Iksar Berserker Club)"
+    }
+   ]
+  },
+  {
+   "group": "Intelligence / Intelligence (Primary)",
+   "stat": "Intelligence",
+   "line": "Intelligence (Primary)",
+   "members": [
+    {
+     "spell": "Enlightenment",
+     "listed_bonus": "+22",
+     "self_only": false,
+     "detail": "+22 Enlightenment (Enchanter 57)"
+    },
+    {
+     "spell": "Brilliance",
+     "listed_bonus": "+14",
+     "self_only": false,
+     "detail": "+14 Brilliance (Enchanter 44)"
+    },
+    {
+     "spell": "Insight",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Insight (Enchanter 39)"
+    }
+   ]
+  },
+  {
+   "group": "Intelligence / Intelligence (Elegy)",
+   "stat": "Intelligence",
+   "line": "Intelligence (Elegy)",
+   "members": [
+    {
+     "spell": "Cassindra's Elegy",
+     "listed_bonus": "+16 (+44)",
+     "self_only": false,
+     "detail": "+16 (+44) Cassindra's Elegy (Bard 44)"
+    }
+   ]
+  },
+  {
+   "group": "Stamina / Stamina (Primary)",
+   "stat": "Stamina",
+   "line": "Stamina (Primary)",
+   "members": [
+    {
+     "spell": "Riotous Health",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Riotous Health (Shaman 54)"
+    },
+    {
+     "spell": "Talisman of the Brute",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Talisman of the Brute (Group: Shaman 57)"
+    },
+    {
+     "spell": "Stamina",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Stamina (Shaman 44)"
+    },
+    {
+     "spell": "Health",
+     "listed_bonus": "+31",
+     "self_only": false,
+     "detail": "+31 Health (Shaman 34)"
+    },
+    {
+     "spell": "Spirit of Ox",
+     "listed_bonus": "+23",
+     "self_only": false,
+     "detail": "+23 Spirit of Ox (Shaman 24)"
+    },
+    {
+     "spell": "Spirit of Bear",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Spirit of Bear (Shaman 9)"
+    }
+   ]
+  },
+  {
+   "group": "Stamina / Stamina (Potion: Stability)",
+   "stat": "Stamina",
+   "line": "Stamina (Potion: Stability)",
+   "members": [
+    {
+     "spell": "Aura of Heat",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Heat (Consumable: Greater Potion of Heat)"
+    },
+    {
+     "spell": "Cohesion",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Cohesion (Consumable: Greater Potion of Cohesion);"
+    },
+    {
+     "spell": "Stability",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Stability (Consumable: Greater Potion of Stability);"
+    }
+   ]
+  },
+  {
+   "group": "Stamina / Stamina (Potion: Adroitness)",
+   "stat": "Stamina",
+   "line": "Stamina (Potion: Adroitness)",
+   "members": [
+    {
+     "spell": "Adroitness",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Adroitness (Consumable: Greater Potion of Adroitness);"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Primary)",
+   "stat": "Strength",
+   "line": "Strength (Primary)",
+   "members": [
+    {
+     "spell": "Maniacal Strength",
+     "listed_bonus": "+68",
+     "self_only": false,
+     "detail": "+68 Maniacal Strength (Shaman 57) *"
+    },
+    {
+     "spell": "Strength",
+     "listed_bonus": "+67",
+     "self_only": false,
+     "detail": "+67 Strength (Shaman 49)"
+    },
+    {
+     "spell": "Girdle of Karana",
+     "listed_bonus": "+42",
+     "self_only": false,
+     "detail": "+42 Girdle of Karana (Druid 55)"
+    },
+    {
+     "spell": "Rampage",
+     "listed_bonus": "+42",
+     "self_only": false,
+     "detail": "+42 Rampage (Enchanter 39, Proc: Axe of the Slayers, Thornstinger, Vehement Sword of Reivaj)"
+    },
+    {
+     "spell": "Talisman of the Rhino",
+     "listed_bonus": "+42",
+     "self_only": false,
+     "detail": "+42 Talisman of the Rhino (Group) (Shaman 58)"
+    },
+    {
+     "spell": "Berserker Spirit",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Berserker Spirit (Enchanter 49)"
+    },
+    {
+     "spell": "Storm Strength",
+     "listed_bonus": "+35",
+     "self_only": false,
+     "detail": "+35 Storm Strength (Druid 44, Ranger 53)"
+    },
+    {
+     "spell": "Furious Strength",
+     "listed_bonus": "+34",
+     "self_only": false,
+     "detail": "+34 Furious Strength (Shaman 39)"
+    },
+    {
+     "spell": "Tumultuous Strength",
+     "listed_bonus": "+34",
+     "self_only": false,
+     "detail": "+34 Tumultuous Strength (Group) (Shaman 39)"
+    },
+    {
+     "spell": "Raging Strength",
+     "listed_bonus": "+26",
+     "self_only": false,
+     "detail": "+26 Raging Strength (Shaman 29)"
+    },
+    {
+     "spell": "Strength of Stone",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Strength of Stone (Druid 34)"
+    },
+    {
+     "spell": "Spirit Strength",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Spirit Strength (Shaman 19)"
+    },
+    {
+     "spell": "Strength of Earth",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Strength of Earth (Druid 9, Ranger 22)"
+    },
+    {
+     "spell": "Strengthen",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Strengthen (Enchanter 1, Shaman 1)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Power)",
+   "stat": "Strength",
+   "line": "Strength (Power)",
+   "members": [
+    {
+     "spell": "Focus of Spirit",
+     "listed_bonus": "+67",
+     "self_only": false,
+     "detail": "+67 Focus of Spirit (Shaman 60)"
+    },
+    {
+     "spell": "Aura of Purity",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Purity (Consumable: Greater Potion of Purity)"
+    },
+    {
+     "spell": "Power",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Power (Consumable: Greater Potion of Power)"
+    },
+    {
+     "spell": "Stability",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Stability (Consumable: Greater Potion of Stability)"
+    },
+    {
+     "spell": "Vigor",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Vigor (Consumable: Potion of Vigor)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Anthem)",
+   "stat": "Strength",
+   "line": "Strength (Anthem)",
+   "members": [
+    {
+     "spell": "Anthem De Arms",
+     "listed_bonus": "+35 (+98)",
+     "self_only": false,
+     "detail": "+35 (+98) Anthem De Arms (Group) (Bard 10)"
+    },
+    {
+     "spell": "Jonthan's Whistling Warsong",
+     "listed_bonus": "+32 (+89)",
+     "self_only": true,
+     "detail": "+32 (+89) Jonthan's Whistling Warsong (Self-only: Bard 7)"
+    },
+    {
+     "spell": "Chant of Battle",
+     "listed_bonus": "+20 (+56)",
+     "self_only": false,
+     "detail": "+20 (+56) Chant of Battle (Bard 1)"
+    },
+    {
+     "spell": "Niv's Melody of Preservation",
+     "listed_bonus": "+10 (+28)",
+     "self_only": false,
+     "detail": "+10 (+28) Niv's Melody of Preservation (Bard 47)"
+    },
+    {
+     "spell": "McVaxius' Rousing Rondo",
+     "listed_bonus": "+21 (+58)",
+     "self_only": false,
+     "detail": "+21 (+58) McVaxius' Rousing Rondo (Bard 57);"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Dance)",
+   "stat": "Strength",
+   "line": "Strength (Dance)",
+   "members": [
+    {
+     "spell": "Dance of the Blade",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Dance of the Blade (Click: Singing Short Sword)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Song)",
+   "stat": "Strength",
+   "line": "Strength (Song)",
+   "members": [
+    {
+     "spell": "Song of the Deep Seas",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Song of the Deep Seas (Click: Nature's Melody, Siren Song, Dagger of the Sea)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Illusion)",
+   "stat": "Strength",
+   "line": "Strength (Illusion)",
+   "members": [
+    {
+     "spell": "Illusion: Werewolf",
+     "listed_bonus": "+30",
+     "self_only": true,
+     "detail": "+30 Illusion: Werewolf (Self-only: Enchanter 44, Click: Lute of the Howler)"
+    },
+    {
+     "spell": "Illusion: Earth Elemental",
+     "listed_bonus": "+10",
+     "self_only": true,
+     "detail": "+10 Illusion: Earth Elemental (Self-only: Enchanter 24, Consumable: Ball of Golem Clay)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Avatar)",
+   "stat": "Strength",
+   "line": "Strength (Avatar)",
+   "members": [
+    {
+     "spell": "Avatar",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Avatar (Lasts 6 min, Shaman 60, Proc: Primal Velium Weapons)"
+    },
+    {
+     "spell": "Primal Essence",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Primal Essence (Click: Hammer of the Dragonborn)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Potion)",
+   "stat": "Strength",
+   "line": "Strength (Potion)",
+   "members": [
+    {
+     "spell": "Can o' Whoop Ass",
+     "listed_bonus": "+75",
+     "self_only": false,
+     "detail": "+75 Can o' Whoop Ass (Consumable (GM Event, Lasts 1 min): Can o` Whoop Ass)"
+    },
+    {
+     "spell": "Graveyard Dust",
+     "listed_bonus": "+26",
+     "self_only": false,
+     "detail": "+26 Graveyard Dust (lasts 1.8m) (Consumable: Potion of Graveyard Dust)Wort]])"
+    },
+    {
+     "spell": "Dulsehound",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Dulsehound (lasts 3m) (Consumable: Potion of Dulsehound)"
+    },
+    {
+     "spell": "Screaming Mace (Spell)",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Screaming Mace (Spell) (Proc:: Screaming Mace)"
+    },
+    {
+     "spell": "Calimony",
+     "listed_bonus": "+17",
+     "self_only": false,
+     "detail": "+17 Calimony (lasts 6m) (Consumable: Potion of Stinging Wort)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Short Duration)",
+   "stat": "Strength",
+   "line": "Strength (Short Duration)",
+   "members": [
+    {
+     "spell": "Burst of Strength",
+     "listed_bonus": "+20",
+     "self_only": true,
+     "detail": "+20 Burst of Strength (Self-only: Shaman 14)"
+    },
+    {
+     "spell": "Fleeting Fury",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Fleeting Fury (Shaman 5, Proc: Iksar Berserker Club)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Short Duration: Yaulp)",
+   "stat": "Strength",
+   "line": "Strength (Short Duration: Yaulp)",
+   "members": [
+    {
+     "spell": "Yaulp IV",
+     "listed_bonus": "+40 ([[Yaulp IV]] [[Cleric]] 53l, [[Paladin]] 60, Proc: Claw of Phara Dar)",
+     "self_only": false,
+     "detail": "+40 (Yaulp IV Cleric 53l, Paladin 60, Proc: Claw of Phara Dar)"
+    },
+    {
+     "spell": "Yaulp III",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Yaulp III (Cleric 44, Paladin 56, Proc: Warhammer of Divine Grace)"
+    },
+    {
+     "spell": "Yaulp II",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Yaulp II (Cleric 19, Paladin 39, Click:: Donal's Helm of Mourning, Mask of War, Proc: Brell's Keg Popper, Frost Giant Femur, Shrieking Ahlspiess)"
+    },
+    {
+     "spell": "Yaulp",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Yaulp (Cleric 1, Paladin 9, Click:: Initiate Symbol of Rallos Zek, Proc: Hammer of Rage)"
+    }
+   ]
+  },
+  {
+   "group": "Strength / Strength (Short Duration: Bedlam)",
+   "stat": "Strength",
+   "line": "Strength (Short Duration: Bedlam)",
+   "members": [
+    {
+     "spell": "Bedlam",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Bedlam (Enchanter 58)"
+    },
+    {
+     "spell": "Berserker Strength",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Berserker Strength (3 min) (Enchanter 20)"
+    }
+   ]
+  },
+  {
+   "group": "Wisdom / Wisdom (Enchanter)",
+   "stat": "Wisdom",
+   "line": "Wisdom (Enchanter)",
+   "members": [
+    {
+     "spell": "Enlightenment",
+     "listed_bonus": "+22",
+     "self_only": false,
+     "detail": "+22 Enlightenment (Enchanter 57)"
+    },
+    {
+     "spell": "Insight",
+     "listed_bonus": "+14",
+     "self_only": false,
+     "detail": "+14 Insight (Enchanter 39)"
+    },
+    {
+     "spell": "Brilliance",
+     "listed_bonus": "+7",
+     "self_only": false,
+     "detail": "+7 Brilliance (Enchanter 44)"
+    }
+   ]
+  },
+  {
+   "group": "Wisdom / Wisdom (Elegy)",
+   "stat": "Wisdom",
+   "line": "Wisdom (Elegy)",
+   "members": [
+    {
+     "spell": "Cassindra's Elegy",
+     "listed_bonus": "+16 (+44)",
+     "self_only": false,
+     "detail": "+16 (+44) Cassindra's Elegy (Bard 44)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 1 & 4)",
+   "stat": "AC",
+   "line": "AC (Slot 1 & 4)",
+   "members": [
+    {
+     "spell": "Aegolism",
+     "listed_bonus": "+54",
+     "self_only": false,
+     "detail": "+54 Aegolism (Cleric 60)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 1)",
+   "stat": "AC",
+   "line": "AC (Slot 1)",
+   "members": [
+    {
+     "spell": "Protection of the Glades",
+     "listed_bonus": "+24",
+     "self_only": false,
+     "detail": "+24 Protection of the Glades (Druid 60)"
+    },
+    {
+     "spell": "Heroism",
+     "listed_bonus": "+19",
+     "self_only": false,
+     "detail": "+19 Heroism (Cleric 52)"
+    },
+    {
+     "spell": "Natureskin",
+     "listed_bonus": "+19",
+     "self_only": false,
+     "detail": "+19 Natureskin (Druid 57)"
+    },
+    {
+     "spell": "Fortitude",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Fortitude (Cleric 55, Consumable: Invigorating Spores)"
+    },
+    {
+     "spell": "Resolution",
+     "listed_bonus": "+16",
+     "self_only": false,
+     "detail": "+16 Resolution (Cleric 44, Paladin 60)"
+    },
+    {
+     "spell": "Skin Like Nature",
+     "listed_bonus": "+16",
+     "self_only": false,
+     "detail": "+16 Skin Like Nature (Druid 49, Ranger 59, Click: Robe of the Spring)"
+    },
+    {
+     "spell": "Skin Like Diamond",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Skin Like Diamond (Druid 39, Ranger 54, Click: Elder Spiritist's Greaves)"
+    },
+    {
+     "spell": "Valor",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Valor (Cleric 34, Paladin 49, Click: Donal's Vambraces of Mourning)"
+    },
+    {
+     "spell": "Skin Like Steel",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Skin Like Steel (Druid 24, Ranger 39)"
+    },
+    {
+     "spell": "Bravery",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Bravery (Cleric 24)"
+    },
+    {
+     "spell": "Daring",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Daring (Cleric 19, Paladin 39, Click: Deepwater Helm)"
+    },
+    {
+     "spell": "Skin Like Rock",
+     "listed_bonus": "+7",
+     "self_only": false,
+     "detail": "+7 Skin Like Rock (Druid 14, Ranger 22, Click: Mountain Death Belt, Consumable: Shard of Golem Stone)"
+    },
+    {
+     "spell": "Center",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Center (Cleric 9, Paladin 22)"
+    },
+    {
+     "spell": "Courage",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Courage (Cleric 1, Paladin 9, Click: Golden Locket (Locket of Courage))"
+    },
+    {
+     "spell": "Skin Like Wood",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Skin Like Wood (Druid 1, Ranger 9)"
+    },
+    {
+     "spell": "Inner Fire",
+     "listed_bonus": "+3",
+     "self_only": false,
+     "detail": "+3 Inner Fire (Shaman 1)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 2)",
+   "stat": "AC",
+   "line": "AC (Slot 2)",
+   "members": [
+    {
+     "spell": "Shield of the Magi",
+     "listed_bonus": "+42",
+     "self_only": true,
+     "detail": "+42 Shield of the Magi (Self-only: Enchanter 54, Magician 54, Necromancer 54, Wizard 54)"
+    },
+    {
+     "spell": "Bladecoat",
+     "listed_bonus": "+37",
+     "self_only": true,
+     "detail": "+37 Bladecoat (Self-only: Druid 56)"
+    },
+    {
+     "spell": "Arch Shielding",
+     "listed_bonus": "+35",
+     "self_only": true,
+     "detail": "+35 Arch Shielding (Self-only: Enchanter 44, Magician 44, Necromancer 44, Wizard 44, Click: Tri-Plated Golden Hackle Hammer)"
+    },
+    {
+     "spell": "Thorncoat",
+     "listed_bonus": "+31",
+     "self_only": true,
+     "detail": "+31 Thorncoat (Self-only: Druid 49, Ranger 60)"
+    },
+    {
+     "spell": "Greater Shielding",
+     "listed_bonus": "+29",
+     "self_only": true,
+     "detail": "+29 Greater Shielding (Self-only: Enchanter 34, Magician 34, Necromancer 34, Wizard 34)"
+    },
+    {
+     "spell": "Spikecoat",
+     "listed_bonus": "+25",
+     "self_only": true,
+     "detail": "+25 Spikecoat (Self-only: Druid 39, Ranger 49, Click: Girdle of Living Thorns)"
+    },
+    {
+     "spell": "Major Shielding",
+     "listed_bonus": "+23",
+     "self_only": true,
+     "detail": "+23 Major Shielding (Self-only: Enchanter 24, Magician 24, Necromancer 24, Wizard 24, Click: Blood Ember Breastplate, Proc: Stave of Shielding)"
+    },
+    {
+     "spell": "Bramblecoat",
+     "listed_bonus": "+18",
+     "self_only": true,
+     "detail": "+18 Bramblecoat (Self-only: Druid 29, Ranger 39, Click: Jaundiced Bone Breastplate)"
+    },
+    {
+     "spell": "Shielding",
+     "listed_bonus": "+18",
+     "self_only": true,
+     "detail": "+18 Shielding (Self-only: Enchanter 16, Magician 16, Necromancer 16, Wizard 16"
+    },
+    {
+     "spell": "Armor of Protection",
+     "listed_bonus": "+15",
+     "self_only": true,
+     "detail": "+15 Armor of Protection (Self-only: Cleric 34)"
+    },
+    {
+     "spell": "Yaulp IV",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Yaulp IV (Cleric 53, Paladin 60, Proc: Claw of Phara Dar)"
+    },
+    {
+     "spell": "Barbcoat",
+     "listed_bonus": "+12",
+     "self_only": true,
+     "detail": "+12 Barbcoat (Self-only: Druid 19, Ranger 30)"
+    },
+    {
+     "spell": "Yaulp III",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Yaulp III (Cleric 44, Paladin 56, Proc: Warhammer of Divine Grace)"
+    },
+    {
+     "spell": "Lesser Shielding",
+     "listed_bonus": "+9",
+     "self_only": true,
+     "detail": "+9 Lesser Shielding (Self-only: Enchanter 8, Magician 8, Necromancer 8, Wizard 8, Click: Cobalt Vambraces)"
+    },
+    {
+     "spell": "Yaulp II",
+     "listed_bonus": "+8",
+     "self_only": false,
+     "detail": "+8 Yaulp II (Cleric 19, Paladin 39, Click: Donal's Helm of Mourning, Mask of War, Proc: Brell's Keg Popper, Frost Giant Femur, Shrieking Ahlspiess)"
+    },
+    {
+     "spell": "Thistlecoat",
+     "listed_bonus": "+6",
+     "self_only": true,
+     "detail": "+6 Thistlecoat (Self-only: Druid 9, Ranger 15)"
+    },
+    {
+     "spell": "Yaulp",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Yaulp (Cleric 1, Paladin 9, Click: Initiate Symbol of Rallos Zek, Proc: Hammer of Rage)"
+    },
+    {
+     "spell": "Minor Shielding",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Minor Shielding (Enchanter 1, Magician 1, Necromancer 1, Wizard 1)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 3)",
+   "stat": "AC",
+   "line": "AC (Slot 3)",
+   "members": [
+    {
+     "spell": "Call of Earth",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Call of Earth (Ranger 50, Click: Breastplate of the Untamed, Forest Stalker's Breastplate, Golden Leaf Breastplate, Runed Scout's Breastplate)"
+    },
+    {
+     "spell": "Augment",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Augment (Enchanter 56)"
+    },
+    {
+     "spell": "Speed of the Shissar",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Speed of the Shissar (Click: Staff of the Serpent)"
+    },
+    {
+     "spell": "Frenzy",
+     "listed_bonus": "+10",
+     "self_only": true,
+     "detail": "+10 Frenzy (Self-only Shaman 19)"
+    },
+    {
+     "spell": "Augmentation",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Augmentation (Enchanter 29)"
+    },
+    {
+     "spell": "Fleeting Fury",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Fleeting Fury (Shaman 5, Proc: Iksar Berserker Club)"
+    },
+    {
+     "spell": "Screaming Mace (Spell)",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Screaming Mace (Spell) (Proc: Screaming Mace)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 4)",
+   "stat": "AC",
+   "line": "AC (Slot 4)",
+   "members": [
+    {
+     "spell": "Bulwark of Faith",
+     "listed_bonus": "+37",
+     "self_only": false,
+     "detail": "+37 Bulwark of Faith (Cleric 57)"
+    },
+    {
+     "spell": "Aegis",
+     "listed_bonus": "+34",
+     "self_only": false,
+     "detail": "+34 Aegis (Cleric 57)"
+    },
+    {
+     "spell": "Shield of Words",
+     "listed_bonus": "+31",
+     "self_only": false,
+     "detail": "+31 Shield of Words (Cleric 49, Paladin 60)"
+    },
+    {
+     "spell": "Umbra",
+     "listed_bonus": "+29",
+     "self_only": false,
+     "detail": "+29 Umbra (Enchanter 57)"
+    },
+    {
+     "spell": "Shroud of the Spirits",
+     "listed_bonus": "+28",
+     "self_only": false,
+     "detail": "+28 Shroud of the Spirits (Shaman 54)"
+    },
+    {
+     "spell": "Armor of Faith",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Armor of Faith (Cleric 39, Paladin 49, Click: Donal's Gauntlets of Mourning)"
+    },
+    {
+     "spell": "Guardian",
+     "listed_bonus": "+24",
+     "self_only": false,
+     "detail": "+24 Guardian (Shaman 44)"
+    },
+    {
+     "spell": "Phantom Armor",
+     "listed_bonus": "+22",
+     "self_only": false,
+     "detail": "+22 Phantom Armor (Magician 52)"
+    },
+    {
+     "spell": "Guard",
+     "listed_bonus": "+19",
+     "self_only": false,
+     "detail": "+19 Guard (Cleric 29, Paladin 39, Click: Bone Amulet of Blade Turning, Proc: Guardians Mace, Star of the Guardian, Warding Star)"
+    },
+    {
+     "spell": "Shadow",
+     "listed_bonus": "+19",
+     "self_only": false,
+     "detail": "+19 Shadow (Enchanter 49) (Proc: Crescent Blades of Luclin)"
+    },
+    {
+     "spell": "Phantom Plate",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Phantom Plate (Magician 44, Click: Shissar Guardian Staff)"
+    },
+    {
+     "spell": "Shifting Shield",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Shifting Shield (Shaman 34, Consumable: Potion of Spirit Shield)"
+    },
+    {
+     "spell": "Shade",
+     "listed_bonus": "+16",
+     "self_only": false,
+     "detail": "+16 Shade (Enchanter 39)"
+    },
+    {
+     "spell": "Obscure",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Obscure (Enchanter 29)"
+    },
+    {
+     "spell": "Phantom Chain",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Phantom Chain (Magician 29)"
+    },
+    {
+     "spell": "Protect",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Protect (Shaman 24)"
+    },
+    {
+     "spell": "Spirit Armor",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Spirit Armor (Cleric 19, Necromancer 16, Paladin 30, Proc: Shieldstorm)"
+    },
+    {
+     "spell": "Cloud",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Cloud (Enchanter 20, Click: Runed Sea Shell (Cloud))"
+    },
+    {
+     "spell": "Turtle Skin",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Turtle Skin (Shaman 14, Click: Lodizal Shell Boots)"
+    },
+    {
+     "spell": "Phantom Leather",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Phantom Leather (Magician 16)"
+    },
+    {
+     "spell": "Mist",
+     "listed_bonus": "+7",
+     "self_only": false,
+     "detail": "+7 Mist (Enchanter 12)"
+    },
+    {
+     "spell": "Holy Armor",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Holy Armor (Cleric 5, Paladin 15)"
+    },
+    {
+     "spell": "Scale Skin",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Scale Skin (Shaman 5, Consumable: Serpent's Drink)"
+    },
+    {
+     "spell": "Haze",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Haze (Enchanter 4)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 7)",
+   "stat": "AC",
+   "line": "AC (Slot 7)",
+   "members": [
+    {
+     "spell": "Shroud of Pain Recourse",
+     "listed_bonus": "+18",
+     "self_only": false,
+     "detail": "+18 Shroud of Pain Recourse (Shadow Knight 50)"
+    },
+    {
+     "spell": "Shadow Vortex Recourse",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Shadow Vortex Recourse (Necromancer 20, Shadow Knight 39, Proc: Cazic Quill, Twisted Oaken Staff)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 8)",
+   "stat": "AC",
+   "line": "AC (Slot 8)",
+   "members": [
+    {
+     "spell": "Celestial Tranquility",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Celestial Tranquility (Click: Celestial Fists)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Slot 9)",
+   "stat": "AC",
+   "line": "AC (Slot 9)",
+   "members": [
+    {
+     "spell": "Song of the Deep Seas",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Song of the Deep Seas (Group Proc: Nature's Melody, Siren Song, Dagger of the Sea)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Layer 2, Slot 1)",
+   "stat": "AC",
+   "line": "AC (Layer 2, Slot 1)",
+   "members": [
+    {
+     "spell": "Guardian Rhythms",
+     "listed_bonus": "+9 (+25)",
+     "self_only": false,
+     "detail": "+9 (+25) Guardian Rhythms (Group: Bard 9)"
+    },
+    {
+     "spell": "Nillipus' March of the Wee",
+     "listed_bonus": "+9 (+25)",
+     "self_only": false,
+     "detail": "+9 (+25) Nillipus' March of the Wee (Group: Bard 52)"
+    },
+    {
+     "spell": "Chant of Battle",
+     "listed_bonus": "+6 (+16)",
+     "self_only": false,
+     "detail": "+6 (+16) Chant of Battle (Group: Bard 1, Proc: Harmonic Spear)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Layer 2, Slot 2)",
+   "stat": "AC",
+   "line": "AC (Layer 2, Slot 2)",
+   "members": [
+    {
+     "spell": "Niv's Harmonic",
+     "listed_bonus": "+24 (+67)",
+     "self_only": false,
+     "detail": "+24 (+67) Niv's Harmonic (Group: Bard 58)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Layer 2, Slot 3)",
+   "stat": "AC",
+   "line": "AC (Layer 2, Slot 3)",
+   "members": [
+    {
+     "spell": "Jonthan's Whistling Warsong",
+     "listed_bonus": "+10 (+28)",
+     "self_only": true,
+     "detail": "+10 (+28) Jonthan's Whistling Warsong (Self-only: Bard 7, Click: Robe of the Whistling Fists)"
+    }
+   ]
+  },
+  {
+   "group": "AC / AC (Layer 2, Slot 4)",
+   "stat": "AC",
+   "line": "AC (Layer 2, Slot 4)",
+   "members": [
+    {
+     "spell": "Elemental Rhythms",
+     "listed_bonus": "+6 (+16)",
+     "self_only": false,
+     "detail": "+6 (+16) Elemental Rhythms (Group: Bard 9)"
+    },
+    {
+     "spell": "Psalm of Warmth",
+     "listed_bonus": "+6 (+16)",
+     "self_only": false,
+     "detail": "+6 (+16) Psalm of Warmth (Group: Bard 25)"
+    },
+    {
+     "spell": "Psalm of Vitality",
+     "listed_bonus": "+6 (+16)",
+     "self_only": false,
+     "detail": "+6 (+16) Psalm of Vitality (Group: Bard 29)"
+    },
+    {
+     "spell": "Purifying Rhythms",
+     "listed_bonus": "+6 (+16)",
+     "self_only": false,
+     "detail": "+6 (+16) Purifying Rhythms (Group: Bard 9)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 1)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 1)",
+   "members": [
+    {
+     "spell": "Celestial Tranquility",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Celestial Tranquility (Click: Celestial Fists)"
+    },
+    {
+     "spell": "Strength of Nature",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Strength of Nature (Ranger 51)"
+    },
+    {
+     "spell": "Yaulp IV",
+     "listed_bonus": "+16",
+     "self_only": true,
+     "detail": "+16 Yaulp IV (Self-only: Cleric 53, Paladin 60, Proc: Claw of Phara Dar)"
+    },
+    {
+     "spell": "Firefist",
+     "listed_bonus": "+10",
+     "self_only": true,
+     "detail": "+10 Firefist (Self-only: Druid 9, Ranger 22, Click: Berserkers Ring, Golden Star Slippers, Grand Master's Slippers, Silver Moon Slippers, White Lotus Slippers)"
+    },
+    {
+     "spell": "Grim Aura",
+     "listed_bonus": "+10",
+     "self_only": true,
+     "detail": "+10 Grim Aura (Self-only: Necromancer 4, Shadow Knight 22, Click: Hand of Shadow, Reaper's Ring, Shrunken Goblin Skull Earring, Sword of Pain)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 2)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 2)",
+   "members": [
+    {
+     "spell": "Illusion: Werewolf",
+     "listed_bonus": "+61",
+     "self_only": true,
+     "detail": "+61 Illusion: Werewolf (Self-only: Enchanter 44, Click: Lute of the Howler)"
+    },
+    {
+     "spell": "Call of the Predator",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Call of the Predator (Group: Ranger 60)"
+    },
+    {
+     "spell": "Illusion: Spirit Wolf",
+     "listed_bonus": "+15",
+     "self_only": true,
+     "detail": "+15 Illusion: Spirit Wolf (Self-only: Enchanter 39)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 3)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 3)",
+   "members": [
+    {
+     "spell": "Avatar",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Avatar (Shaman 60, Proc: Primal Velium Weapons)"
+    },
+    {
+     "spell": "Form of the Hunter",
+     "listed_bonus": "+62",
+     "self_only": true,
+     "detail": "+62 Form of the Hunter (Self-only: Druid 60)"
+    },
+    {
+     "spell": "Form of the Great Wolf",
+     "listed_bonus": "+51",
+     "self_only": true,
+     "detail": "+51 Form of the Great Wolf (Self-only: Druid 44)"
+    },
+    {
+     "spell": "Greater Wolf Form",
+     "listed_bonus": "+40",
+     "self_only": true,
+     "detail": "+40 Greater Wolf Form (Self-only: Druid 34, Ranger 56, Proc: Lupine Dagger)"
+    },
+    {
+     "spell": "Boon of the Garou",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Boon of the Garou (Enchanter 44)"
+    },
+    {
+     "spell": "Share Wolf Form",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Share Wolf Form (Group: Druid 39, Click: Elder Spiritist's Bracer)"
+    },
+    {
+     "spell": "Wolf Form",
+     "listed_bonus": "+30",
+     "self_only": true,
+     "detail": "+30 Wolf Form (Self-only: Druid 24, Ranger 49)"
+    },
+    {
+     "spell": "Aura of Battle",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Aura of Battle (Click: Fearsome Shield, Pauldrons of Ferocity)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 4)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 4)",
+   "members": [
+    {
+     "spell": "Visions of Grandeur",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Visions of Grandeur (Enchanter 60)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 5)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 5)",
+   "members": [
+    {
+     "spell": "Frostreaver's Blessing",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Frostreaver's Blessing (Click: Ring of Dain Frostreaver IV)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 7)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 7)",
+   "members": [
+    {
+     "spell": "Shroud of Hate Recourse",
+     "listed_bonus": "+20",
+     "self_only": true,
+     "detail": "+20 Shroud of Hate Recourse (Self-only: Shadow Knight 39)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Slot 12)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Slot 12)",
+   "members": [
+    {
+     "spell": "Dance of the Blade",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Dance of the Blade (Group Proc: Singing Short Sword)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Layer 2, Slot 3 & 4)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Layer 2, Slot 3 & 4)",
+   "members": [
+    {
+     "spell": "Jonthan's Provocation",
+     "listed_bonus": "+17 (+47)",
+     "self_only": true,
+     "detail": "+17 (+47) Jonthan's Provocation (Self-only: Bard 45)"
+    },
+    {
+     "spell": "Jonthan's Inspiration",
+     "listed_bonus": "+16 (+44)",
+     "self_only": true,
+     "detail": "+16 (+44) Jonthan's Inspiration (Self-only: Bard 58)"
+    },
+    {
+     "spell": "McVaxius' Rousing Rondo",
+     "listed_bonus": "+14 (+39)",
+     "self_only": false,
+     "detail": "+14 (+39) McVaxius' Rousing Rondo (Group: Bard 57)"
+    }
+   ]
+  },
+  {
+   "group": "Attack (ATK) / Attack (Worn)",
+   "stat": "Attack (ATK)",
+   "line": "Attack (Worn)",
+   "members": [
+    {
+     "spell": "Seething Fury",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Seething Fury (Worn: Ragebringer)"
+    },
+    {
+     "spell": "Rage of Tallon",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Rage of Tallon (Worn: Blade of Tactics)"
+    },
+    {
+     "spell": "Swift Spirit",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Swift Spirit (Worn: Swiftwind)"
+    },
+    {
+     "spell": "Aura of Battle",
+     "listed_bonus": "+10/",
+     "self_only": false,
+     "detail": "+10/item Aura of Battle (Worn: Belt of Dwarf Slaying, Belt of the Great Turtle, Boots of Deep Thought, Boots of Silent Striding, Chestplate of Vindication, Silver Mask of the Slayer, Spirit Wracked Co"
+    },
+    {
+     "spell": "Firefist",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Firefist (Worn: Blazing Gauntlets of Fennin Ro)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption / Damage Absorption (Primary)",
+   "stat": "Damage Absorption",
+   "line": "Damage Absorption (Primary)",
+   "members": [
+    {
+     "spell": "Barrier of Force",
+     "listed_bonus": "+800",
+     "self_only": false,
+     "detail": "+800 Barrier of Force (Click: Staff of the Four)"
+    },
+    {
+     "spell": "Rune V",
+     "listed_bonus": "+700",
+     "self_only": false,
+     "detail": "+700 Rune V (Enchanter 52)"
+    },
+    {
+     "spell": "Manaskin",
+     "listed_bonus": "+600",
+     "self_only": true,
+     "detail": "+600 Manaskin (Self-only: Necromancer 52, Wizard 52)"
+    },
+    {
+     "spell": "Rune IV",
+     "listed_bonus": "+394",
+     "self_only": false,
+     "detail": "+394 Rune IV (Enchanter 44)"
+    },
+    {
+     "spell": "Diamondskin",
+     "listed_bonus": "+394",
+     "self_only": true,
+     "detail": "+394 Diamondskin (Self-only: Necromancer 44, Shadow Knight 59, Wizard 44, Click:: Diamond Rod)"
+    },
+    {
+     "spell": "Rune III",
+     "listed_bonus": "+230",
+     "self_only": false,
+     "detail": "+230 Rune III (Enchanter 34)"
+    },
+    {
+     "spell": "Steelskin",
+     "listed_bonus": "+230",
+     "self_only": true,
+     "detail": "+230 Steelskin (Self-only: Necromancer 34, Shadow Knight 56, Wizard 34)"
+    },
+    {
+     "spell": "Rune II",
+     "listed_bonus": "+118",
+     "self_only": false,
+     "detail": "+118 Rune II (Enchanter 24)"
+    },
+    {
+     "spell": "Leatherskin",
+     "listed_bonus": "+118",
+     "self_only": true,
+     "detail": "+118 Leatherskin (Self-only: Necromancer 24, Wizard 24)"
+    },
+    {
+     "spell": "Rampage",
+     "listed_bonus": "+90",
+     "self_only": false,
+     "detail": "+90 Rampage (Enchanter 39, Proc: Axe of the Slayers, Thornstinger, Vehement Sword of Reivaj)"
+    },
+    {
+     "spell": "Rune I",
+     "listed_bonus": "+55",
+     "self_only": false,
+     "detail": "+55 Rune I (Enchanter 16)"
+    },
+    {
+     "spell": "Shieldskin",
+     "listed_bonus": "+55",
+     "self_only": true,
+     "detail": "+55 Shieldskin (Self-Only: Necromancer 16, Shadow Knight 34, Wizard 16)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption / Damage Absorption (Berserker)",
+   "stat": "Damage Absorption",
+   "line": "Damage Absorption (Berserker)",
+   "members": [
+    {
+     "spell": "Bedlam",
+     "listed_bonus": "+350",
+     "self_only": false,
+     "detail": "+350 Bedlam (Enchanter 58)"
+    },
+    {
+     "spell": "Berserker Spirit",
+     "listed_bonus": "+200",
+     "self_only": false,
+     "detail": "+200 Berserker Spirit (Enchanter 49)"
+    },
+    {
+     "spell": "Berserker Strength",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Berserker Strength (Enchanter 20)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption / Damage Absorption (Shield of Song)",
+   "stat": "Damage Absorption",
+   "line": "Damage Absorption (Shield of Song)",
+   "members": [
+    {
+     "spell": "Shield of Song",
+     "listed_bonus": "+20 (+56)",
+     "self_only": false,
+     "detail": "+20 (+56) Shield of Song (Bard 49)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption / Damage Absorption (March)",
+   "stat": "Damage Absorption",
+   "line": "Damage Absorption (March)",
+   "members": [
+    {
+     "spell": "Nillipus' March of the Wee",
+     "listed_bonus": "+9 (+33)",
+     "self_only": false,
+     "detail": "+9 (+33) Nillipus' March of the Wee (Bard 52)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption / Damage Absorption (GM Item)",
+   "stat": "Damage Absorption",
+   "line": "Damage Absorption (GM Item)",
+   "members": [
+    {
+     "spell": "Can o' Whoop Ass",
+     "listed_bonus": "+4000",
+     "self_only": false,
+     "detail": "+4000 Damage Absorb Can o' Whoop Ass (Consumable (GM Event, Lasts 1 min): Can o` Whoop Ass)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption, Magic / Damage Absorption, Magic (Song Shield)",
+   "stat": "Damage Absorption, Magic",
+   "line": "Damage Absorption, Magic (Song Shield)",
+   "members": [
+    {
+     "spell": "Shield of Song",
+     "listed_bonus": "+20 (+56)",
+     "self_only": false,
+     "detail": "+20 (+56) Shield of Song (Bard 49)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption, Magic / Damage Absorption, Magic (Psalm)",
+   "stat": "Damage Absorption, Magic",
+   "line": "Damage Absorption, Magic (Psalm)",
+   "members": [
+    {
+     "spell": "Psalm of Mystic Shielding",
+     "listed_bonus": "+15 (+42)",
+     "self_only": false,
+     "detail": "+15 (+42) Psalm of Mystic Shielding (Bard 41)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption, Magic / Damage Absorption, Magic (Melody)",
+   "stat": "Damage Absorption, Magic",
+   "line": "Damage Absorption, Magic (Melody)",
+   "members": [
+    {
+     "spell": "Niv's Melody of Preservation",
+     "listed_bonus": "+10 (+28)",
+     "self_only": false,
+     "detail": "+10 (+28) Niv's Melody of Preservation (Bard 47)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Absorption, Magic / Damage Absorption, Magic (Manasink)",
+   "stat": "Damage Absorption, Magic",
+   "line": "Damage Absorption, Magic (Manasink)",
+   "members": [
+    {
+     "spell": "Manasink",
+     "listed_bonus": "+250",
+     "self_only": true,
+     "detail": "+250 Manasink (Self-only: Wizard 58)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Slot 1)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Slot 1)",
+   "members": [
+    {
+     "spell": "Aegis of Ro",
+     "listed_bonus": "+33",
+     "self_only": false,
+     "detail": "+33 Aegis of Ro (Group: Magician 60)"
+    },
+    {
+     "spell": "Cadeau of Flame",
+     "listed_bonus": "+33",
+     "self_only": false,
+     "detail": "+33 Cadeau of Flame (Magician 56)"
+    },
+    {
+     "spell": "Shield of Blades",
+     "listed_bonus": "+32",
+     "self_only": false,
+     "detail": "+32 Shield of Blades (Druid 58)"
+    },
+    {
+     "spell": "Legacy of Thorn",
+     "listed_bonus": "+28",
+     "self_only": false,
+     "detail": "+28 Legacy of Thorn (Group: Druid 59)"
+    },
+    {
+     "spell": "Aegis of Bathezid",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aegis of Bathezid (Click: Regal Band of Bathezid)"
+    },
+    {
+     "spell": "Boon of Immolation",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Boon of Immolation (Group: Magician 53)"
+    },
+    {
+     "spell": "Shield of Lava",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Shield of Lava (Magician 49, Click: Arch Mage's Robe, Prestidigitator's Robe, Robe of Conjuration, Summoner's Robe, Consumable: Lava Diamond, Ro's Breath, Wand of Lava)"
+    },
+    {
+     "spell": "Shield of Thorns (Spell)",
+     "listed_bonus": "+24",
+     "self_only": false,
+     "detail": "+24 Shield of Thorns (Spell) (Druid 49, Click: Gloves of Earthcrafting)"
+    },
+    {
+     "spell": "Barrier of Combustion",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Barrier of Combustion (Magician 39)"
+    },
+    {
+     "spell": "Shield of Spikes",
+     "listed_bonus": "+17",
+     "self_only": false,
+     "detail": "+17 Shield of Spikes (Druid 39, Ranger 58)"
+    },
+    {
+     "spell": "Inferno Shield",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Inferno Shield (Magician 29, Consumable: Lava Potion)"
+    },
+    {
+     "spell": "Shield of Brambles",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Shield of Brambles (Druid 29, Ranger 49, Proc: Arydryidriyorn and Yannikil)"
+    },
+    {
+     "spell": "Banshee Aura",
+     "listed_bonus": "+12",
+     "self_only": false,
+     "detail": "+12 Banshee Aura (Necromancer 16, Shadow Knight 54)"
+    },
+    {
+     "spell": "Feedback",
+     "listed_bonus": "+11",
+     "self_only": false,
+     "detail": "+11 Feedback (Enchanter 29, Click: Earring of Blazing Energy)"
+    },
+    {
+     "spell": "Shield of Flame",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Shield of Flame (Magician 20, Click: Blazing Vambraces, Singing Steel Bracer, Proc: Charred Black Staff)"
+    },
+    {
+     "spell": "Shield of Barbs",
+     "listed_bonus": "+9",
+     "self_only": false,
+     "detail": "+9 Shield of Barbs (Druid 19)"
+    },
+    {
+     "spell": "Shield of Thistles",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Shield of Thistles (Druid 9, Ranger 30, Proc: Two Handed Practice Sword)"
+    },
+    {
+     "spell": "Shield of Fire",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Shield of Fire (Magician 8)"
+    },
+    {
+     "spell": "O'Keils Radiation",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 O'Keils Radiation (Wizard 4, Click: Boots of the Invoker, Icicle Boots, Sage's Boots, Sorcerer's Boots)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Slot 2)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Slot 2)",
+   "members": [
+    {
+     "spell": "Kilva's Skin of Flame (Spell)",
+     "listed_bonus": "+31",
+     "self_only": false,
+     "detail": "+31 Kilva's Skin of Flame (Spell) (Consumable: Kilva's Skin of Flame)"
+    },
+    {
+     "spell": "Illusion: Fire Elemental",
+     "listed_bonus": "+16",
+     "self_only": true,
+     "detail": "+16 Illusion: Fire Elemental (Self-only: Enchanter 34)"
+    },
+    {
+     "spell": "Scorching Skin",
+     "listed_bonus": "+16",
+     "self_only": false,
+     "detail": "+16 Scorching Skin (Consumable: Kilva's Blistering Flesh)"
+    },
+    {
+     "spell": "Frostreaver's Blessing",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Frostreaver's Blessing (Click: Ring of Dain Frostreaver IV)"
+    },
+    {
+     "spell": "Shield of the Eighth",
+     "listed_bonus": "+8",
+     "self_only": false,
+     "detail": "+8 Shield of the Eighth (Click: Coldain Hero's Insignia Ring, Velium Coldain Insignia Ring)"
+    },
+    {
+     "spell": "O'Keils Flickering Flame",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 O'Keils Flickering Flame (Wizard 34)"
+    },
+    {
+     "spell": "Call of Earth",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Call of Earth (Ranger 50)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Slot 3)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Slot 3)",
+   "members": [
+    {
+     "spell": "Bladecoat",
+     "listed_bonus": "+6",
+     "self_only": true,
+     "detail": "+6 Bladecoat (Self-only: Druid 56)"
+    },
+    {
+     "spell": "Thorncoat",
+     "listed_bonus": "+5",
+     "self_only": true,
+     "detail": "+5 Thorncoat (Self-only: Druid 49, Ranger 60)"
+    },
+    {
+     "spell": "Spikecoat",
+     "listed_bonus": "+4",
+     "self_only": true,
+     "detail": "+4 Spikecoat (Self-only: Druid 39, Ranger 49, Click: Girdle of Living Thorns)"
+    },
+    {
+     "spell": "Bramblecoat",
+     "listed_bonus": "+3",
+     "self_only": true,
+     "detail": "+3 Bramblecoat (Self-only: Druid 29, Ranger 39, Click: Jaundiced Bone Breastplate)"
+    },
+    {
+     "spell": "Barbcoat",
+     "listed_bonus": "+2",
+     "self_only": true,
+     "detail": "+2 Barbcoat (Self-only: Druid 19, Ranger 30)"
+    },
+    {
+     "spell": "Thistlecoat",
+     "listed_bonus": "+1",
+     "self_only": true,
+     "detail": "+1 Thistlecoat (Self-only: Druid 9, Ranger 15)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Slot 4)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Slot 4)",
+   "members": [
+    {
+     "spell": "Thorny Shield",
+     "listed_bonus": "+1",
+     "self_only": false,
+     "detail": "+1 Thorny Shield (Click: Cloak of Thorns)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Layer 2, Slot 1)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Layer 2, Slot 1)",
+   "members": [
+    {
+     "spell": "Psalm of Cooling",
+     "listed_bonus": "+13 (+36)",
+     "self_only": false,
+     "detail": "+13 (+36) Psalm of Cooling (Bard 33)"
+    },
+    {
+     "spell": "Psalm of Warmth",
+     "listed_bonus": "+13 (+36)",
+     "self_only": false,
+     "detail": "+13 (+36) Psalm of Warmth (Bard 25)"
+    }
+   ]
+  },
+  {
+   "group": "Damage Shield Stacking / Damage Shield (Layer 2, Slot 4)",
+   "stat": "Damage Shield Stacking",
+   "line": "Damage Shield (Layer 2, Slot 4)",
+   "members": [
+    {
+     "spell": "McVaxius' Rousing Rondo",
+     "listed_bonus": "+8 (+22)",
+     "self_only": false,
+     "detail": "+8 (+22) McVaxius' Rousing Rondo (Bard 57)"
+    }
+   ]
+  },
+  {
+   "group": "Haste / Haste (Primary)",
+   "stat": "Haste",
+   "line": "Haste (Primary)",
+   "members": [
+    {
+     "spell": "Can o' Whoop Ass",
+     "listed_bonus": "+200%",
+     "self_only": false,
+     "detail": "+200% Can o' Whoop Ass (Consumable (GM Event, Lasts 1 min): Can o` Whoop Ass)"
+    },
+    {
+     "spell": "Wonderous Rapidity",
+     "listed_bonus": "+70%",
+     "self_only": false,
+     "detail": "+70% Wonderous Rapidity (Enchanter 58);"
+    },
+    {
+     "spell": "Speed of the Shissar",
+     "listed_bonus": "+66%",
+     "self_only": false,
+     "detail": "+66% Speed of the Shissar (Click: Staff of the Serpent)"
+    },
+    {
+     "spell": "Graveyard Dust",
+     "listed_bonus": "+65%",
+     "self_only": false,
+     "detail": "+65% Graveyard Dust (lasts 1.8m) (Consumable: Potion of Graveyard Dust);"
+    },
+    {
+     "spell": "Aanya's Quickening",
+     "listed_bonus": "+64%",
+     "self_only": false,
+     "detail": "+64% Aanya's Quickening (Enchanter 53);"
+    },
+    {
+     "spell": "Jonthan's Inspiration",
+     "listed_bonus": "+63%",
+     "self_only": false,
+     "detail": "+63% Jonthan's Inspiration (Bard 58);"
+    },
+    {
+     "spell": "Swift Like The Wind",
+     "listed_bonus": "+60%",
+     "self_only": false,
+     "detail": "+60% Swift Like The Wind (Enchanter 49);"
+    },
+    {
+     "spell": "Song of the Deep Seas",
+     "listed_bonus": "+60%",
+     "self_only": false,
+     "detail": "<ul><li>+60% Song of the Deep Seas (Proc: Nature's Melody, Siren Song, Dagger of the Sea)</li></ul>"
+    },
+    {
+     "spell": "Visions of Grandeur",
+     "listed_bonus": "+58%",
+     "self_only": false,
+     "detail": "+58% Visions of Grandeur (Enchanter 60)"
+    },
+    {
+     "spell": "Dance of the Blade",
+     "listed_bonus": "+55%",
+     "self_only": false,
+     "detail": "+55% Dance of the Blade (Click: Singing Short Sword)"
+    },
+    {
+     "spell": "Celerity",
+     "listed_bonus": "+50%",
+     "self_only": false,
+     "detail": "+50% Celerity (Enchanter 39, Shaman 56);"
+    },
+    {
+     "spell": "Jonthan's Provocation",
+     "listed_bonus": "+50%",
+     "self_only": false,
+     "detail": "+50% Jonthan's Provocation (Bard 45);"
+    },
+    {
+     "spell": "Haste",
+     "listed_bonus": "+50%",
+     "self_only": false,
+     "detail": "+50% Haste (Ranger 40, Self-Only Click: :Dark Cloak of the Sky);"
+    },
+    {
+     "spell": "Augment",
+     "listed_bonus": "+45%",
+     "self_only": false,
+     "detail": "+45% Augment (Enchanter 56)"
+    },
+    {
+     "spell": "Vilia's Chorus of Celerity",
+     "listed_bonus": "+45%",
+     "self_only": false,
+     "detail": "+45% Vilia's Chorus of Celerity (Bard 54);"
+    },
+    {
+     "spell": "Alacrity",
+     "listed_bonus": "+40%",
+     "self_only": false,
+     "detail": "<ul><li> +40% Alacrity (Enchanter 24, Shaman 44, Self-Only Click, 2 Charges: Sandals of Alacrity)</li></ul>"
+    },
+    {
+     "spell": "Celestial Tranquility",
+     "listed_bonus": "+40%",
+     "self_only": false,
+     "detail": "<ul><li>+40% Celestial Tranquility (Self-Only Click: Celestial Fists)</li></ul>"
+    },
+    {
+     "spell": "Flurry",
+     "listed_bonus": "+40%",
+     "self_only": false,
+     "detail": "+40% Flurry (Consumable: Adrenaline Tap);"
+    },
+    {
+     "spell": "Illusion: Werewolf",
+     "listed_bonus": "+40%",
+     "self_only": true,
+     "detail": "+40% Illusion: Werewolf (Self-only: Enchanter 44, Click: Lute of the Howler)"
+    },
+    {
+     "spell": "Quickness",
+     "listed_bonus": "+30%",
+     "self_only": false,
+     "detail": "+30% Quickness (Enchanter 16, Shaman 29);"
+    },
+    {
+     "spell": "Verses of Victory",
+     "listed_bonus": "+30%",
+     "self_only": false,
+     "detail": "+30% Verses of Victory (Bard 50);"
+    },
+    {
+     "spell": "Augmentation",
+     "listed_bonus": "+28%",
+     "self_only": false,
+     "detail": "+28% Augmentation (Enchanter 29)"
+    },
+    {
+     "spell": "Jonthan's Whistling Warsong",
+     "listed_bonus": "+25%",
+     "self_only": false,
+     "detail": "+25% Jonthan's Whistling Warsong (Bard) 7);"
+    },
+    {
+     "spell": "McVaxius' Berserker Crescendo",
+     "listed_bonus": "+23%",
+     "self_only": false,
+     "detail": "+23% McVaxius' Berserker Crescendo (Group) (Bard) 42);"
+    },
+    {
+     "spell": "McVaxius' Rousing Rondo",
+     "listed_bonus": "+22%",
+     "self_only": false,
+     "detail": "+22% McVaxius' Rousing Rondo (Bard 57);"
+    },
+    {
+     "spell": "Captain Nalots Quickening",
+     "listed_bonus": "+20%",
+     "self_only": false,
+     "detail": "+20% Captain Nalots Quickening (Eyepatch of Plunder);"
+    },
+    {
+     "spell": "Vilia's Verses of Celerity",
+     "listed_bonus": "+20%",
+     "self_only": false,
+     "detail": "+20% Vilia's Verses of Celerity (Group) (Bard 36);"
+    },
+    {
+     "spell": "Anthem De Arms",
+     "listed_bonus": "+10%",
+     "self_only": false,
+     "detail": "+10% Anthem De Arms (Group) (Bard 10)"
+    }
+   ]
+  },
+  {
+   "group": "Haste / Haste (Ervaj/\"v2\")",
+   "stat": "Haste",
+   "line": "Haste (Ervaj/\"v2\")",
+   "members": [
+    {
+     "spell": "Composition of Ervaj",
+     "listed_bonus": "+10%",
+     "self_only": false,
+     "detail": "+10% Composition of Ervaj (Bard 60)"
+    },
+    {
+     "spell": "Melody of Ervaj",
+     "listed_bonus": "+5%",
+     "self_only": false,
+     "detail": "+5% Melody of Ervaj (Bard 50);"
+    }
+   ]
+  },
+  {
+   "group": "HP (Hit Points) / HP (Primary)",
+   "stat": "HP (Hit Points)",
+   "line": "HP (Primary)",
+   "members": [
+    {
+     "spell": "Aegolism",
+     "listed_bonus": "+1100",
+     "self_only": false,
+     "detail": "+1100 Aegolism (Cleric 60)"
+    },
+    {
+     "spell": "Protection of the Glades",
+     "listed_bonus": "+470",
+     "self_only": false,
+     "detail": "+470 Protection of the Glades (Group) (Druid 60);"
+    },
+    {
+     "spell": "Heroic Bond",
+     "listed_bonus": "+400",
+     "self_only": false,
+     "detail": "+400 Heroic Bond (Group) (Cleric 52);"
+    },
+    {
+     "spell": "Heroism",
+     "listed_bonus": "+400",
+     "self_only": false,
+     "detail": "+400 Heroism (Cleric 52);"
+    },
+    {
+     "spell": "Natureskin",
+     "listed_bonus": "+400",
+     "self_only": false,
+     "detail": "+400 Natureskin (Druid 57)"
+    },
+    {
+     "spell": "Fortitude",
+     "listed_bonus": "+345",
+     "self_only": false,
+     "detail": "+345 Fortitude (Cleric 55);"
+    },
+    {
+     "spell": "Resolution",
+     "listed_bonus": "+250",
+     "self_only": false,
+     "detail": "+250 Resolution (Cleric 44, Paladin 60);"
+    },
+    {
+     "spell": "Skin Like Nature",
+     "listed_bonus": "+250",
+     "self_only": false,
+     "detail": "+250 Skin Like Nature (Druid 49, Ranger 59)"
+    },
+    {
+     "spell": "Armor of Protection",
+     "listed_bonus": "+225",
+     "self_only": false,
+     "detail": "+225 Armor of Protection (Cleric 34);"
+    },
+    {
+     "spell": "Skin Like Diamond",
+     "listed_bonus": "+200",
+     "self_only": false,
+     "detail": "+200 Skin Like Diamond (Druid 39, Ranger 54)"
+    },
+    {
+     "spell": "Valor",
+     "listed_bonus": "+200",
+     "self_only": false,
+     "detail": "+200 Valor (Cleric 34, Paladin 49);"
+    },
+    {
+     "spell": "Bravery",
+     "listed_bonus": "+140",
+     "self_only": false,
+     "detail": "+140 Bravery (Cleric 24);"
+    },
+    {
+     "spell": "Skin Like Steel",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Skin Like Steel (Druid 24, Ranger 39)"
+    },
+    {
+     "spell": "Skin Like Rock",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Skin Like Rock (Druid 14, Ranger 22)"
+    },
+    {
+     "spell": "Center",
+     "listed_bonus": "+95",
+     "self_only": false,
+     "detail": "+95 Center (Cleric 9, Paladin 22);"
+    },
+    {
+     "spell": "Courage",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Courage (Cleric 1, Paladin 9);"
+    },
+    {
+     "spell": "Skin Like Wood",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Skin Like Wood (Druid 1, Ranger 9)"
+    },
+    {
+     "spell": "Inner Fire",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Inner Fire (Shaman 1)"
+    },
+    {
+     "spell": "Symbol of Marzin",
+     "listed_bonus": "+700",
+     "self_only": false,
+     "detail": "+700 Symbol of Marzin (Cleric 54);"
+    },
+    {
+     "spell": "Symbol of Naltron",
+     "listed_bonus": "+525",
+     "self_only": false,
+     "detail": "+525 Symbol of Naltron (Cleric 44, Paladin 58);"
+    },
+    {
+     "spell": "Naltron's Mark",
+     "listed_bonus": "+446",
+     "self_only": false,
+     "detail": "+446 Naltron's Mark (Group) (Cleric 58);"
+    },
+    {
+     "spell": "Symbol of Pinzarn",
+     "listed_bonus": "+307",
+     "self_only": false,
+     "detail": "+307 Symbol of Pinzarn (Cleric 34, Paladin 49);"
+    },
+    {
+     "spell": "Symbol of Ryltan",
+     "listed_bonus": "+158",
+     "self_only": false,
+     "detail": "+158 Symbol of Ryltan (Cleric 24, Paladin 39);"
+    },
+    {
+     "spell": "Symbol of Transal",
+     "listed_bonus": "+73",
+     "self_only": false,
+     "detail": "+73 Symbol of Transal (Cleric 14, Paladin 30);"
+    }
+   ]
+  },
+  {
+   "group": "HP (Hit Points) / HP (Shielding / Talisman)",
+   "stat": "HP (Hit Points)",
+   "line": "HP (Shielding / Talisman)",
+   "members": [
+    {
+     "spell": "Focus of Spirit",
+     "listed_bonus": "+405",
+     "self_only": false,
+     "detail": "+405 Focus of Spirit (Shaman 60)"
+    },
+    {
+     "spell": "Talisman of Kragg",
+     "listed_bonus": "+380",
+     "self_only": false,
+     "detail": "+380 Talisman of Kragg (Shaman 55)"
+    },
+    {
+     "spell": "Shield of the Magi",
+     "listed_bonus": "+250",
+     "self_only": true,
+     "detail": "+250 Shield of the Magi (Self-only: Enchanter 54, Magician 54, Necromancer 54, Wizard 54)"
+    },
+    {
+     "spell": "Talisman of Altuna",
+     "listed_bonus": "+250",
+     "self_only": false,
+     "detail": "+250 Talisman of Altuna (Shaman 44)"
+    },
+    {
+     "spell": "Arch Shielding",
+     "listed_bonus": "+150",
+     "self_only": true,
+     "detail": "+150 Arch Shielding (Self-only: Enchanter 44, Magician 44, Necromancer 44, Wizard 44, Click: Tri-Plated Golden Hackle Hammer)"
+    },
+    {
+     "spell": "Talisman of Tnarg",
+     "listed_bonus": "+150",
+     "self_only": false,
+     "detail": "+150 Talisman of Tnarg (Shaman 34)"
+    },
+    {
+     "spell": "Greater Shielding",
+     "listed_bonus": "+100",
+     "self_only": true,
+     "detail": "+100 Greater Shielding (Self-only: Enchanter 34, Magician 34, Necromancer 34, Wizard 34)"
+    },
+    {
+     "spell": "Major Shielding",
+     "listed_bonus": "+75",
+     "self_only": true,
+     "detail": "+75 Major Shielding (Self-only: Enchanter 24, Magician 24, Necromancer 24, Wizard 24, Click: Blood Ember Breastplate, Proc: Stave of Shielding)"
+    },
+    {
+     "spell": "Shielding",
+     "listed_bonus": "+50",
+     "self_only": true,
+     "detail": "+50 Shielding (Self-only: Enchanter 16, Magician 16, Necromancer 16, Wizard 16)"
+    },
+    {
+     "spell": "Lesser Shielding",
+     "listed_bonus": "+30",
+     "self_only": true,
+     "detail": "+30 Lesser Shielding (Self-only: Enchanter 8, Magician 8, Necromancer 8, Wizard 8)"
+    },
+    {
+     "spell": "Minor Shielding",
+     "listed_bonus": "+10",
+     "self_only": true,
+     "detail": "+10 Minor Shielding (Self-only: Enchanter 1, Magician 1, Necromancer 1, Wizard 1)"
+    }
+   ]
+  },
+  {
+   "group": "HP (Hit Points) / HP (Strength)",
+   "stat": "HP (Hit Points)",
+   "line": "HP (Strength)",
+   "members": [
+    {
+     "spell": "Divine Strength",
+     "listed_bonus": "+200",
+     "self_only": false,
+     "detail": "+200 Divine Strength (Paladin 60)"
+    },
+    {
+     "spell": "Divine Glory",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Divine Glory (Paladin 53)"
+    },
+    {
+     "spell": "Strength of Nature",
+     "listed_bonus": "+75",
+     "self_only": false,
+     "detail": "+75 Strength of Nature (Ranger 51)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Slot 1)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Slot 1)",
+   "members": [
+    {
+     "spell": "Fungal Regrowth",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Fungal Regrowth (Click: Fungi Covered Great Staff, Fungus Covered Great Staff)"
+    },
+    {
+     "spell": "Regrowth of the Grove",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Regrowth of the Grove (Group: Druid 58, Click: Hauberk of Harmony, Nature Walker's Chestguard, Rowyl's Chestguard of Nature, Woven Grass Chestguard)"
+    },
+    {
+     "spell": "Regrowth",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Regrowth (Druid 54, Shaman 52)"
+    },
+    {
+     "spell": "Chloroplast",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Chloroplast (Druid 44, Shaman 39, Ranger 55, Click: Elder Spiritist's Breastplate, Consumable: Skull-engraved Coin)"
+    },
+    {
+     "spell": "Frostreaver's Blessing",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Frostreaver's Blessing (Click: Ring of Dain Frostreaver IV)"
+    },
+    {
+     "spell": "Pack Chloroplast",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Pack Chloroplast (Group: Druid 49)"
+    },
+    {
+     "spell": "Dulsehound",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Dulsehound (Consumable: Potion of Dulsehound)"
+    },
+    {
+     "spell": "Fiery Might",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Fiery Might (Click: Chestplate of Fiery Might)"
+    },
+    {
+     "spell": "Pack Regeneration",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Pack Regeneration (Group: Druid 39)"
+    },
+    {
+     "spell": "Regeneration",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Regeneration (Druid 34, Shaman 24, Click: Spiroc Healer's Cloak, Consumable: Pliable Goo)"
+    },
+    {
+     "spell": "Calimony",
+     "listed_bonus": "-2",
+     "self_only": false,
+     "detail": "-2 Calimony (Consumable: Potion of Stinging Wort)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Slot 2)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Slot 2)",
+   "members": [
+    {
+     "spell": "Divine Purpose",
+     "listed_bonus": "+8",
+     "self_only": true,
+     "detail": "+8 Divine Purpose (Self-only: Paladin 39)"
+    },
+    {
+     "spell": "Phantom Armor",
+     "listed_bonus": "+5",
+     "self_only": true,
+     "detail": "+5 Phantom Armor (Self-only: Magician 52)"
+    },
+    {
+     "spell": "Phantom Plate",
+     "listed_bonus": "+3",
+     "self_only": true,
+     "detail": "+3 Phantom Plate (Self-only: Magician 44, Click: Shissar Guardian Staff)"
+    },
+    {
+     "spell": "Aura of Battle",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Aura of Battle (Click: Fearsome Shield, Pauldrons of Ferocity)"
+    },
+    {
+     "spell": "Extended Regeneration",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Extended Regeneration (Consumable: Blood of the Dhampyre)"
+    },
+    {
+     "spell": "Form of the Great Bear",
+     "listed_bonus": "+2",
+     "self_only": true,
+     "detail": "+2 Form of the Great Bear (Self-only: Shaman 55)"
+    },
+    {
+     "spell": "Phantom Chain",
+     "listed_bonus": "+2",
+     "self_only": true,
+     "detail": "+2 Phantom Chain (Self-only: Magician 29)"
+    },
+    {
+     "spell": "Stalwart Regeneration",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Stalwart Regeneration (Consumable: Bark Potion)"
+    },
+    {
+     "spell": "Phantom Leather",
+     "listed_bonus": "+1",
+     "self_only": true,
+     "detail": "+1 Phantom Leather (Self-only: Magician 16)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Slot 3 & 6)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Slot 3 & 6)",
+   "members": [
+    {
+     "spell": "Spirit of Oak",
+     "listed_bonus": "+13",
+     "self_only": true,
+     "detail": "+13 Spirit of Oak (Self-only: Druid 59)"
+    },
+    {
+     "spell": "Treeform",
+     "listed_bonus": "+5",
+     "self_only": true,
+     "detail": "+5 Treeform (Self-only: Druid 9, Click: Maple Leaf Mask)"
+    },
+    {
+     "spell": "Illusion: Troll",
+     "listed_bonus": "+1",
+     "self_only": true,
+     "detail": "+1 Illusion: Troll (Self-only: Enchanter 20)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Slot 4)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Slot 4)",
+   "members": [
+    {
+     "spell": "Rejuvenation",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Rejuvenation (Consumable: Potion of Greater Rejuvenation)"
+    },
+    {
+     "spell": "Natureskin",
+     "listed_bonus": "+4",
+     "self_only": false,
+     "detail": "+4 Natureskin (Druid 57)"
+    },
+    {
+     "spell": "Skin Like Nature",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Skin Like Nature (Druid 49, Ranger 59, Click: Robe of the Spring)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Layer 2, Slot 1)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Layer 2, Slot 1)",
+   "members": [
+    {
+     "spell": "Hymn of Restoration",
+     "listed_bonus": "+13 (+36)",
+     "self_only": false,
+     "detail": "+13 (+36) Hymn of Restoration (Group: Bard 6)"
+    },
+    {
+     "spell": "Cantata of Replenishment",
+     "listed_bonus": "+12 (+33)",
+     "self_only": false,
+     "detail": "+12 (+33) Cantata of Replenishment (Group: Bard 55)"
+    },
+    {
+     "spell": "Cantata of Soothing",
+     "listed_bonus": "+4 (+11)",
+     "self_only": false,
+     "detail": "+4 (+11) Cantata of Soothing (Group: Bard 34)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Layer 2, Slot 3)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Layer 2, Slot 3)",
+   "members": [
+    {
+     "spell": "Niv's Melody of Preservation",
+     "listed_bonus": "+9 (+25)",
+     "self_only": false,
+     "detail": "+9 (+25) Niv's Melody of Preservation (Group: Bard 47, Click: Breath of Harmony)"
+    },
+    {
+     "spell": "Psalm of Mystic Shielding",
+     "listed_bonus": "+5 (+14)",
+     "self_only": false,
+     "detail": "+5 (+14) Psalm of Mystic Shielding (Group: Bard 41)"
+    }
+   ]
+  },
+  {
+   "group": "HP Regeneration / HP Regeneration (Worn)",
+   "stat": "HP Regeneration",
+   "line": "HP Regeneration (Worn)",
+   "members": [
+    {
+     "spell": "Fungal Regrowth",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Fungal Regrowth (Worn: Fungus Covered Scale Tunic, Shroud of Longevity)"
+    },
+    {
+     "spell": "Regeneration",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Regeneration (Worn: Ceremonial Iksar Chestplate, Zlandicar's Heart)"
+    },
+    {
+     "spell": "Rubicite Aura",
+     "listed_bonus": "+3",
+     "self_only": false,
+     "detail": "+3 Rubicite Aura (Worn: Rubicite Breastplate)"
+    },
+    {
+     "spell": "Aura of Battle",
+     "listed_bonus": "+2/",
+     "self_only": false,
+     "detail": "+2/item Aura of Battle (Worn: Belt of Dwarf Slaying, Belt of the Great Turtle, Boots of Deep Thought, Boots of Silent Striding, Chestplate of Vindication, Silver Mask of the Slayer, Spirit Wracked Cor"
+    }
+   ]
+  },
+  {
+   "group": "Mana / Mana (Primary)",
+   "stat": "Mana",
+   "line": "Mana (Primary)",
+   "members": [
+    {
+     "spell": "Gift of Brilliance",
+     "listed_bonus": "+150",
+     "self_only": false,
+     "detail": "+150 Gift of Brilliance (Enchanter 60)"
+    },
+    {
+     "spell": "Gift of Insight",
+     "listed_bonus": "+100",
+     "self_only": false,
+     "detail": "+100 Gift of Insight (Enchanter 55)"
+    },
+    {
+     "spell": "Gift of Magic",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Gift of Magic (Enchanter 34)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Protection of the Glades)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Protection of the Glades)",
+   "members": [
+    {
+     "spell": "Protection of the Glades",
+     "listed_bonus": "+6",
+     "self_only": false,
+     "detail": "+6 Protection of the Glades (Druid 60)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Clarity)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Clarity)",
+   "members": [
+    {
+     "spell": "Gift of Pure Thought",
+     "listed_bonus": "+11",
+     "self_only": false,
+     "detail": "+11 Gift of Pure Thought (Group) (Enchanter 59)"
+    },
+    {
+     "spell": "Clarity II",
+     "listed_bonus": "+11",
+     "self_only": false,
+     "detail": "+11 Clarity II (Enchanter 54)"
+    },
+    {
+     "spell": "Boon of the Clear Mind",
+     "listed_bonus": "+7",
+     "self_only": false,
+     "detail": "+7 Boon of the Clear Mind (Group) (Enchanter 52)"
+    },
+    {
+     "spell": "Clarity",
+     "listed_bonus": "+7",
+     "self_only": false,
+     "detail": "+7 Clarity (Enchanter 29)"
+    },
+    {
+     "spell": "Breeze",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Breeze (Enchanter 16)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Gift)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Gift)",
+   "members": [
+    {
+     "spell": "Mask of the Hunter",
+     "listed_bonus": "+3",
+     "self_only": true,
+     "detail": "+3 Mask of the Hunter (Self-only: Druid 60)"
+    },
+    {
+     "spell": "Gift of Brilliance",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Gift of Brilliance (Enchanter 60);"
+    },
+    {
+     "spell": "Form of the Howler",
+     "listed_bonus": "+2",
+     "self_only": true,
+     "detail": "+2 Form of the Howler (Self-only: Druid 54)"
+    },
+    {
+     "spell": "Gift of Insight",
+     "listed_bonus": "+1",
+     "self_only": false,
+     "detail": "+1 Gift of Insight (Enchanter 55);"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Chorus)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Chorus)",
+   "members": [
+    {
+     "spell": "Cassindra's Chorus of Clarity",
+     "listed_bonus": "+7 (+14)",
+     "self_only": false,
+     "detail": "+7 (+14) Cassindra's Chorus of Clarity (Bard 32)"
+    },
+    {
+     "spell": "Cassindra's Chant of Clarity",
+     "listed_bonus": "+2",
+     "self_only": false,
+     "detail": "+2 Cassindra's Chant of Clarity (Bard 20)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Cantata)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Cantata)",
+   "members": [
+    {
+     "spell": "Cantata of Replenishment",
+     "listed_bonus": "+13",
+     "self_only": false,
+     "detail": "+13 Cantata of Replenishment (Bard 55)"
+    },
+    {
+     "spell": "Cantata of Soothing",
+     "listed_bonus": "+5",
+     "self_only": false,
+     "detail": "+5 Cantata of Soothing (Bard 34)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Self-Only)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Self-Only)",
+   "members": [
+    {
+     "spell": "Barrier of Force",
+     "listed_bonus": "+3",
+     "self_only": false,
+     "detail": "+3 Barrier of Force (Click: Staff of the Four)"
+    },
+    {
+     "spell": "Manaskin",
+     "listed_bonus": "+1",
+     "self_only": false,
+     "detail": "+1 Manaskin (Necromancer 52, Wizard 52)"
+    }
+   ]
+  },
+  {
+   "group": "Mana Regeneration / Mana Regeneration (Lich)",
+   "stat": "Mana Regeneration",
+   "line": "Mana Regeneration (Lich)",
+   "members": [
+    {
+     "spell": "Demi Lich",
+     "listed_bonus": "+31 (-48 HP)",
+     "self_only": false,
+     "detail": "+31 (-48 HP) Demi Lich (Necromancer 60)"
+    },
+    {
+     "spell": "Arch Lich",
+     "listed_bonus": "+20 (-20 HP)",
+     "self_only": false,
+     "detail": "+20 (-20 HP) Arch Lich (Necromancer 60)"
+    },
+    {
+     "spell": "Lich",
+     "listed_bonus": "+20 (-22 HP)",
+     "self_only": false,
+     "detail": "+20 (-22 HP) Lich (Necromancer 49)"
+    },
+    {
+     "spell": "Call of Bones",
+     "listed_bonus": "+8 (-10 HP)",
+     "self_only": false,
+     "detail": "+8 (-10 HP) Call of Bones (Necromancer 34)"
+    },
+    {
+     "spell": "Allure of Death",
+     "listed_bonus": "+4 (-6 HP)",
+     "self_only": false,
+     "detail": "+4 (-6 HP) Allure of Death (Necromancer 20)"
+    },
+    {
+     "spell": "Dark Pact",
+     "listed_bonus": "+2 (-2 HP)",
+     "self_only": false,
+     "detail": "+2 (-2 HP) Dark Pact (Necromancer 8)"
+    }
+   ]
+  },
+  {
+   "group": "Cold Resistance / Primary",
+   "stat": "Cold Resistance",
+   "line": "Primary",
+   "members": [
+    {
+     "spell": "Circle of Summer",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Circle of Summer (Group) (Druid 52)"
+    },
+    {
+     "spell": "Resist Cold",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Resist Cold (Cleric 34, Druid 24, Ranger 49, Shaman 29);"
+    },
+    {
+     "spell": "Endure Cold",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Endure Cold (Cleric 9, Druid 1, Ranger 9, Shaman 5);"
+    }
+   ]
+  },
+  {
+   "group": "Cold Resistance / Flower/Armor",
+   "stat": "Cold Resistance",
+   "line": "Flower/Armor",
+   "members": [
+    {
+     "spell": "Aura of White Petals",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "<ul><li>+50 Aura of White Petals (Click: White Flower of Functionality)</li></ul>"
+    },
+    {
+     "spell": "Elemental Armor",
+     "listed_bonus": "+30",
+     "self_only": false,
+     "detail": "+30 Elemental Armor (Magician 44, Wizard 44)"
+    }
+   ]
+  },
+  {
+   "group": "Cold Resistance / Bard",
+   "stat": "Cold Resistance",
+   "line": "Bard",
+   "members": [
+    {
+     "spell": "Psalm of Warmth",
+     "listed_bonus": "+70 (+196)",
+     "self_only": false,
+     "detail": "+70 (+196) Psalm of Warmth (Bard 25)"
+    }
+   ]
+  },
+  {
+   "group": "Cold Resistance / Potion",
+   "stat": "Cold Resistance",
+   "line": "Potion",
+   "members": [
+    {
+     "spell": "Aura of Heat",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Heat (Consumable: Greater Potion of Heat);"
+    }
+   ]
+  },
+  {
+   "group": "Disease Resistance / Primary",
+   "stat": "Disease Resistance",
+   "line": "Primary",
+   "members": [
+    {
+     "spell": "Aura of Black Petals",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Aura of Black Petals (Click: Black Flower of Functionality)"
+    },
+    {
+     "spell": "Talisman of Jasinth",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Talisman of Jasinth (Group) (Shaman 51)"
+    },
+    {
+     "spell": "Resist Disease",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Resist Disease (Cleric 39, Druid 44, Necromancer 34, Paladin 51, Shaman 34)"
+    },
+    {
+     "spell": "Endure Disease",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Endure Disease (Cleric 14, Druid 19, Necromancer 12, Paladin 39, Shadow Knight 30, Shaman 9)"
+    },
+    {
+     "spell": "Resistant Skin",
+     "listed_bonus": "+15",
+     "self_only": true,
+     "detail": "+15 Resistant Skin (Self-only: Wizard 12)"
+    }
+   ]
+  },
+  {
+   "group": "Disease Resistance / Psalm",
+   "stat": "Disease Resistance",
+   "line": "Psalm",
+   "members": [
+    {
+     "spell": "Psalm of Vitality",
+     "listed_bonus": "+70 (+196)",
+     "self_only": false,
+     "detail": "+70 (+196) Psalm of Vitality (Bard 25)"
+    }
+   ]
+  },
+  {
+   "group": "Disease Resistance / Item",
+   "stat": "Disease Resistance",
+   "line": "Item",
+   "members": [
+    {
+     "spell": "Aura of Antibody",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Antibody (Consumable: Greater Potion of Antibody)"
+    },
+    {
+     "spell": "Aloe Sweat",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Aloe Sweat (Self-Only Click:: Disciple Symbol of Tunare)"
+    }
+   ]
+  },
+  {
+   "group": "Fire Resistance / Slot 1",
+   "stat": "Fire Resistance",
+   "line": "Slot 1",
+   "members": [
+    {
+     "spell": "Aura of Red Petals",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Aura of Red Petals (Click: Red Flower of Functionality)"
+    },
+    {
+     "spell": "Circle of Winter",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Circle of Winter (Group: Druid 51)"
+    },
+    {
+     "spell": "Resist Fire",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Resist Fire (Cleric 34, Druid 24, Ranger 49, Shaman 29)"
+    },
+    {
+     "spell": "Endure Fire",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Endure Fire (Cleric 9, Druid 1, Ranger 9, Shaman 5)"
+    }
+   ]
+  },
+  {
+   "group": "Fire Resistance / Slot 2",
+   "stat": "Fire Resistance",
+   "line": "Slot 2",
+   "members": [
+    {
+     "spell": "Aegis of Ro",
+     "listed_bonus": "+33",
+     "self_only": false,
+     "detail": "+33 Aegis of Ro (Group: Magician 60)"
+    },
+    {
+     "spell": "Cadeau of Flame",
+     "listed_bonus": "+33",
+     "self_only": false,
+     "detail": "+33 Cadeau of Flame (Magician 56)"
+    },
+    {
+     "spell": "Boon of Immolation",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Boon of Immolation (Group: Magician 53)"
+    },
+    {
+     "spell": "Shield of Lava",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Shield of Lava (Magician 49, Click: Arch Mage's Robe, Prestidigitator's Robe, Robe of Conjuration, Summoner's Robe, Consumable: Lava Diamond, Ro's Breath, Wand of Lava)"
+    },
+    {
+     "spell": "Barrier of Combustion",
+     "listed_bonus": "+22",
+     "self_only": false,
+     "detail": "+22 Barrier of Combustion (Magician 39)"
+    },
+    {
+     "spell": "Inferno Shield",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Inferno Shield (Magician 29, Consumable: Lava Potion)"
+    },
+    {
+     "spell": "Shield of Flame",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Shield of Flame (Magician 20, Click: Blazing Vambraces, Singing Steel Bracer, Charred Black Staff)"
+    },
+    {
+     "spell": "O'Keils Radiation",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 O'Keils Radiation (Wizard 4, Click: Boots of the Invoker, Icicle Boots, Sage's Boots, Sorcerer's Boots)"
+    },
+    {
+     "spell": "Shield of Fire",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 Shield of Fire (Magician 8)"
+    }
+   ]
+  },
+  {
+   "group": "Fire Resistance / Slot 3",
+   "stat": "Fire Resistance",
+   "line": "Slot 3",
+   "members": [
+    {
+     "spell": "O'Keils Flickering Flame",
+     "listed_bonus": "+10",
+     "self_only": false,
+     "detail": "+10 O'Keils Flickering Flame (Wizard 34)"
+    }
+   ]
+  },
+  {
+   "group": "Fire Resistance / Slot 4",
+   "stat": "Fire Resistance",
+   "line": "Slot 4",
+   "members": [
+    {
+     "spell": "Elemental Armor",
+     "listed_bonus": "+30",
+     "self_only": true,
+     "detail": "+30 Elemental Armor (Self-Only: Magician 44, Wizard 44, Click: Icicle Pantaloons, Pants of the Invoker, Diamond Encrusted Staff, Sage's Pantaloons, Sorcerer's Pantaloons)"
+    },
+    {
+     "spell": "Aura of Cold",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Cold (Consumable: Greater Potion of Cold)"
+    }
+   ]
+  },
+  {
+   "group": "Fire Resistance / Layer 2, Slot 2 & 3",
+   "stat": "Fire Resistance",
+   "line": "Layer 2, Slot 2 & 3",
+   "members": [
+    {
+     "spell": "Psalm of Cooling",
+     "listed_bonus": "+70 (+196)",
+     "self_only": false,
+     "detail": "+70 (+196) Psalm of Cooling (Bard 33)"
+    },
+    {
+     "spell": "Elemental Rhythms",
+     "listed_bonus": "+35 (+98)",
+     "self_only": false,
+     "detail": "+35 (+98) Elemental Rhythms (Bard 9)"
+    }
+   ]
+  },
+  {
+   "group": "Magic Resistance / Primary",
+   "stat": "Magic Resistance",
+   "line": "Primary",
+   "members": [
+    {
+     "spell": "Group Resist Magic",
+     "listed_bonus": "+55",
+     "self_only": false,
+     "detail": "+55 Group Resist Magic (Group) (Enchanter 49, Cast)"
+    },
+    {
+     "spell": "Aura of Blue Petals",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Aura of Blue Petals (Click: Blue Flower of Functionality)"
+    },
+    {
+     "spell": "Resist Magic",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Resist Magic (Cleric 44, Druid 49 Enchanter 39, Paladin 55, Shaman 44)"
+    },
+    {
+     "spell": "Endure Magic",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Endure Magic (Cleric 19, Druid 34, Enchanter 20, Paladin 30, Shaman 19)"
+    }
+   ]
+  },
+  {
+   "group": "Magic Resistance / Psalm",
+   "stat": "Magic Resistance",
+   "line": "Psalm",
+   "members": [
+    {
+     "spell": "Psalm of Mystic Shielding",
+     "listed_bonus": "+70 (+196)",
+     "self_only": false,
+     "detail": "+70 (+196) Psalm of Mystic Shielding (Bard 41)"
+    },
+    {
+     "spell": "Elemental Rhythms",
+     "listed_bonus": "+35 (+98)",
+     "self_only": false,
+     "detail": "+35 (+98) Elemental Rhythms (Bard 9)"
+    },
+    {
+     "spell": "Guardian Rhythms",
+     "listed_bonus": "+35 (+98)",
+     "self_only": false,
+     "detail": "+35 (+98) Guardian Rhythms (Bard 9)"
+    },
+    {
+     "spell": "Purifying Rhythms",
+     "listed_bonus": "+35 (+98)",
+     "self_only": false,
+     "detail": "+35 (+98) Purifying Rhythms (Bard 9)"
+    }
+   ]
+  },
+  {
+   "group": "Magic Resistance / Magic Shield",
+   "stat": "Magic Resistance",
+   "line": "Magic Shield",
+   "members": [
+    {
+     "spell": "Shield of the Magi",
+     "listed_bonus": "+24",
+     "self_only": true,
+     "detail": "+24 Shield of the Magi (Self-only: Enchanter 54, Magician 54, Necromancer 54, Wizard 54)"
+    },
+    {
+     "spell": "Arch Shielding",
+     "listed_bonus": "+20",
+     "self_only": true,
+     "detail": "+20 Arch Shielding (Self-only: Enchanter 44, Magician 44, Necromancer 44, Wizard 44)"
+    },
+    {
+     "spell": "Greater Shielding",
+     "listed_bonus": "+16",
+     "self_only": true,
+     "detail": "+16 Greater Shielding (Self-only: Enchanter 34, Magician 34, Necromancer 34, Wizard 34)"
+    },
+    {
+     "spell": "Major Shielding",
+     "listed_bonus": "+14",
+     "self_only": true,
+     "detail": "+14 Major Shielding (Self-only: Enchanter 24, Magician 24, Necromancer 24, Wizard 24)"
+    },
+    {
+     "spell": "Shielding",
+     "listed_bonus": "+12",
+     "self_only": true,
+     "detail": "+12 Shielding (Self-only: Enchanter 16, Magician 16, Necromancer 16, Wizard 16)"
+    }
+   ]
+  },
+  {
+   "group": "Magic Resistance / Potion",
+   "stat": "Magic Resistance",
+   "line": "Potion",
+   "members": [
+    {
+     "spell": "Null Aura",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Null Aura (Consumable: Greater Null Potion)"
+    }
+   ]
+  },
+  {
+   "group": "Poison Resistance / Primary",
+   "stat": "Poison Resistance",
+   "line": "Primary",
+   "members": [
+    {
+     "spell": "Talisman of Shadoo",
+     "listed_bonus": "+45",
+     "self_only": false,
+     "detail": "+45 Talisman of Shadoo (Group) (Shaman 53)"
+    },
+    {
+     "spell": "Resist Poison",
+     "listed_bonus": "+40",
+     "self_only": false,
+     "detail": "+40 Resist Poison (Cleric 34, Druid 44, Shaman 39)"
+    },
+    {
+     "spell": "Endure Poison",
+     "listed_bonus": "+20",
+     "self_only": false,
+     "detail": "+20 Endure Poison (Cleric 9, Druid 19, Paladin 22, Shaman 14)"
+    },
+    {
+     "spell": "Resistant Skin",
+     "listed_bonus": "+15",
+     "self_only": true,
+     "detail": "+15 Resistant Skin (Self-only: Wizard 12)"
+    }
+   ]
+  },
+  {
+   "group": "Poison Resistance / Flower",
+   "stat": "Poison Resistance",
+   "line": "Flower",
+   "members": [
+    {
+     "spell": "Aura of Green Petals",
+     "listed_bonus": "+50",
+     "self_only": false,
+     "detail": "+50 Aura of Green Petals (Click: Green Flower of Functionality)"
+    }
+   ]
+  },
+  {
+   "group": "Poison Resistance / Dead Man Floating",
+   "stat": "Poison Resistance",
+   "line": "Dead Man Floating",
+   "members": [
+    {
+     "spell": "Dead Man Floating",
+     "listed_bonus": "+70",
+     "self_only": false,
+     "detail": "+70 Dead Man Floating (Necromancer 44)"
+    }
+   ]
+  },
+  {
+   "group": "Poison Resistance / Psalm",
+   "stat": "Poison Resistance",
+   "line": "Psalm",
+   "members": [
+    {
+     "spell": "Psalm of Purity",
+     "listed_bonus": "+70 (+196)",
+     "self_only": false,
+     "detail": "+70 (+196) Psalm of Purity (Bard 37)"
+    }
+   ]
+  },
+  {
+   "group": "Poison Resistance / Item",
+   "stat": "Poison Resistance",
+   "line": "Item",
+   "members": [
+    {
+     "spell": "Aura of Purity",
+     "listed_bonus": "+25",
+     "self_only": false,
+     "detail": "+25 Aura of Purity (Consumable: Greater Potion of Purity)"
+    },
+    {
+     "spell": "Aloe Sweat",
+     "listed_bonus": "+15",
+     "self_only": false,
+     "detail": "+15 Aloe Sweat (Self-Only Click:: Disciple Symbol of Tunare)"
+    }
+   ]
+  },
+  {
+   "group": "Speed / Speed (Primary)",
+   "stat": "Speed",
+   "line": "Speed (Primary)",
+   "members": [
+    {
+     "spell": "Selo's Song of Travel",
+     "listed_bonus": "+65% (+182%)",
+     "self_only": false,
+     "detail": "+65% (+182%) Selo's Song of Travel (Bard 51)"
+    },
+    {
+     "spell": "Selo's Accelerando",
+     "listed_bonus": "+65% (+182%)",
+     "self_only": false,
+     "detail": "+65% (+182%) Selo's Accelerando (Bard 5)"
+    },
+    {
+     "spell": "Spirit of Cheetah",
+     "listed_bonus": "+115%",
+     "self_only": false,
+     "detail": "+115% Spirit of Cheetah (Druid 60) (8 ticks)"
+    },
+    {
+     "spell": "Form of the Hunter",
+     "listed_bonus": "+70%",
+     "self_only": false,
+     "detail": "+70% Form of the Hunter (Druid 60)"
+    },
+    {
+     "spell": "Scale of Wolf",
+     "listed_bonus": "+70%",
+     "self_only": false,
+     "detail": "+70% Scale of Wolf (Druid 24, Shaman 24)"
+    },
+    {
+     "spell": "Form of the Howler",
+     "listed_bonus": "+67%",
+     "self_only": false,
+     "detail": "+67% Form of the Howler (Druid 54)"
+    },
+    {
+     "spell": "Form of the Great Wolf",
+     "listed_bonus": "+60%",
+     "self_only": false,
+     "detail": "+60% Form of the Great Wolf (Druid 44)"
+    },
+    {
+     "spell": "Share Wolf Form",
+     "listed_bonus": "+60%",
+     "self_only": false,
+     "detail": "+60% Share Wolf Form (Druid 39)"
+    },
+    {
+     "spell": "Greater Wolf Form",
+     "listed_bonus": "+60%",
+     "self_only": false,
+     "detail": "+60% Greater Wolf Form (Druid 34, Ranger 56)"
+    },
+    {
+     "spell": "Wolf Form",
+     "listed_bonus": "+55%",
+     "self_only": false,
+     "detail": "+55% Wolf Form (Druid 24, Ranger 49)"
+    },
+    {
+     "spell": "Spirit of Wolf",
+     "listed_bonus": "+55%",
+     "self_only": false,
+     "detail": "+55% Spirit of Wolf (Druid 14, Ranger 30, Shaman 9, Consumable: Blood of Wolf)"
+    }
+   ]
+  }
+ ]
+}

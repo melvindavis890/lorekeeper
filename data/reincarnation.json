@@ -1,0 +1,41 @@
+{
+ "topic": "How Reincarnation affects which spells are available",
+ "sourced_facts": [
+  {
+   "fact": "To reincarnate, you must be in a three-class loadout at max level and have a Token of Reincarnation.",
+   "source_url": "https://www.everquestlegends.com/patch-notes/eql-update-notes-11-10-2026",
+   "also": "https://eqlwiki.com/Patch_Notes (Nov 10, 2026 pre-order patch, copied from the official Discord)"
+  },
+  {
+   "fact": "When you reincarnate, the level for each of the three classes and the race in your loadout are reset to level 1.",
+   "source_url": "https://www.everquestlegends.com/patch-notes/eql-update-notes-11-10-2026"
+  },
+  {
+   "fact": "Upon reincarnation, you immediately gain a rank in the associated reincarnation AA for each class and race in your loadout. The reincarnation AAs each have 3 ranks; each rank grants an escalating passive, and the third class rank additionally adds an activated ability.",
+   "source_url": "https://www.everquestlegends.com/patch-notes/eql-update-notes-11-10-2026"
+  },
+  {
+   "fact": "Once every class and the race in your loadout reach max level, you can reincarnate. Your loadout returns to level 1, and in exchange you earn a bonus ability rank for each class and race you were playing.",
+   "source_url": "https://www.everquestlegends.com/news/eql-kunark-producers-letter"
+  },
+  {
+   "fact": "Reincarnation System: \"Take a max-level character back to level 1 and relevel a class or race, in exchange for permanent bonus abilities and higher stat caps that keep rising every time you reincarnate.\"",
+   "source_url": "https://www.everquestlegends.com/rulers-of-kunark"
+  },
+  {
+   "fact": "Class Reincarnation AAs for the batch-1 classes: Shadow Knight - passive increases damage of casted instant-duration lifetap spells by 3% per rank; rank 3 activated ability Drain Touch. Necromancer - passive reduces cost of damage over time spells by 2% per rank; rank 3 Defiled Rune (spells cost HP instead of mana for 30s). Shaman - passive reduces mana cost of beneficial spells that do not contain a heal component by 3% per rank; rank 3 Judgement.",
+   "source_url": "https://eqlwiki.com/Alternate_Advancement"
+  },
+  {
+   "fact": "Spell upgrades lower a spell's required level by one level for every two ranks, so rank 10 is 5 levels lower. This applies to casting, memorizing, spell sets, loadouts, combat abilities and disciplines.",
+   "source_url": "https://eqlwiki.com/Patch_Notes",
+   "note": "Not specific to reincarnation; recorded because it changes the level at which a spell becomes usable."
+  }
+ ],
+ "effect_on_spell_availability": {
+  "status": "partly unverified",
+  "what_is_sourced": "Reincarnation resets the levels of the three classes (and race) in the loadout to level 1. The spell lists are by class level, so the class-level requirement of each spell is what gates it while re-levelling.",
+  "what_is_not_sourced": "No official page or wiki page found states whether spells already scribed stay in the spellbook after reincarnation, or whether they must be re-scribed / re-bought from vendors while re-levelling. The EQL wiki has no Reincarnation article (https://eqlwiki.com/Reincarnation returns 404). Marked unverified; not guessed.",
+  "practical_reading_for_the_app": "Treat the spell lists in spells.json as 'available from class level N' and, after reincarnation, start again from level 1 for the reset classes. Whether previously scribed spells remain scribed is unverified."
+ }
+}
