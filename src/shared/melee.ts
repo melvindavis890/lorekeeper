@@ -24,6 +24,7 @@ export interface MeleeClassView {
   className: string
   note: string
   discsUnverified: boolean
+  stances: string[]
   skills: MeleeSkill[]
   disciplines: MeleeDisc[]
   poisons: MeleePoison[]
@@ -65,10 +66,12 @@ export function meleeSummary(
       strikes: (strikes.get(text(row.name).toLowerCase()) || []).join(", "),
       detail: text(row.description)
     }))
+  const stances = (bag.stances_and_invocations || []).map(stanceName).filter(Boolean)
   return {
     className,
     note: text(data.no_spell_list_note) || text(bag.disciplines_availability),
     discsUnverified: UNVERIFIED.has(className),
+    stances,
     skills,
     disciplines,
     poisons
@@ -79,7 +82,14 @@ interface AbilityBag {
   skills?: Record<string, unknown>[]
   disciplines?: Record<string, unknown>[]
   poisons?: Record<string, unknown>[]
+  stances_and_invocations?: unknown[]
   disciplines_availability?: string
+}
+
+function stanceName(row: unknown): string {
+  if (typeof row === "string") return row.trim()
+  if (row && typeof row === "object") return text((row as Record<string, unknown>).name)
+  return ""
 }
 
 function text(value: unknown): string {

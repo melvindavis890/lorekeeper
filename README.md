@@ -2,41 +2,99 @@
 
 An unofficial log tracker and DPS meter for EverQuest Legends.
 
-EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is a fan tool and is not made by or affiliated with Daybreak.
+EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak. The name does not mean this is official software.
 
 The code is MIT, copyright the project authors. See `LICENSE`.
 
-Quest steps, spell lists, and buff stacking are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. Official Daybreak pages were used for reward names, the level cap, and Reincarnation facts only.
+Spell lists, ranks, buff stacking, epic steps, proc notes, and buff log lines are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. Official Daybreak pages were used for reward names, the level cap, Reincarnation, and patch notes. Patch-note text is fetched on your machine and is not bundled.
 
-## Ranks, buffs, and procs
+Lorekeeper is an original program. [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers was the inspiration for a desktop log tracker. None of its code, text, assets, or name are used here.
 
-Spell names are a base name plus an optional Roman rank from I to X, as in `Augment Death V` or `Spirit of the Puma VII`. The wiki lists the base spell once. Lorekeeper keeps the rank from the log and the spellbook.
+## Run it
 
-`Spirit of the Puma` is the shaman buff. `Puma Maw` is the proc it grants, and the ranks can differ (buff VII, proc III in the sample log). A line such as `Vectron begins casting Puma Maw III.` is the proc firing. It does not start a buff timer and it is not counted as a cast. The hit `You hit X for 181 points of prismatic damage by Puma Maw III.` is the proc, attributed to the Spirit of the Puma buff. The same rule applies to any wiki effect that says `Procs <spell>` when that spell is not itself the buff. A same-named case such as Vampiric Embrace stays a real cast.
+The Windows build is a portable executable, `Lorekeeper.exe`. It does not need an installer. Put it anywhere and double-click it. A zip of the same build is produced next to it.
 
-The buff fades on `The spirit of the puma departs.`, from the wiki `msg_wears_off` text, not only on `Your X spell has worn off of Y.`
+On first launch it looks for logs in:
 
-Duration for a buff rank is chosen in this order:
+`C:\Users\Public\Daybreak Game Company\Installed Games\EverQuest Legends\Logs`
 
-1. **Observed** — median of three or more timings from the player's own log, pairing a real cast with the fade for that spell, rank, and target.
-2. **Ranks** — a per-rank duration from `ranks.json` when that file is present. It is not in this build yet. The wiki's Spell Upgrade System page is the expected source.
-3. **Estimated** — one or two log timings, not enough to prefer over a rank table.
-4. **Wiki** — the single base-spell duration. It is not a rank-specific number.
+Files are named `eqlog_Name_server.txt`. Lorekeeper follows whichever log in that folder was written last, and you can pick a file or a different folder in Settings. The choice of theme is saved.
 
-The Leveling loadout shows the rank the player has cast or scribed, and notes a higher rank when the rank table lists one. Stacking follows the wiki Buff Lines page. Buffs that page does not list are marked stacking unknown and are not guessed. Spells at levels 56–60 are kept in the data and hidden while the cap is 55.
+In game, `/outputfile inventory` writes `Name_server-Inventory.txt` in the install folder (the parent of `Logs`). Lorekeeper reads that export, including worn slots, `Any Slot-SlotN` augments, `General N` bags, `BankN`, `SharedBankN`, `Personal-DepotN`, `Hoard N`, and the later Equipment and Augmentation table. Empty slots are skipped. If the export is missing or older than six hours, the Epics tab asks you to run the command again.
 
-The worked example is Shadow Knight, Necromancer, and Shaman, both as three characters and as one three-class character. Thirteen classes are still pending in `data/spells.json`.
+A spellbook export named `Name_server-CLASS-Spellbook.txt` is read when it is present. The format is loose: one spell name per line, or a table.
+
+From a checkout:
+
+```bash
+npm install
+npm test
+npm start
+```
+
+`npm run dist:win` builds the portable exe and the zip. The Windows build does not sign the executable.
+
+## What you see
+
+Dark is the default. Light is a toggle on every tab and both overlays.
+
+![Meter, dark](docs/screenshots/dark-meter.png)
+
+![Meter, light](docs/screenshots/light-meter.png)
+
+The meter shows the whole log when the file is not still being written, and the open fight when it is. Pick a fight in the list. Whole-log DPS includes the time between fights.
+
+![Breakdown for the whole log](docs/screenshots/dark-breakdown.png)
+
+![Procs. Puma Maw is granted by Spirit of the Puma. Earthquake lists both candidate weapons](docs/screenshots/dark-procs.png)
+
+![Procs in the light theme](docs/screenshots/light-procs.png)
+
+Procs are inferred when the log never says the word. A spell you cast is not a proc. Puma Maw is the proc from Spirit of the Puma, and a begins-casting line of Puma Maw is the proc firing. Earthquake stays attached to every candidate item, Earthshaker and Hierophant's Crook, because the log does not say which one fired. Reaving Strike is the Reave skill, not a proc.
+
+![Leveling loadout](docs/screenshots/light-leveling.png)
+
+Leveling covers all 16 classes. The default trio is Shadow Knight, Necromancer, and Shaman, as one character or as three. Berserker, Monk, Rogue, and Warrior have skills, disciplines, and poisons instead of spells. A melee-only trio leaves the buff columns empty on purpose. Ranks run from 0 to 11.
+
+![Epics matched to an inventory export](docs/screenshots/dark-epics.png)
+
+![Loot](docs/screenshots/dark-loot.png)
+
+![Patch notes, excerpt and a link back](docs/screenshots/dark-patches.png)
+
+![Settings](docs/screenshots/dark-settings.png)
+
+![DPS overlay](docs/screenshots/overlay-dps-dark.png)
+
+![Buff overlay](docs/screenshots/overlay-buffs-dark.png)
+
+The overlays are always on top. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
 
 ## Data
 
 | File | License | Role |
 | --- | --- | --- |
-| `data/spells.json` | CC BY-SA 4.0 | Spells for the classes included so far |
+| `data/spells.json` | CC BY-SA 4.0 | Spells for all 16 classes. Berserker, Monk, Rogue, and Warrior have skills and disciplines instead |
 | `data/stacking.json` | CC BY-SA 4.0 | Buff Lines stacking groups |
+| `data/ranks.json` | CC BY-SA 4.0 | Rank 0–11 durations, observed samples, fades, and rogue poison strikes |
+| `data/buff_log_lines.json` | CC BY-SA 4.0 | Landing and fade templates. The app matches by the lines it has seen |
+| `data/procs.json` | CC BY-SA 4.0 for wiki text | Weapon procs, invocations, exaltation lines, and buff-granted procs |
 | `data/epics.json` | CC BY-SA 4.0 | Epic steps for all 16 classes |
-| `data/reincarnation.json` | facts from Daybreak and the wiki | What Reincarnation resets, and what is still unverified |
-| `data/procs.json` | project data | Seed list of castless effects from a sample log |
+| `data/reincarnation.json` | Daybreak and wiki facts | What Reincarnation resets, and what is still unverified |
 
-Whether scribed spells remain after Reincarnation is unverified. The app will follow a spellbook export when one is present, and the choice is configurable.
+`loadout.py` is a reference for the buff picker and is not shipped.
 
-Patch notes are fetched on the player's machine from everquestlegends.com. The app keeps a title, a date, and a short excerpt, and links to the full note. Full note text is not bundled. The wiki mirror is the fallback and lags behind.
+## Known limits
+
+- Marketing for Rulers of Kunark says 27 revamped zones. The full list is not published, so Lorekeeper does not invent the missing names. Zones in the sample log are labeled, including instance suffixes such as `4 (Refined)` and `- Solo 4`.
+- Cabilis is the log zone. Who rows still use the short name `cabeast`. Vekin Palace is not confirmed as its own log zone.
+- Rank durations marked “Estimated from rank formula” are unverified. A few fades from your own log replace them. For buffs, even one of your timings beats the formula. The wiki still says the max rank is 10. The 8 December 2026 notes added rank 11.
+- Whether scribed spells remain after Reincarnation is unverified. Settings can assume they are kept or must be relearned, and a spellbook export wins when one is there.
+- Spell IDs exist only through level 50, so matching is by name. Hammer of Souls has no wiki page.
+- Buffs that are not on the wiki Buff Lines page are “stacking unknown.” Lorekeeper does not guess.
+- Berserker, Monk, and Warrior disciplines are unverified as live. The wiki says only Rogue poison discs are. Disc and poison durations do not appear in the log, so they are not timed.
+- The log never marks a line as a proc. Weapon procs list every candidate item. Spellblade fires gem slot 1 and has no proc line of its own. Flamesong and Overthere are unverified. Cleric blessing pages disagree: the class list says reflect, the spell page says a strike heal. Only Blessing of the Lord Commander heals were seen.
+- “You go berserk.” is both a spell landing line and the warrior frenzy. Lorekeeper lands the spell when exactly one of Frenzy, Fury, or McVaxius' Berserker Crescendo was just cast. If the classes could be either, it skips the line.
+- A wiki epic step can bundle several turn-ins. Lorekeeper tracks each item and does not mark a step done from a weak log hint. You mark steps done. Some Beastlord steps, and a few others, are unverified on the wiki.
+- Patch notes are a title, a date, and a short excerpt, with a link to the official page. Full note text is not stored. Older notes parse only in part. The wiki list is the fallback and lags behind. Times are Pacific, and a note can be posted the evening before the date in its title. Hotfix or patch is taken from the title, not the page name.
+- The first launch does not badge every existing note as new.

@@ -39,12 +39,14 @@ window.__summary = () => {
     ready: true,
     character: snap.character,
     zone: snap.zone,
-    dps: Math.round(snap.meter.dps),
+    dps: Math.round(snap.selected === "session" ? snap.session.dps : snap.meter.dps),
+    sessionDps: Math.round(snap.session.dps),
     fights: snap.fightCount,
     damage: snap.session.damage,
     healing: snap.session.healing,
     buffs: snap.buffs.map((b) => b.name),
-    procs: snap.meter.procs.slice(0, 12).map((p) => ({ name: p.name, source: p.sourceType, count: p.count })),
+    berserk: snap.berserk,
+    procs: snap.logProcs.slice(0, 12).map((p) => ({ name: p.name, source: p.sourceType, count: p.count, inferred: p.inferred })),
     loot: snap.loot.length,
     spells: snap.leveling.current.length,
     epics: snap.epics.classes.map((c) => c.epicName),
@@ -89,7 +91,7 @@ function header(): HTMLElement {
     const name = el("strong", "", snap.server ? `${snap.character} · ${snap.server}` : snap.character)
     who.append(name)
     who.append(el("p", "", snap.zone))
-    const bits = [snap.stance, snap.invocation, snap.level ? `level ${snap.level}` : ""].filter(Boolean).join(" · ")
+    const bits = [labelName(snap.stance), labelName(snap.invocation), snap.level ? `level ${snap.level}` : "", snap.berserk === "innate" ? "Berserk" : ""].filter(Boolean).join(" · ")
     if (bits) who.append(el("p", "", bits))
   }
   const actions = el("div", "row")
@@ -144,7 +146,7 @@ function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
     ? `${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
-    : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company."
+    : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool."
   return foot
 }
 
@@ -158,10 +160,8 @@ function meter(s: Snapshot): HTMLElement {
   const fights = el("section", "card")
   fights.append(el("p", "kicker", "Fights"))
   fights.append(el("p", "faint", s.fightCount > s.fights.length ? `Latest ${s.fights.length} of ${s.fightCount}` : `${s.fightCount} fights`))
-  const live = button(s.live ? "Showing the live fight" : "Back to live", () => send({ type: "select-fight", id: "live" }), "ghost")
-  fights.append(live)
-  const whole = button("Whole log", () => send({ type: "select-fight", id: "session" }), "ghost")
-  fights.append(whole)
+  if (s.fileLive) fights.append(button(s.live ? "Showing the live fight" : "Back to the live fight", () => send({ type: "select-fight", id: "live" }), "ghost"))
+  fights.append(button(s.selected === "session" ? "Showing the whole log" : "Whole log", () => send({ type: "select-fight", id: "session" }), "ghost"))
   for (const fight of s.fights) {
     const b = el("button", "fight") as HTMLButtonElement
     b.type = "button"
@@ -185,7 +185,7 @@ function meter(s: Snapshot): HTMLElement {
     ["Healing", formatNumber(s.meter.healing)],
     ["Incoming", formatNumber(s.meter.incoming)],
     ["Kills", formatNumber(s.meter.kills)],
-    ["XP bar", `${s.meter.xpPct.toFixed(1)}%`],
+    ["XP gained", `${s.meter.xpPct.toFixed(1)}%`],
     ["Coin", s.coin]
   ] as const) {
     const cell = el("div", "stat")
@@ -195,9 +195,10 @@ function meter(s: Snapshot): HTMLElement {
   hero.append(stats)
   hero.append(spark(s.meter.timeline))
   hero.append(el("p", "faint", `Session ${dps(s.session.dps)} dps · ${formatNumber(s.session.damage)} damage · ${formatNumber(s.session.healing)} healing · ${formatNumber(s.session.kills)} kills`))
+  if (s.selected === "session") hero.append(el("p", "faint", "Whole-log DPS includes the time between fights."))
   const side = el("section", "card")
   side.append(el("p", "kicker", "Recent"))
-  if (!s.meter.recent.length) side.append(el("p", "muted", "No combat lines in this view yet."))
+  if (!s.meter.recent.length) side.append(el("p", "muted", s.fightCount ? "No combat lines in this view yet." : "No fight has opened in this log yet. Damage, a heal, or a zone line will start one."))
   for (const line of s.meter.recent.slice(-8)) side.append(el("p", "faint", line.replace(/^\[[^\]]+\]\s*/, "")))
   const gap = el("details")
   const summary = el("summary", "", "Kunark zone notes")
@@ -209,6 +210,9 @@ function meter(s: Snapshot): HTMLElement {
 }
 
 function breakdown(s: Snapshot): HTMLElement {
+  if (!s.logPath) return emptyLog(s)
+  const wrap = el("div", "stack")
+  wrap.append(el("p", "muted", s.selected === "session" ? "The whole log." : s.live ? "The fight that is still open." : "The fight selected on the Meter."))
   const grid = el("div", "grid-2")
   grid.append(tableCard("Damage by source", ["Name", "Damage", "Healing", "Hits"], s.meter.actors.map((a) => [
     `${a.name}${a.pet ? " (pet)" : ""}${a.you ? " (you)" : ""}`,
@@ -224,7 +228,6 @@ function breakdown(s: Snapshot): HTMLElement {
   ])))
   const targets = tableCard("Targets", ["Name", "Your damage"], s.meter.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
   const incoming = tableCard("Incoming", ["Source", "Damage"], s.meter.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
-  const wrap = el("div", "stack")
   wrap.append(grid, el("div", "grid-2", ""))
   const lower = wrap.lastElementChild as HTMLElement
   lower.append(targets, incoming)
@@ -232,15 +235,26 @@ function breakdown(s: Snapshot): HTMLElement {
 }
 
 function procs(s: Snapshot): HTMLElement {
+  if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
-  wrap.append(el("p", "muted", "A spell you cast yourself is not a proc. Puma Maw and other granted procs are counted on the buff that fires them. Earthquake stays unclassified because the log does not tie it to one invocation."))
-  const rows = s.meter.procs
-  if (!rows.length) wrap.append(el("p", "", "No procs in this view yet."))
+  wrap.append(el("p", "muted", "The log never marks a line as a proc. A hit you did not cast is inferred. Weapon procs list every candidate item, because the log does not say which one fired. Begins-casting a buff-granted proc is the proc, not a cast."))
+  if (s.invocation && /spellblade/i.test(s.invocation)) {
+    wrap.append(note("Spellblade is up. It fires the spell in gem slot 1, so those hits keep that spell's own name."))
+  }
+  const viewingSession = s.selected === "session"
+  wrap.append(el("p", "faint", viewingSession
+    ? `${s.logProcs.length} proc sources in the whole log.`
+    : `This view follows the selected fight. The whole log has ${s.logProcs.length} proc sources.`))
+  const rows = (viewingSession ? s.logProcs : s.meter.procs).slice(0, 40)
+  if (!rows.length) wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
   for (const proc of rows) {
     const card = el("article", "card")
     const title = el("div", "spread")
     title.append(el("h2", "", proc.name))
-    title.append(el("span", `tag ${proc.sourceType === "unclassified" ? "warn" : "good"}`, proc.sourceType))
+    const tags = el("span", "")
+    tags.append(el("span", `tag ${proc.sourceType === "unclassified" ? "warn" : "good"}`, proc.sourceType))
+    if (proc.inferred) tags.append(el("span", "tag warn", "Inferred"))
+    title.append(tags)
     card.append(title)
     const bits = [`${formatNumber(proc.count)} · ${proc.ppm.toFixed(1)} / min`]
     if (proc.damage) bits.push(`${formatNumber(proc.damage)} damage (${Math.round(proc.damageShare * 100)}%)`)
@@ -252,6 +266,8 @@ function procs(s: Snapshot): HTMLElement {
     if (proc.editable) card.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
     wrap.append(card)
   }
+  const total = viewingSession ? s.logProcs.length : s.meter.procs.length
+  if (total > rows.length) wrap.append(el("p", "faint", `Showing ${rows.length} of ${total}, largest first.`))
   return wrap
 }
 
@@ -280,9 +296,16 @@ function procEditor(name: string, source: string, trigger: string, note: string,
 function leveling(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
   wrap.append(el("p", "faint", s.leveling.credit))
-  wrap.append(el("p", "", s.leveling.rankNote))
+  const how = el("details", "how")
+  how.append(el("summary", "", "Ranks, durations, and known gaps"))
+  how.append(el("p", "", s.leveling.rankNote))
+  for (const gap of s.leveling.gaps) how.append(el("p", "faint", gap))
+  wrap.append(how)
   if (s.leveling.missing.length) {
-    wrap.append(note(`${s.leveling.missing.join(", ")} ${s.leveling.missing.length === 1 ? "is" : "are"} not in this batch yet. Thirteen classes are still pending: ${s.leveling.pending.join(", ")}.`))
+    wrap.append(note(`${s.leveling.missing.join(", ")} ${s.leveling.missing.length === 1 ? "is" : "are"} not in the spell file.`))
+  }
+  if (s.leveling.emptyBuffs) {
+    wrap.append(note("These classes have no stacking buffs to recommend. Berserker, Monk, Rogue, and Warrior use skills, disciplines, and poisons. A melee-only trio leaves the buff columns empty on purpose."))
   }
   const controls = el("div", "row")
   controls.append(button(s.loadoutMode === "single" ? "One character" : "Use one character", () => send({ type: "set-mode", mode: "single" }), s.loadoutMode === "single" ? "primary" : "ghost"))
@@ -299,6 +322,7 @@ function leveling(s: Snapshot): HTMLElement {
   if (load.overwritten.length) {
     wrap.append(el("p", "faint", load.overwritten.map((row) => `${row.name} gives way to ${row.conflictsWith}`).join(" · ")))
   }
+  for (const klass of s.leveling.melee) wrap.append(meleeCard(klass))
   const search = document.createElement("input")
   search.id = "spell-search"
   search.placeholder = "Find a spell"
@@ -329,6 +353,31 @@ function leveling(s: Snapshot): HTMLElement {
   return wrap
 }
 
+function meleeCard(klass: Snapshot["leveling"]["melee"][number]): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", `${klass.className} skills`))
+  card.append(el("p", "", klass.note || "This class has no spell list."))
+  if (klass.discsUnverified) {
+    card.append(el("p", "faint", "Berserker, Monk, and Warrior disciplines are unverified as live on Legends. The wiki says only Rogue poison discs are. Durations here are not timed from the log."))
+  }
+  if (klass.stances.length) card.append(el("p", "muted", `Stances and invocations: ${klass.stances.join(", ")}`))
+  const list = el("div", "stack")
+  for (const skill of klass.skills.slice(0, 12)) list.append(el("p", "faint", `${skill.name} · ${skill.level} · ${skill.group}`))
+  if (klass.skills.length > 12) list.append(el("p", "faint", `${klass.skills.length - 12} more skills at this level.`))
+  for (const disc of klass.disciplines) {
+    list.append(el("p", "", `${disc.name} · discipline · level ${disc.level}${disc.duration ? ` · ${disc.duration}` : ""}`))
+  }
+  for (const poison of klass.poisons) {
+    const strike = poison.strikes ? ` · strike ${poison.strikes}` : ""
+    list.append(el("p", "", `${poison.name} · poison · level ${poison.level}${strike}`))
+  }
+  if (!klass.skills.length && !klass.disciplines.length && !klass.poisons.length) {
+    list.append(el("p", "muted", "Nothing for this class is listed at the current level."))
+  }
+  card.append(list)
+  return card
+}
+
 function buffCard(title: string, rows: Snapshot["leveling"]["loadout"]["recommended"]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", title))
@@ -351,7 +400,8 @@ function epics(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
   wrap.append(el("p", "faint", s.epics.credit))
   if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))
-  else wrap.append(el("p", "muted", `${s.inventoryCount} items from ${s.inventoryPath}`))
+  else wrap.append(el("p", "muted", `${s.inventoryCount} items from ${fileBase(s.inventoryPath)}. Worn slots, bag augments, bank, shared bank, personal depot, hoard, equipment, and augmentation rows are included. Empty slots are not.`))
+  if (!s.epics.classes.length) wrap.append(el("p", "", "Choose three classes in Settings to see their epic steps."))
   if (s.epics.note) wrap.append(note(s.epics.note))
   for (const guide of s.epics.classes) {
     const card = el("article", "card")
@@ -390,9 +440,10 @@ function epics(s: Snapshot): HTMLElement {
 }
 
 function loot(s: Snapshot): HTMLElement {
+  if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
   wrap.append(el("p", "", `Coin on corpses: ${s.coin}`))
-  if (!s.loot.length) wrap.append(el("p", "muted", "No loot lines in this log yet."))
+  if (!s.loot.length) wrap.append(el("p", "muted", "No loot lines in this log yet. Lorekeeper keeps drops, sales, depot moves, and collection turn-ins."))
   const rows = s.loot.map((row) => [`${row.count} ${row.item}`, row.disposition, row.from, row.t ? new Date(row.t).toISOString().slice(11, 19) : ""])
   wrap.append(tableCard("Loot", ["Item", "Where it went", "From", "Time"], rows))
   return wrap
@@ -407,7 +458,8 @@ function patches(s: Snapshot): HTMLElement {
   wrap.append(el("p", "faint", s.patches.timeNote))
   wrap.append(el("p", "faint", s.patches.credit))
   if (s.patches.error) wrap.append(note(s.patches.error, "warn"))
-  if (!s.patches.cards.length && !s.patches.loading) wrap.append(el("p", "", "No notes are saved on this computer yet."))
+  if (s.patches.loading && !s.patches.cards.length) wrap.append(el("p", "", "Checking the official patch list…"))
+  if (!s.patches.cards.length && !s.patches.loading) wrap.append(el("p", "", "No notes are saved on this computer yet. Check again when everquestlegends.com can be reached. Full note text is never stored."))
   const anyNew = s.patches.cards.some((card) => card.isNew)
   if (anyNew) wrap.append(button("Mark these as seen", () => send({ type: "seen-patches" }), "ghost"))
   for (const card of s.patches.cards) {
@@ -446,7 +498,7 @@ function settings(s: Snapshot): HTMLElement {
   }
   const play = el("section", "card stack")
   play.append(el("p", "kicker", "Character"))
-  play.append(el("p", "faint", "Three classes. The default is Shadow Knight, Necromancer, and Shaman. Other classes use the same screen and say so when their spell list is not in yet."))
+  play.append(el("p", "faint", "Three classes. The default is Shadow Knight, Necromancer, and Shaman. All 16 classes are in the spell file. Berserker, Monk, Rogue, and Warrior show skills and disciplines instead of spells."))
   const picks = el("div", "row")
   s.classes.forEach((name, index) => {
     const select = document.createElement("select")
@@ -581,6 +633,17 @@ function el(tagName: string, className?: string, text?: string): HTMLElement {
   if (className) node.className = className
   if (text) node.textContent = text
   return node
+}
+
+function labelName(name: string | null): string {
+  if (!name) return ""
+  return name.replace(/(^|\s)\S/g, (part) => part.toUpperCase())
+}
+
+function fileBase(file: string | null): string {
+  if (!file) return "the export"
+  const parts = file.split(/[/\\]/)
+  return parts[parts.length - 1] || file
 }
 
 function dps(n: number): string {

@@ -1,5 +1,6 @@
 import type { BuffProcLink } from "./buffprocs"
 import type { ProcRule } from "./fold"
+import type { RankIndex } from "./ranks"
 import { spellKey } from "./text"
 
 /**
@@ -47,6 +48,31 @@ export function procCatalogFromJson(data: unknown): ProcCatalog {
       trigger: listed || null,
       note: clip(note),
       inferred: true
+    })
+  }
+
+  const invocations = Array.isArray(root.invocations) ? root.invocations : []
+  for (const row of invocations) {
+    if (!row || typeof row !== "object") continue
+    const name = stringOf(row, "invocation")
+    if (!name) continue
+    const verified = (row as Record<string, unknown>).verified === true
+    const notes = Array.isArray((row as Record<string, unknown>).notes)
+      ? ((row as Record<string, unknown>).notes as unknown[]).filter((n): n is string => typeof n === "string")
+      : []
+    const spellblade = /spellblade/i.test(name)
+    catalog.rules.push({
+      name,
+      sourceType: "invocation",
+      trigger: null,
+      note: clip([
+        spellblade
+          ? "Spellblade fires the spell in gem slot 1. The log shows that spell's own lines, not a Spellblade hit."
+          : "Invocation. The log records the recitation.",
+        verified ? "" : "Unverified on the wiki.",
+        notes.join(" ")
+      ].filter(Boolean).join(" ")),
+      inferred: false
     })
   }
 
@@ -105,6 +131,25 @@ export function procCatalogFromJson(data: unknown): ProcCatalog {
   }
 
   return catalog
+}
+
+/** Poison coatings grant strike spells. A begins-casting line of the strike is the proc. */
+export function roguePoisonLinks(ranks: RankIndex): BuffProcLink[] {
+  const links: BuffProcLink[] = []
+  for (const row of ranks.roguePoisons) {
+    for (const strike of row.strikes) {
+      links.push({
+        buff: row.poison,
+        proc: strike,
+        castIsProcFire: true,
+        inferred: true,
+        source: "wiki",
+        fade: null,
+        note: "Rogue poison strike. The coating duration is not observable in the log."
+      })
+    }
+  }
+  return links
 }
 
 function stringOf(row: object, key: string): string {

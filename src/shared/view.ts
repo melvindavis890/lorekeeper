@@ -1,5 +1,6 @@
 import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { RecipientLoadout } from "./loadout"
+import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
 import type { LiveBuff } from "./buffprocs"
 
@@ -104,11 +105,14 @@ export interface Snapshot {
   inventoryPrompt: string | null
   spellbooks: string[]
   live: boolean
+  fileLive: boolean
+  berserk: "innate" | null
   selected: number | "session"
   meter: Detail
   session: { dps: number; damage: number; healing: number; duration: number; kills: number; xpPct: number }
   fights: FightSummary[]
   fightCount: number
+  logProcs: ProcRow[]
   buffs: BuffView[]
   loot: LootRow[]
   leveling: {
@@ -120,6 +124,9 @@ export interface Snapshot {
     upcoming: SpellView[]
     loadout: RecipientLoadout
     rankNote: string
+    melee: MeleeClassView[]
+    emptyBuffs: boolean
+    gaps: string[]
   }
   epics: {
     credit: string

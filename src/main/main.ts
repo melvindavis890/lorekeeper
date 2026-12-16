@@ -6,6 +6,7 @@ import { delay } from "./net"
 import type { Command } from "../shared/view"
 
 const shots = arg("--shots")
+const preview = arg("--preview")
 const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
@@ -66,11 +67,21 @@ app.whenReady().then(async () => {
     dps.hide()
     buffs.hide()
   }
-  if (shots) {
+  if (preview || shots) {
     await loaded(main)
     await host.whenIdle()
-    await delay(700)
-    await shoot(main, dps, buffs, shots)
+    await delay(500)
+    if (preview) await previewShots(main, preview)
+    if (shots) {
+      const deadline = Date.now() + 20000
+      while (Date.now() < deadline) {
+        const snap = host.snapshot()
+        if (!snap.patches.loading || snap.patches.cards.length >= 2) break
+        await delay(500)
+      }
+      await delay(300)
+      await shoot(main, dps, buffs, shots)
+    }
     app.quit()
   }
 })
@@ -129,23 +140,33 @@ function loaded(win: BrowserWindow): Promise<void> {
   return new Promise((resolve) => win.webContents.once("did-finish-load", () => resolve()))
 }
 
+async function previewShots(main: BrowserWindow, dir: string) {
+  mkdirSync(dir, { recursive: true })
+  await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme: "dark" })})`)
+  await delay(250)
+  for (const tab of ["meter", "leveling", "procs", "epics"]) {
+    await main.webContents.executeJavaScript(`window.__showTab(${JSON.stringify(tab)})`)
+    await delay(400)
+    const image = await main.webContents.capturePage()
+    writeFileSync(path.join(dir, `preview-${tab}.png`), image.toPNG())
+  }
+}
+
 async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWindow, dir: string) {
   mkdirSync(dir, { recursive: true })
-  const dark = ["meter", "breakdown", "procs", "leveling", "epics", "loot", "patches", "settings"]
-  const light = ["meter", "leveling", "procs", "epics"]
+  const tabs = ["meter", "breakdown", "procs", "leveling", "epics", "loot", "patches", "settings"]
   for (const theme of ["dark", "light"] as const) {
     await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
-    await delay(350)
-    for (const tab of theme === "dark" ? dark : light) {
+    await delay(400)
+    for (const tab of tabs) {
       await main.webContents.executeJavaScript(`window.__showTab(${JSON.stringify(tab)})`)
-      await delay(450)
+      await delay(500)
       const image = await main.webContents.capturePage()
       writeFileSync(path.join(dir, `${theme}-${tab}.png`), image.toPNG())
     }
+    writeFileSync(path.join(dir, `overlay-dps-${theme}.png`), (await dps.webContents.capturePage()).toPNG())
+    writeFileSync(path.join(dir, `overlay-buffs-${theme}.png`), (await buffs.webContents.capturePage()).toPNG())
   }
-  await delay(200)
-  writeFileSync(path.join(dir, "overlay-dps.png"), (await dps.webContents.capturePage()).toPNG())
-  writeFileSync(path.join(dir, "overlay-buffs.png"), (await buffs.webContents.capturePage()).toPNG())
   const summary = await main.webContents.executeJavaScript("window.__summary()")
   writeFileSync(path.join(dir, "summary.json"), JSON.stringify(summary, null, 2))
 }

@@ -5,6 +5,7 @@ import {
   BuffTimerBook,
   DurationBook,
   MANUAL_BUFF_PROCS,
+  applyCatalogLinks,
   applyRankData,
   buildBuffProcIndex,
   interpretEvent,
@@ -13,9 +14,12 @@ import {
 } from "../shared/buffprocs"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
 import { Session, formatCoin, type ProcRule } from "../shared/fold"
+import { classifyBerserk } from "../shared/berserk"
 import { inventoryAgeHours, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
+import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
+import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
 import { configureSpellNames, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
@@ -105,7 +109,9 @@ export class Host {
   private readQueued: "reset" | "tail" | null = null
   private watcher: ReturnType<typeof watch> | null = null
   private overrideInventory: string | null
-  private seed: ProcRule[]
+  private catalog: ProcCatalog
+  private recentCasts: { name: string; t: number }[] = []
+  private berserk: "innate" | null = null
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
@@ -114,17 +120,18 @@ export class Host {
     this.spells = JSON.parse(readFileSync(path.join(opts.dataDir, "spells.json"), "utf8")) as SpellFile
     this.ranks = rankIndexFromJson(JSON.parse(readFileSync(path.join(opts.dataDir, "ranks.json"), "utf8")))
     this.guides = loadGuides(opts.dataDir, opts.userData)
-    this.seed = loadSeed(opts.dataDir)
+    this.catalog = loadCatalog(opts.dataDir)
     const spellLikes = Object.values(this.spells.classes).flatMap((c) => c.spells)
     configureSpellNames(spellLikes.map((s) => s.name))
     this.links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
     applyRankData(this.links, this.ranks)
+    applyCatalogLinks(this.links, [...this.catalog.links, ...roguePoisonLinks(this.ranks)])
     this.buffNames = spellLikes.filter((s) => s.is_buff).map((s) => s.name)
     this.buffKeys = new Set(this.buffNames.map((name) => spellKey(name)))
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
-    this.session = new Session(this.character, this.mergedRules(), this.links)
+    this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
@@ -153,12 +160,12 @@ export class Host {
     let selected: number | "session" = "session"
     if (this.pin === "session") selected = "session"
     else if (typeof this.pin === "number" && summaries.some((f) => f.id === this.pin)) selected = this.pin
-    else if (open) selected = open
-    else if (summaries.length) selected = summaries[summaries.length - 1].id
+    else if (this.fileIsLive && open) selected = open
     const meter = this.session.detail(selected)
     const whole = selected === "session" ? meter : this.session.detail("session")
     const zone = this.session.zone
     const buffs = this.timers.active(now, (base, rank) => this.book.resolve(base, rank, wikiSecondsFor(this.spells, base), this.ranks))
+      .filter((buff) => buff.remaining === null || buff.remaining > 0)
       .map((buff) => ({
         ...buff,
         warn: buff.remaining !== null && buff.remaining > 0 && buff.remaining <= this.settings.buffWarnSec
@@ -201,6 +208,8 @@ export class Host {
       inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
       spellbooks: this.spellbookFiles.map((file) => path.basename(file)),
       live: open !== null && selected === open,
+      fileLive: this.fileIsLive,
+      berserk: this.berserk,
       selected,
       meter,
       session: {
@@ -211,8 +220,9 @@ export class Host {
         kills: whole.kills,
         xpPct: whole.xpPct
       },
-      fights: summaries.slice(-40).reverse(),
+      fights: summaries.filter((fight) => fight.damage > 0 || fight.healing > 0 || fight.kills > 0).slice(-40).reverse(),
       fightCount: summaries.length,
+      logProcs: whole.procs,
       buffs,
       loot: this.session.loot.slice(-80).reverse(),
       leveling: this.leveling(),
@@ -364,8 +374,10 @@ export class Host {
     this.book = new DurationBook()
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
-    this.session = new Session(this.character, this.mergedRules(), this.links)
+    this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.recentLines = []
+    this.recentCasts = []
+    this.berserk = null
     this.pin = null
     this.armWatch()
     this.loadSideFiles()
@@ -516,10 +528,12 @@ export class Host {
       if (t) this.lastT = t
       this.timers.onFadeLine(body, t)
       this.timers.onLandLine(body, t)
+      this.onBerserkLine(body, t)
       if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
       return
     }
     if (ev.t) this.lastT = ev.t
+    if (ev.kind === "zone") this.berserk = null
     this.session.apply(ev)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
@@ -531,6 +545,7 @@ export class Host {
     if (seen.kind === "proc-fire") return
     if (seen.kind === "cast") {
       if (!youName(seen.source, this.character)) return
+      this.noteCast(seen.spell, seen.t)
       const ranked = splitRank(seen.spell)
       if (this.buffKeys.has(spellKey(ranked.base))) this.timers.onCast(ranked, seen.t)
       return
@@ -547,6 +562,24 @@ export class Host {
     if (seen.kind === "buff-blocked" || seen.kind === "buff-overwritten") {
       this.timers.onBlockedOrOverwritten(seen.spell, seen.target)
     }
+  }
+
+  private noteCast(name: string, t: number) {
+    this.recentCasts.push({ name, t })
+    const cutoff = t - 8000
+    if (this.recentCasts.length > 24) this.recentCasts = this.recentCasts.filter((row) => row.t >= cutoff)
+  }
+
+  private onBerserkLine(body: string, t: number) {
+    if (/is no longer berserk\.$/i.test(body) || /goes into a berserker frenzy/i.test(body)) {
+      this.berserk = null
+      return
+    }
+    if (body !== "You go berserk.") return
+    const recent = this.recentCasts.filter((row) => t - row.t <= 8000).map((row) => row.name)
+    const call = classifyBerserk(this.settings.classes, recent)
+    if (call === "innate") this.berserk = "innate"
+    else if (call !== "skip") this.timers.onLand(call.spell, t)
   }
 
   private pushRecent(line: string) {
@@ -618,13 +651,18 @@ export class Host {
     const level = this.levelUsed()
     const classes = this.settings.classes
     const owned = this.ownedMap()
-    const missing = classes.filter((name) => !this.spells.classes[name]?.has_spell_list)
+    const strikes = new Map(this.ranks.roguePoisons.map((row) => [row.poison.toLowerCase(), row.strikes]))
+    const melee = classes
+      .map((name) => meleeSummary(this.spells, name, level, strikes))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row))
+    const missing = classes.filter((name) => !this.spells.classes[name])
     const recipient = this.settings.loadoutMode === "single" ? null : this.settings.groupRecipient
     const loadout = recipientLoadout(allBuffs(this.spells), [...classes], level, recipient, {
       owned,
       catalog: this.ranks,
       durations: this.book
     })
+    const emptyBuffs = loadout.recommended.length + loadout.stackingUnknown.length + loadout.shortDuration.length + loadout.healOverTime.length + loadout.petBuffs.length === 0
     const current: SpellView[] = []
     const upcoming: SpellView[] = []
     for (const className of classes) {
@@ -643,7 +681,15 @@ export class Host {
       current,
       upcoming,
       loadout,
-      rankNote: "Ranks run from 0 to 11. The wiki still says 10. The 8 Dec 2026 Kunark notes added rank 11, reached with motes and fragments of potential. A duration marked “Estimated from rank formula” is unverified. Your own fades replace it, and for buffs even a thin sample beats that formula. A lower rank does not overwrite a higher one. Procs from a combat buff fire at floor(buff rank / 2)."
+      rankNote: "Ranks run from 0 to 11. The wiki still says 10. The 8 Dec 2026 Kunark notes added rank 11, reached with motes and fragments of potential. A duration marked “Estimated from rank formula” is unverified. Your own fades replace it, and for buffs even a thin sample beats that formula. A lower rank does not overwrite a higher one. Procs from a combat buff fire at floor(buff rank / 2).",
+      melee,
+      emptyBuffs,
+      gaps: [
+        "Hammer of Souls has no wiki page, so it is missing from the cleric list.",
+        "Spell IDs are published only through level 50. Lorekeeper matches spells by name.",
+        "Buffs the wiki does not list on Buff Lines stay stacking unknown. They are not guessed.",
+        "Disc and poison durations are not observable in the log, so they are not timed."
+      ]
     }
   }
 
@@ -728,7 +774,7 @@ export class Host {
 
   private mergedRules(): ProcRule[] {
     const map = new Map<string, ProcRule>()
-    for (const rule of this.seed) map.set(spellKey(rule.name), rule)
+    for (const rule of this.catalog.rules) map.set(spellKey(rule.name), rule)
     for (const rule of this.settings.procRules) map.set(spellKey(rule.name), rule)
     return [...map.values()]
   }
@@ -871,11 +917,10 @@ function loadGuides(dataDir: string, userData: string): EpicGuide[] {
   return bundled
 }
 
-function loadSeed(dataDir: string): ProcRule[] {
+function loadCatalog(dataDir: string): ProcCatalog {
   try {
-    const raw = JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")) as { rules?: ProcRule[] }
-    return raw.rules || []
+    return procCatalogFromJson(JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")))
   } catch {
-    return []
+    return { rules: [], notProcs: [], links: [] }
   }
 }

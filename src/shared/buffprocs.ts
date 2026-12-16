@@ -165,6 +165,19 @@ export function interpretEvent(ev: LogEvent, index: BuffProcIndex, buffRanks?: M
   }
 }
 
+/** The proc dataset replaces an earlier extract for the same proc name. */
+export function applyCatalogLinks(index: BuffProcIndex, links: BuffProcLink[]) {
+  for (const link of links) {
+    const key = spellKey(link.proc)
+    const buffKey = spellKey(link.buff)
+    const list = (index.byBuff.get(buffKey) || []).filter((item) => spellKey(item.proc) !== key)
+    list.push(link)
+    index.byBuff.set(buffKey, list)
+    index.byProc.set(key, link)
+    if (link.fade) rememberFade(index.fades, link.fade, link.buff)
+  }
+}
+
 /** Merge ranks.json proc grants and fade lines. A manual link for the same proc is kept. */
 export function applyRankData(index: BuffProcIndex, ranks: RankIndex) {
   for (const row of ranks.procs) {

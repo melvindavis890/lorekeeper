@@ -40,8 +40,9 @@ function buffs(): HTMLElement {
     box.append(el("p", "muted", "Waiting for the log…"))
     return box
   }
+  if (snap.berserk === "innate") box.append(el("p", "muted", "Berserk"))
   if (!snap.buffs.length) {
-    box.append(el("p", "muted", "No buff timer is running."))
+    box.append(el("p", "muted", snap.fileLive ? "No buff timer is running." : "No buff is still up. A finished log freezes timers at the last line."))
     return box
   }
   const list = el("ul", "buff-list")

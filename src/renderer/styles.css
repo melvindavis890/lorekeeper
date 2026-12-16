@@ -62,6 +62,7 @@ button { cursor: pointer; }
   letter-spacing: 0.01em;
   margin: 0;
 }
+h2 { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0; }
 .tag { margin: 0; color: var(--muted); font-size: 13px; }
 .who { text-align: right; }
 .who strong { font-family: var(--serif); font-size: 18px; font-weight: 600; }
@@ -197,6 +198,9 @@ textarea { width: 100%; min-height: 64px; }
 .item { margin: 6px 0; }
 .patch { padding: 12px 0; border-top: 1px solid var(--line); }
 .patch h3 { margin: 0 0 4px; font-family: var(--serif); font-size: 18px; }
+.how { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--bg-raise); }
+.how summary { cursor: pointer; color: var(--muted); }
+.how p { margin: 8px 0 0; }
 .buff-list { list-style: none; margin: 0; padding: 0; }
 .buff { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .buff-name { flex: 1; }

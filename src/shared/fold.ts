@@ -187,15 +187,27 @@ export class Session {
 
   constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
     this.character = character || "You"
-    this.rules = new Map(rules.map((r) => [spellKey(r.name), r]))
+    this.rules = new Map()
+    for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
     this.notProcs = new Set([...(notProcs || [])].map((name) => spellKey(name)))
   }
 
   private notProcs: Set<string>
 
-  setProcRule(rule: ProcRule) {
+  /** "Over Channel" also matches the log's one-word "overchannel". */
+  private rememberRule(rule: ProcRule) {
     this.rules.set(spellKey(rule.name), rule)
+    const compact = spellKey(rule.name).replace(/ /g, "")
+    if (!this.rules.has(compact)) this.rules.set(compact, rule)
+  }
+
+  private ruleFor(name: string): ProcRule | undefined {
+    return this.rules.get(spellKey(name)) || this.rules.get(spellKey(name).replace(/ /g, ""))
+  }
+
+  setProcRule(rule: ProcRule) {
+    this.rememberRule(rule)
     for (const tally of [this.session, ...this.fights]) {
       const row = tally.procs.get(spellKey(rule.name))
       if (row) {
@@ -223,6 +235,10 @@ export class Session {
     }
     if (ev.kind === "invocation") {
       this.invocation = ev.name
+      const rule = this.ruleFor(ev.name)
+      const note = rule?.note || "Invocation. The log records the recitation, not a separate proc hit."
+      this.addProc(this.session, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
+      if (this.fight) this.addProc(this.fight, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
       return
     }
     if (ev.kind === "special") {
@@ -531,7 +547,7 @@ export class Session {
     const yours = this.isYou(ev.source)
     const pet = this.isPetName(ev.source)
     const link = linkForProc(this.links, base)
-    const rule = this.rules.get(key)
+    const rule = this.ruleFor(base)
     if (!yours && !(pet && (link || rule))) return
     if (this.notProcs.has(key) && !rule) return
     const procRank = splitRank(ev.ability).rank
@@ -547,7 +563,7 @@ export class Session {
 
   private considerProcHeal(ev: Extract<LogEvent, { kind: "heal" }>, fight: Tally | null) {
     const base = spellBase(ev.ability)
-    const rule = this.rules.get(spellKey(base))
+    const rule = this.ruleFor(base)
     const link = linkForProc(this.links, base)
     const fromYou = this.isYou(ev.source)
     const fromPet = this.isPetName(ev.source)
