@@ -199,8 +199,31 @@ textarea { width: 100%; min-height: 64px; }
 .patch { padding: 12px 0; border-top: 1px solid var(--line); }
 .patch h3 { margin: 0 0 4px; font-family: var(--serif); font-size: 18px; }
 .how { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--bg-raise); }
-.how summary { cursor: pointer; color: var(--muted); }
-.how p { margin: 8px 0 0; }
+.how summary, .fold summary { cursor: pointer; color: var(--muted); }
+.how p, .fold p { margin: 8px 0 0; }
+.fold { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--bg-raise); }
+.info {
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 14px;
+  padding: 0;
+  vertical-align: 1px;
+}
+button.texty {
+  margin-left: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--copper);
+  padding: 0;
+  font-size: 12px;
+}
+tr.pet td:first-child { padding-left: 22px; color: var(--muted); }
 .buff-list { list-style: none; margin: 0; padding: 0; }
 .buff { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .buff-name { flex: 1; }

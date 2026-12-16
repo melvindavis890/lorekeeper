@@ -42,9 +42,11 @@ Dark is the default. Light is a toggle on every tab and both overlays.
 
 ![Meter, light](docs/screenshots/light-meter.png)
 
-The meter shows the whole log when the file is not still being written, and the open fight when it is. Pick a fight in the list. Whole-log DPS includes the time between fights.
+The headline is the fight that is still open, or the last fight when the log is finished. Fights under three seconds stay out of the list. Session DPS counts only time spent in fights, and experience gained in this log is shown as a percent of a level, or as levels once it passes 100%. Both reset when you open a different log.
 
-![Breakdown for the whole log](docs/screenshots/dark-breakdown.png)
+Your pets are folded into your damage. Show pets opens the split.
+
+![Breakdown for the selected fight](docs/screenshots/dark-breakdown.png)
 
 ![Procs. Puma Maw is granted by Spirit of the Puma. Earthquake lists both candidate weapons](docs/screenshots/dark-procs.png)
 
@@ -54,7 +56,9 @@ Procs are inferred when the log never says the word. A spell you cast is not a p
 
 ![Leveling loadout](docs/screenshots/light-leveling.png)
 
-Leveling covers all 16 classes. The default trio is Shadow Knight, Necromancer, and Shaman, as one character or as three. Berserker, Monk, Rogue, and Warrior have skills, disciplines, and poisons instead of spells. A melee-only trio leaves the buff columns empty on purpose. Ranks run from 0 to 11.
+Leveling covers all 16 classes. Lorekeeper picks the three classes from a `/who` row for this character, then from spells cast and a spellbook export. An invocation such as Inversion is shown on its own line, not as a class. Settings can override the three classes. The quick-buff list is the best buff on each stacking line at the current level. Buffs that would replace one of those in the next five levels are under Upgrades coming. Buffs with no stacking line stay under Stacking unknown. Berserker, Monk, Rogue, and Warrior have skills, disciplines, and poisons instead of spells. A melee-only trio leaves the buff list empty on purpose. Ranks run from 0 to 11.
+
+The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the time it was exported. Optional steps and finished steps stay collapsed. The next step is at the top, with how many of its items you already have.
 
 ![Epics matched to an inventory export](docs/screenshots/dark-epics.png)
 

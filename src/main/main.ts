@@ -90,10 +90,10 @@ app.on("window-all-closed", () => app.quit())
 
 function createMain(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 980,
-    minHeight: 640,
+    width: 1360,
+    height: 860,
+    minWidth: 1180,
+    minHeight: 720,
     title: "Lorekeeper",
     backgroundColor: "#14110e",
     autoHideMenuBar: true,
@@ -163,6 +163,13 @@ async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWind
       await delay(500)
       const image = await main.webContents.capturePage()
       writeFileSync(path.join(dir, `${theme}-${tab}.png`), image.toPNG())
+      if (theme === "dark" && tab === "breakdown") {
+        await main.webContents.executeJavaScript(`document.querySelector("button.texty")?.click()`)
+        await delay(250)
+        writeFileSync(path.join(dir, "dark-breakdown-pets.png"), (await main.webContents.capturePage()).toPNG())
+        await main.webContents.executeJavaScript(`document.querySelector("button.texty")?.click()`)
+        await delay(150)
+      }
     }
     writeFileSync(path.join(dir, `overlay-dps-${theme}.png`), (await dps.webContents.capturePage()).toPNG())
     writeFileSync(path.join(dir, `overlay-buffs-${theme}.png`), (await buffs.webContents.capturePage()).toPNG())

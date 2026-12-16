@@ -13,16 +13,17 @@ import {
   type ObservedDuration
 } from "../shared/buffprocs"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
-import { Session, formatCoin, type ProcRule } from "../shared/fold"
+import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
-import { inventoryAgeHours, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
+import { detectClasses } from "../shared/classes"
+import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
-import { configureSpellNames, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
+import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
 import { KUNARK_GAP, zoneLabel } from "../shared/zones"
 import {
   DEFAULT_LOG_DIR,
@@ -46,6 +47,7 @@ interface Persisted {
   logPath: string | null
   followNewest: boolean
   classes: [string, string, string]
+  classSource: "auto" | "manual"
   loadoutMode: "single" | "group"
   groupRecipient: string
   levelOverride: number | null
@@ -111,6 +113,8 @@ export class Host {
   private overrideInventory: string | null
   private catalog: ProcCatalog
   private recentCasts: { name: string; t: number }[] = []
+  private castCounts = new Map<string, number>()
+  private spellOwners = new Map<string, string[]>()
   private berserk: "innate" | null = null
 
   constructor(private opts: HostOptions) {
@@ -129,6 +133,14 @@ export class Host {
     this.buffNames = spellLikes.filter((s) => s.is_buff).map((s) => s.name)
     this.buffKeys = new Set(this.buffNames.map((name) => spellKey(name)))
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
+    for (const [className, data] of Object.entries(this.spells.classes)) {
+      for (const spell of data.spells || []) {
+        const key = spellKey(spell.name)
+        const list = this.spellOwners.get(key) || []
+        if (!list.includes(className)) list.push(className)
+        this.spellOwners.set(key, list)
+      }
+    }
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
@@ -156,13 +168,21 @@ export class Host {
   snapshot(): Snapshot {
     const now = this.clock()
     const summaries = this.session.fightSummaries()
+    const listed = summaries.filter(listedFight)
     const open = this.session.openFightId()
+    const openListed = open != null && listed.some((fight) => fight.id === open)
     let selected: number | "session" = "session"
     if (this.pin === "session") selected = "session"
-    else if (typeof this.pin === "number" && summaries.some((f) => f.id === this.pin)) selected = this.pin
-    else if (this.fileIsLive && open) selected = open
-    const meter = this.session.detail(selected)
-    const whole = selected === "session" ? meter : this.session.detail("session")
+    else if (typeof this.pin === "number" && listed.some((fight) => fight.id === this.pin)) selected = this.pin
+    else if (this.fileIsLive && openListed && open != null) selected = open
+    else if (listed.length) selected = listed[listed.length - 1].id
+    const meterRaw = this.session.detail(selected)
+    const whole = selected === "session" ? meterRaw : this.session.detail("session")
+    const activeMs = summaries.filter(combatFight).reduce((sum, fight) => sum + fight.duration, 0)
+    const activeDps = activeMs > 0 ? whole.damage / (activeMs / 1000) : 0
+    const meter = selected === "session" ? { ...meterRaw, dps: activeDps, duration: activeMs, label: "Active combat" } : meterRaw
+    const classes = this.activeClasses()
+    const detected = this.detectedClassList()
     const zone = this.session.zone
     const buffs = this.timers.active(now, (base, rank) => this.book.resolve(base, rank, wikiSecondsFor(this.spells, base), this.ranks))
       .filter((buff) => buff.remaining === null || buff.remaining > 0)
@@ -193,35 +213,41 @@ export class Host {
       levelUsed: this.levelUsed(),
       reincarnated: this.session.reincarnated,
       race: this.session.race,
-      classes: this.settings.classes,
+      classes,
+      classSource: this.settings.classSource,
+      detectedClasses: detected,
       whoClasses: this.session.whoClasses,
       loadoutMode: this.settings.loadoutMode,
-      groupRecipient: this.settings.groupRecipient,
+      groupRecipient: classes.filter((name) => name.length > 0).includes(this.settings.groupRecipient)
+        ? this.settings.groupRecipient
+        : classes.find((name) => name.length > 0) || this.settings.groupRecipient,
       keepScribed: this.settings.keepScribed,
       buffWarnSec: this.settings.buffWarnSec,
       coin: formatCoin(this.session.coinCopper),
       alerts: [...this.alerts, ...(this.readError ? [this.readError] : []), ...this.session.alerts].slice(0, 8),
       inventoryPath: this.inventoryPath,
+      inventoryName: this.inventoryPath ? inventoryFileLabel(this.inventoryPath, this.character, this.server) : null,
+      inventoryWhen: this.inventoryUpdated ? formatExportStamp(this.inventoryUpdated) : null,
       inventoryAgeHours: age,
       inventoryStale: !this.inventoryPath || (age !== null && age > STALE_HOURS),
       inventoryCount: this.inventoryItems.length,
       inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
       spellbooks: this.spellbookFiles.map((file) => path.basename(file)),
-      live: open !== null && selected === open,
+      live: openListed && selected === open,
       fileLive: this.fileIsLive,
       berserk: this.berserk,
       selected,
       meter,
       session: {
-        dps: whole.dps,
+        dps: activeDps,
         damage: whole.damage,
         healing: whole.healing,
-        duration: whole.duration,
+        duration: activeMs,
         kills: whole.kills,
         xpPct: whole.xpPct
       },
-      fights: summaries.filter((fight) => fight.damage > 0 || fight.healing > 0 || fight.kills > 0).slice(-40).reverse(),
-      fightCount: summaries.length,
+      fights: listed.slice(-40).reverse(),
+      fightCount: listed.length,
       logProcs: whole.procs,
       buffs,
       loot: this.session.loot.slice(-80).reverse(),
@@ -271,11 +297,27 @@ export class Host {
         break
       case "set-classes": {
         const names = cmd.classes.map(normalizeClass).filter((n): n is string => Boolean(n)).slice(0, 3)
-        while (names.length < 3) names.push(this.settings.classes[names.length])
+        while (names.length < 3) names.push(this.settings.classes[names.length] || "Shaman")
         this.settings.classes = [names[0], names[1], names[2]]
+        this.settings.classSource = "manual"
         if (!this.settings.classes.includes(this.settings.groupRecipient)) this.settings.groupRecipient = names[0]
         break
       }
+      case "set-class-source":
+        if (cmd.source === "manual") {
+          const found = this.detectedClassList()
+          if (found.length) {
+            const names = [...found]
+            for (const name of this.settings.classes) {
+              if (names.length >= 3) break
+              if (!names.includes(name)) names.push(name)
+            }
+            while (names.length < 3) names.push("Shaman")
+            this.settings.classes = [names[0], names[1], names[2]]
+          }
+        }
+        this.settings.classSource = cmd.source
+        break
       case "set-mode":
         this.settings.loadoutMode = cmd.mode
         if (cmd.recipient && this.settings.classes.includes(cmd.recipient)) this.settings.groupRecipient = cmd.recipient
@@ -377,6 +419,7 @@ export class Host {
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.recentLines = []
     this.recentCasts = []
+    this.castCounts = new Map()
     this.berserk = null
     this.pin = null
     this.armWatch()
@@ -547,6 +590,8 @@ export class Host {
       if (!youName(seen.source, this.character)) return
       this.noteCast(seen.spell, seen.t)
       const ranked = splitRank(seen.spell)
+      const key = spellKey(ranked.base)
+      this.castCounts.set(key, (this.castCounts.get(key) || 0) + 1)
       if (this.buffKeys.has(spellKey(ranked.base))) this.timers.onCast(ranked, seen.t)
       return
     }
@@ -577,7 +622,7 @@ export class Host {
     }
     if (body !== "You go berserk.") return
     const recent = this.recentCasts.filter((row) => t - row.t <= 8000).map((row) => row.name)
-    const call = classifyBerserk(this.settings.classes, recent)
+    const call = classifyBerserk(this.activeClasses().filter((name) => name.length > 0), recent)
     if (call === "innate") this.berserk = "innate"
     else if (call !== "skip") this.timers.onLand(call.spell, t)
   }
@@ -647,21 +692,46 @@ export class Host {
     return map
   }
 
+  private activeClasses(): [string, string, string] {
+    if (this.settings.classSource === "manual") return this.settings.classes
+    const found = this.detectedClassList()
+    if (!found.length) return this.settings.classes
+    return [found[0] || "", found[1] || "", found[2] || ""]
+  }
+
+  private detectedClassList(): string[] {
+    const evidence: { name: string; weight: number }[] = []
+    for (const [name, weight] of this.castCounts) evidence.push({ name, weight })
+    for (const name of this.spellbookNames) {
+      if (!this.castCounts.has(name)) evidence.push({ name, weight: 1 })
+    }
+    const who = this.session.whoClasses
+    return detectClasses(this.spellOwners, evidence, who.length ? who : null)
+  }
+
   private leveling(): Snapshot["leveling"] {
     const level = this.levelUsed()
-    const classes = this.settings.classes
+    const classes = this.activeClasses().filter((name) => name.length > 0)
     const owned = this.ownedMap()
     const strikes = new Map(this.ranks.roguePoisons.map((row) => [row.poison.toLowerCase(), row.strikes]))
     const melee = classes
       .map((name) => meleeSummary(this.spells, name, level, strikes))
       .filter((row): row is NonNullable<typeof row> => Boolean(row))
     const missing = classes.filter((name) => !this.spells.classes[name])
-    const recipient = this.settings.loadoutMode === "single" ? null : this.settings.groupRecipient
-    const loadout = recipientLoadout(allBuffs(this.spells), [...classes], level, recipient, {
+    const recipientName = classes.includes(this.settings.groupRecipient) ? this.settings.groupRecipient : classes[0] || this.settings.groupRecipient
+    const recipient = this.settings.loadoutMode === "single" ? null : recipientName
+    const buffs = allBuffs(this.spells)
+    const loadout = recipientLoadout(buffs, [...classes], level, recipient, {
       owned,
       catalog: this.ranks,
       durations: this.book
     })
+    const soonLevel = Math.min(55, level + 5)
+    const soon = soonLevel > level
+      ? recipientLoadout(buffs, [...classes], soonLevel, recipient, { owned, catalog: this.ranks, durations: this.book })
+      : loadout
+    const nowNames = new Set(loadout.recommended.map((buff) => buff.name))
+    const upgrades = soon.recommended.filter((buff) => !nowNames.has(buff.name) && buff.level > level)
     const emptyBuffs = loadout.recommended.length + loadout.stackingUnknown.length + loadout.shortDuration.length + loadout.healOverTime.length + loadout.petBuffs.length === 0
     const current: SpellView[] = []
     const upcoming: SpellView[] = []
@@ -681,6 +751,7 @@ export class Host {
       current,
       upcoming,
       loadout,
+      upgrades,
       rankNote: "Ranks run from 0 to 11. The wiki still says 10. The 8 Dec 2026 Kunark notes added rank 11, reached with motes and fragments of potential. A duration marked “Estimated from rank formula” is unverified. Your own fades replace it, and for buffs even a thin sample beats that formula. A lower rank does not overwrite a higher one. Procs from a combat buff fire at floor(buff rank / 2).",
       melee,
       emptyBuffs,
@@ -722,7 +793,8 @@ export class Host {
   private epics(): Snapshot["epics"] {
     this.noteReady()
     const classes: EpicClassView[] = []
-    for (const className of this.settings.classes) {
+    for (const className of this.activeClasses()) {
+      if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
@@ -757,7 +829,8 @@ export class Host {
   }
 
   private noteReady() {
-    for (const className of this.settings.classes) {
+    for (const className of this.activeClasses()) {
+      if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
@@ -880,6 +953,7 @@ function loadSettings(file: string): Persisted {
     logPath: null,
     followNewest: true,
     classes: ["Shadow Knight", "Necromancer", "Shaman"],
+    classSource: "auto",
     loadoutMode: "single",
     groupRecipient: "Shadow Knight",
     levelOverride: null,
@@ -893,7 +967,12 @@ function loadSettings(file: string): Persisted {
   }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
-    return { ...base, ...raw, classes: normalizeTrio(raw.classes) || base.classes }
+    return {
+      ...base,
+      ...raw,
+      classes: normalizeTrio(raw.classes) || base.classes,
+      classSource: raw.classSource === "manual" ? "manual" : "auto"
+    }
   } catch {
     return base
   }

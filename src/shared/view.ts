@@ -91,6 +91,8 @@ export interface Snapshot {
   reincarnated: boolean
   race: string | null
   classes: [string, string, string]
+  classSource: "auto" | "manual"
+  detectedClasses: string[]
   whoClasses: string[]
   loadoutMode: "single" | "group"
   groupRecipient: string
@@ -99,6 +101,8 @@ export interface Snapshot {
   coin: string
   alerts: string[]
   inventoryPath: string | null
+  inventoryName: string | null
+  inventoryWhen: string | null
   inventoryAgeHours: number | null
   inventoryStale: boolean
   inventoryCount: number
@@ -123,6 +127,7 @@ export interface Snapshot {
     current: SpellView[]
     upcoming: SpellView[]
     loadout: RecipientLoadout
+    upgrades: RecipientLoadout["recommended"]
     rankNote: string
     melee: MeleeClassView[]
     emptyBuffs: boolean
@@ -153,6 +158,7 @@ export type Command =
   | { type: "follow-newest"; on: boolean }
   | { type: "set-log-dir"; dir: string }
   | { type: "set-classes"; classes: string[] }
+  | { type: "set-class-source"; source: "auto" | "manual" }
   | { type: "set-mode"; mode: "single" | "group"; recipient?: string }
   | { type: "set-level"; level: number | null }
   | { type: "set-scribed"; value: "unknown" | "kept" | "rescribed" }

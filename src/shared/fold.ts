@@ -23,6 +23,13 @@ export interface AbilityRow {
   max: number
 }
 
+export interface PetSlice {
+  name: string
+  damage: number
+  healing: number
+  hits: number
+}
+
 export interface ActorRow {
   name: string
   damage: number
@@ -33,6 +40,17 @@ export interface ActorRow {
   pet: boolean
   you: boolean
   abilities: AbilityRow[]
+  pets: PetSlice[]
+}
+
+/** A fight that dealt or took something, including a one-second hit. */
+export function combatFight(fight: FightSummary): boolean {
+  return fight.damage > 0 || fight.healing > 0 || fight.kills > 0
+}
+
+/** The fight list hides scraps under 3 seconds. Their damage still counts in session DPS. */
+export function listedFight(fight: FightSummary): boolean {
+  return fight.duration >= 3000 && combatFight(fight)
 }
 
 export interface FightSummary {
@@ -688,10 +706,7 @@ export class Session {
     const healing = this.playerHealing(tally)
     const duration = Math.max(1000, (tally.end || tally.start) - (tally.start || tally.end))
     const minutes = duration / 60000
-    const actors = [...tally.actors.values()]
-      .map((a) => this.actorRow(a))
-      .sort((a, b) => b.damage - a.damage || b.healing - a.healing)
-      .slice(0, 12)
+    const actors = this.presentActors(tally)
     const you = actors.find((a) => a.you)
     const abilities = you ? you.abilities : []
     const procs = [...tally.procs.values()].map((p) => ({
@@ -731,6 +746,45 @@ export class Session {
     }
   }
 
+  private presentActors(tally: Tally): ActorRow[] {
+    const rows = [...tally.actors.values()].map((a) => this.actorRow(a))
+    const pets = rows.filter((a) => a.pet && !a.you)
+    const you = rows.find((a) => a.you)
+    const others = rows.filter((a) => !a.you && !a.pet)
+    const merged = this.mergeOwner(you, pets)
+    const list = merged ? [merged, ...others] : others
+    return list.sort((a, b) => b.damage - a.damage || b.healing - a.healing).slice(0, 12)
+  }
+
+  private mergeOwner(you: ActorRow | undefined, pets: ActorRow[]): ActorRow | null {
+    if (!you && !pets.length) return null
+    const base: ActorRow = you
+      ? { ...you, pets: [] }
+      : {
+          name: this.character,
+          damage: 0,
+          healing: 0,
+          hits: 0,
+          crits: 0,
+          misses: 0,
+          pet: false,
+          you: true,
+          abilities: [],
+          pets: []
+        }
+    for (const pet of pets) {
+      base.damage += pet.damage
+      base.healing += pet.healing
+      base.hits += pet.hits
+      base.crits += pet.crits
+      base.misses += pet.misses
+    }
+    base.pets = pets
+      .map((pet) => ({ name: pet.name, damage: pet.damage, healing: pet.healing, hits: pet.hits }))
+      .sort((a, b) => b.damage - a.damage)
+    return base
+  }
+
   private actorRow(a: Actor): ActorRow {
     return {
       name: a.name,
@@ -741,6 +795,7 @@ export class Session {
       misses: a.misses,
       pet: a.pet || this.pets.has(keyOf(a.name)),
       you: this.isYou(a.name),
+      pets: [],
       abilities: [...a.abilities.entries()]
         .map(([name, b]) => ({ name, ...b }))
         .sort((x, y) => y.damage + y.healing - (x.damage + x.healing))

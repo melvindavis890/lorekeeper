@@ -75,6 +75,15 @@ export function placeLabel(location: string): string {
   return raw
 }
 
+/** Upload copies sometimes carry a short hash before .txt. The in-game name does not. */
+export function inventoryFileLabel(file: string, character: string, server: string | null): string {
+  const base = file.split(/[/\\]/).pop() || file
+  const stripped = base.replace(/-Inventory_[0-9a-f]{4,}(\.txt)$/i, "-Inventory$1")
+  if (stripped !== base) return stripped
+  if (character && character !== "You" && server) return `${character}_${server}-Inventory.txt`
+  return base
+}
+
 export function inventoryAgeHours(updatedAt: number | null, now = Date.now()): number | null {
   if (!updatedAt) return null
   return (now - updatedAt) / 36e5

@@ -113,9 +113,38 @@ export function formatDuration(ms: number): string {
 
 export function formatNumber(n: number): string {
   if (!Number.isFinite(n)) return "0"
+  const sign = n < 0 ? "-" : ""
   const abs = Math.abs(n)
-  if (abs >= 100000) return `${(n / 1000).toFixed(1)}k`
-  return Math.round(n).toLocaleString("en-US")
+  if (abs >= 1_000_000) {
+    const m = abs / 1_000_000
+    const text = m >= 10 ? m.toFixed(1) : m.toFixed(2)
+    return `${sign}${text.replace(/\.?0+$/, "")}M`
+  }
+  if (abs >= 100_000) return `${sign}${Math.round(abs / 1000)}k`
+  if (abs >= 10_000) return `${sign}${(abs / 1000).toFixed(1)}k`
+  return `${sign}${Math.round(abs).toLocaleString("en-US")}`
+}
+
+/** Experience lines are percents of one level. 1538.4 becomes "15 levels + 38%". */
+export function formatXp(pct: number): string {
+  if (!Number.isFinite(pct) || pct <= 0) return "0%"
+  const levels = Math.floor(pct / 100)
+  const rest = pct - levels * 100
+  if (levels <= 0) return `${rest.toFixed(rest >= 10 ? 0 : 1)}% of a level`
+  const extra = rest >= 0.5 ? ` + ${rest.toFixed(0)}%` : ""
+  return `${levels} level${levels === 1 ? "" : "s"}${extra}`
+}
+
+export function formatExportStamp(ms: number): string {
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return ""
+  const month = d.getMonth() + 1
+  const day = d.getDate()
+  let hour = d.getHours()
+  const min = String(d.getMinutes()).padStart(2, "0")
+  const ap = hour >= 12 ? "PM" : "AM"
+  hour = hour % 12 || 12
+  return `${month}/${day} ${hour}:${min} ${ap}`
 }
 
 export function escapeHtml(s: string): string {

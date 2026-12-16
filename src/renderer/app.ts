@@ -1,5 +1,5 @@
 import { CLASSES } from "../shared/spells"
-import { formatDuration, formatNumber } from "../shared/text"
+import { formatDuration, formatNumber, formatXp } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 
 const TABS = [
@@ -18,6 +18,7 @@ type Tab = (typeof TABS)[number][0]
 let snap: Snapshot | null = null
 let tab: Tab = "meter"
 let query = ""
+let petsOpen = false
 
 const api = window.lorekeeper
 api?.onSnapshot((next) => {
@@ -91,8 +92,15 @@ function header(): HTMLElement {
     const name = el("strong", "", snap.server ? `${snap.character} · ${snap.server}` : snap.character)
     who.append(name)
     who.append(el("p", "", snap.zone))
-    const bits = [labelName(snap.stance), labelName(snap.invocation), snap.level ? `level ${snap.level}` : "", snap.berserk === "innate" ? "Berserk" : ""].filter(Boolean).join(" · ")
-    if (bits) who.append(el("p", "", bits))
+    const classes = snap.classes.filter((name) => name.length > 0)
+    const classLine = [...classes, snap.level ? `level ${snap.level}` : ""].filter(Boolean).join(" · ")
+    if (classLine) who.append(el("p", "", classLine))
+    const extras = [
+      snap.invocation ? `Invocation: ${labelName(snap.invocation)}` : "",
+      snap.stance ? `Stance: ${labelName(snap.stance)}` : "",
+      snap.berserk === "innate" ? "Berserk" : ""
+    ].filter(Boolean)
+    if (extras.length) who.append(el("p", "faint", extras.join(" · ")))
   }
   const actions = el("div", "row")
   actions.append(button(snap?.theme === "light" ? "Dark theme" : "Light theme", () => send({ type: "theme", theme: snap?.theme === "light" ? "dark" : "light" })))
@@ -161,7 +169,7 @@ function meter(s: Snapshot): HTMLElement {
   fights.append(el("p", "kicker", "Fights"))
   fights.append(el("p", "faint", s.fightCount > s.fights.length ? `Latest ${s.fights.length} of ${s.fightCount}` : `${s.fightCount} fights`))
   if (s.fileLive) fights.append(button(s.live ? "Showing the live fight" : "Back to the live fight", () => send({ type: "select-fight", id: "live" }), "ghost"))
-  fights.append(button(s.selected === "session" ? "Showing the whole log" : "Whole log", () => send({ type: "select-fight", id: "session" }), "ghost"))
+  fights.append(button(s.selected === "session" ? "Showing active combat" : "Active combat", () => send({ type: "select-fight", id: "session" }), "ghost"))
   for (const fight of s.fights) {
     const b = el("button", "fight") as HTMLButtonElement
     b.type = "button"
@@ -173,19 +181,23 @@ function meter(s: Snapshot): HTMLElement {
     fights.append(b)
   }
   const hero = el("section", "card")
-  hero.append(el("p", "kicker", s.live ? "Live fight" : s.selected === "session" ? "Whole log" : "Selected fight"))
+  const lastId = s.fights[0]?.id
+  const kicker = s.live ? "Live fight" : s.selected === "session" ? "Active combat" : s.selected === lastId ? "Last fight" : "Selected fight"
+  hero.append(el("p", "kicker", kicker))
   hero.append(el("p", "dps", dps(s.meter.dps)))
   hero.append(el("p", "muted", "damage per second"))
   hero.append(el("h2", "", s.meter.label))
-  hero.append(el("p", "muted", `${s.meter.zone}${s.kunark ? " · Kunark" : ""} · ${formatDuration(s.meter.duration)}`))
-  if (s.zoneNote) hero.append(el("p", "faint", s.zoneNote))
+  const where = el("p", "muted", `${s.meter.zone}${s.kunark ? " · Kunark" : ""} · ${formatDuration(s.meter.duration)}`)
+  if (s.zoneNote || s.kunark) where.append(infoButton(s.zoneNote || s.kunarkGap))
+  hero.append(where)
+  const xpLabel = s.selected === "session" ? "XP this session" : "XP this fight"
   const stats = el("div", "stats")
   for (const [label, value] of [
     ["Damage", formatNumber(s.meter.damage)],
     ["Healing", formatNumber(s.meter.healing)],
     ["Incoming", formatNumber(s.meter.incoming)],
     ["Kills", formatNumber(s.meter.kills)],
-    ["XP gained", `${s.meter.xpPct.toFixed(1)}%`],
+    [xpLabel, formatXp(s.meter.xpPct)],
     ["Coin", s.coin]
   ] as const) {
     const cell = el("div", "stat")
@@ -194,16 +206,11 @@ function meter(s: Snapshot): HTMLElement {
   }
   hero.append(stats)
   hero.append(spark(s.meter.timeline))
-  hero.append(el("p", "faint", `Session ${dps(s.session.dps)} dps · ${formatNumber(s.session.damage)} damage · ${formatNumber(s.session.healing)} healing · ${formatNumber(s.session.kills)} kills`))
-  if (s.selected === "session") hero.append(el("p", "faint", "Whole-log DPS includes the time between fights."))
+  hero.append(el("p", "faint", `Session ${dps(s.session.dps)} active dps · ${formatXp(s.session.xpPct)} XP · ${formatNumber(s.session.damage)} damage · ${formatNumber(s.session.healing)} healing · ${formatNumber(s.session.kills)} kills`))
   const side = el("section", "card")
   side.append(el("p", "kicker", "Recent"))
   if (!s.meter.recent.length) side.append(el("p", "muted", s.fightCount ? "No combat lines in this view yet." : "No fight has opened in this log yet. Damage, a heal, or a zone line will start one."))
   for (const line of s.meter.recent.slice(-8)) side.append(el("p", "faint", line.replace(/^\[[^\]]+\]\s*/, "")))
-  const gap = el("details")
-  const summary = el("summary", "", "Kunark zone notes")
-  gap.append(summary, el("p", "faint", s.kunarkGap))
-  side.append(gap)
   grid.append(fights, hero, side)
   wrap.append(grid)
   return wrap
@@ -212,14 +219,8 @@ function meter(s: Snapshot): HTMLElement {
 function breakdown(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
-  wrap.append(el("p", "muted", s.selected === "session" ? "The whole log." : s.live ? "The fight that is still open." : "The fight selected on the Meter."))
   const grid = el("div", "grid-2")
-  grid.append(tableCard("Damage by source", ["Name", "Damage", "Healing", "Hits"], s.meter.actors.map((a) => [
-    `${a.name}${a.pet ? " (pet)" : ""}${a.you ? " (you)" : ""}`,
-    formatNumber(a.damage),
-    formatNumber(a.healing),
-    formatNumber(a.hits)
-  ])))
+  grid.append(damageTable(s))
   grid.append(tableCard("Your abilities", ["Ability", "Damage", "Hits", "Max"], s.meter.abilities.map((a) => [
     a.name,
     formatNumber(a.damage || a.healing),
@@ -237,10 +238,6 @@ function breakdown(s: Snapshot): HTMLElement {
 function procs(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
-  wrap.append(el("p", "muted", "The log never marks a line as a proc. A hit you did not cast is inferred. Weapon procs list every candidate item, because the log does not say which one fired. Begins-casting a buff-granted proc is the proc, not a cast."))
-  if (s.invocation && /spellblade/i.test(s.invocation)) {
-    wrap.append(note("Spellblade is up. It fires the spell in gem slot 1, so those hits keep that spell's own name."))
-  }
   const viewingSession = s.selected === "session"
   wrap.append(el("p", "faint", viewingSession
     ? `${s.logProcs.length} proc sources in the whole log.`
@@ -261,9 +258,15 @@ function procs(s: Snapshot): HTMLElement {
     if (proc.healing) bits.push(`${formatNumber(proc.healing)} healing (${Math.round(proc.healShare * 100)}%)`)
     if (proc.ranks.length) bits.push(`proc rank ${proc.ranks.join(", ")}`)
     card.append(el("p", "muted", bits.join(" · ")))
-    if (proc.trigger) card.append(el("p", "", `Source: ${proc.trigger}`))
-    card.append(el("p", "faint", proc.note))
-    if (proc.editable) card.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
+    const source = el("p", "", proc.trigger ? `Source: ${proc.trigger}` : "")
+    if (proc.note) source.append(infoButton(proc.note))
+    if (proc.trigger || proc.note) card.append(source)
+    if (proc.editable) {
+      const edit = el("details", "fold")
+      edit.append(el("summary", "", "Edit"))
+      edit.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
+      card.append(edit)
+    }
     wrap.append(card)
   }
   const total = viewingSession ? s.logProcs.length : s.meter.procs.length
@@ -295,32 +298,35 @@ function procEditor(name: string, source: string, trigger: string, note: string,
 
 function leveling(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
-  wrap.append(el("p", "faint", s.leveling.credit))
-  const how = el("details", "how")
-  how.append(el("summary", "", "Ranks, durations, and known gaps"))
-  how.append(el("p", "", s.leveling.rankNote))
-  for (const gap of s.leveling.gaps) how.append(el("p", "faint", gap))
-  wrap.append(how)
   if (s.leveling.missing.length) {
     wrap.append(note(`${s.leveling.missing.join(", ")} ${s.leveling.missing.length === 1 ? "is" : "are"} not in the spell file.`))
   }
   if (s.leveling.emptyBuffs) {
-    wrap.append(note("These classes have no stacking buffs to recommend. Berserker, Monk, Rogue, and Warrior use skills, disciplines, and poisons. A melee-only trio leaves the buff columns empty on purpose."))
+    wrap.append(note("These classes have no stacking buffs to recommend. Skills and disciplines are listed below."))
   }
   const controls = el("div", "row")
   controls.append(button(s.loadoutMode === "single" ? "One character" : "Use one character", () => send({ type: "set-mode", mode: "single" }), s.loadoutMode === "single" ? "primary" : "ghost"))
   controls.append(button("Three characters", () => send({ type: "set-mode", mode: "group", recipient: s.groupRecipient }), s.loadoutMode === "group" ? "primary" : "ghost"))
-  controls.append(el("span", "muted", `Showing level ${s.levelUsed}${s.level ? "" : " (level not in the log yet, using the cap)"}`))
+  controls.append(el("span", "muted", `Level ${s.levelUsed}`))
   wrap.append(controls)
-  if (s.whoClasses.length) wrap.append(el("p", "muted", `Last who line: ${s.whoClasses.join("/")}`))
   const load = s.leveling.loadout
-  const cols = el("div", "load-cols")
-  cols.append(buffCard("Quick buff", load.recommended))
-  cols.append(buffCard("Stacking unknown", load.stackingUnknown))
-  cols.append(buffCard("Short, heals, pets", [...load.shortDuration, ...load.healOverTime, ...load.petBuffs]))
-  wrap.append(cols)
-  if (load.overwritten.length) {
-    wrap.append(el("p", "faint", load.overwritten.map((row) => `${row.name} gives way to ${row.conflictsWith}`).join(" · ")))
+  wrap.append(buffCard("Recommended loadout", load.recommended))
+  const soon = el("details", "fold")
+  soon.append(el("summary", "", `Upgrades coming${s.leveling.upgrades.length ? ` (${s.leveling.upgrades.length})` : ""}`))
+  if (!s.leveling.upgrades.length) soon.append(el("p", "muted", "No better buff enters the loadout in the next five levels."))
+  for (const buff of s.leveling.upgrades) soon.append(buffRow(buff))
+  wrap.append(soon)
+  const unknown = el("details", "fold")
+  unknown.append(el("summary", "", `Stacking unknown${load.stackingUnknown.length ? ` (${load.stackingUnknown.length})` : ""}`))
+  if (!load.stackingUnknown.length) unknown.append(el("p", "muted", "Every listed buff has a stacking line."))
+  for (const buff of load.stackingUnknown) unknown.append(buffRow(buff))
+  wrap.append(unknown)
+  const extra = [...load.shortDuration, ...load.healOverTime, ...load.petBuffs]
+  if (extra.length) {
+    const other = el("details", "fold")
+    other.append(el("summary", "", `Short buffs, heals, and pets (${extra.length})`))
+    for (const buff of extra) other.append(buffRow(buff))
+    wrap.append(other)
   }
   for (const klass of s.leveling.melee) wrap.append(meleeCard(klass))
   const search = document.createElement("input")
@@ -345,7 +351,7 @@ function leveling(s: Snapshot): HTMLElement {
     row.append(head)
     const bits = [spell.type, spell.scribed == null ? "" : spell.scribed ? "In the spellbook" : "Not in the spellbook", spell.higher, spell.usableFrom || ""].filter(Boolean)
     if (bits.length) row.append(el("p", "faint", bits.join(" · ")))
-    if (spell.durationDetail) row.append(el("p", "faint", spell.durationDetail))
+    if (spell.durationDetail && !/wiki duration/i.test(spell.durationDetail)) row.append(el("p", "faint", spell.durationDetail))
     list.append(row)
   }
   if (spells.length > 80) list.append(el("p", "faint", `Showing 80 of ${spells.length}. Narrow the search to see the rest.`))
@@ -381,26 +387,31 @@ function meleeCard(klass: Snapshot["leveling"]["melee"][number]): HTMLElement {
 function buffCard(title: string, rows: Snapshot["leveling"]["loadout"]["recommended"]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", title))
-  if (!rows.length) card.append(el("p", "muted", "None in this set."))
-  for (const buff of rows) {
-    const row = el("div", "spell")
-    row.append(el("b", "", buff.yourRankLabel || buff.name))
-    const bits = [`${buff.class} ${buff.level}`, buff.duration]
-    if (buff.stacking_groups.length) bits.push(buff.stacking_groups.join(", "))
-    else bits.push("stacking unknown")
-    if (buff.higherRanks.length) bits.push(`ranks continue to ${buff.higherRanks[buff.higherRanks.length - 1]}`)
-    row.append(el("p", "faint", bits.join(" · ")))
-    if (buff.durationInfo?.detail) row.append(el("p", "faint", buff.durationInfo.detail))
-    card.append(row)
-  }
+  if (!rows.length) card.append(el("p", "muted", "None at this level."))
+  for (const buff of rows) card.append(buffRow(buff))
   return card
+}
+
+function buffRow(buff: Snapshot["leveling"]["loadout"]["recommended"][number]): HTMLElement {
+  const row = el("div", "spell")
+  row.append(el("b", "", buff.yourRankLabel || buff.name))
+  const bits = [`${buff.class} ${buff.level}`, buff.duration]
+  if (buff.stacking_groups.length) bits.push(buff.stacking_groups[0])
+  if (buff.higherRanks.length) bits.push(`rank up to ${buff.higherRanks[buff.higherRanks.length - 1]}`)
+  const line = el("p", "faint", bits.filter(Boolean).join(" · "))
+  const detail = buff.durationInfo?.detail || ""
+  if (detail) line.append(infoButton(detail))
+  row.append(line)
+  return row
 }
 
 function epics(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
-  wrap.append(el("p", "faint", s.epics.credit))
   if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))
-  else wrap.append(el("p", "muted", `${s.inventoryCount} items from ${fileBase(s.inventoryPath)}. Worn slots, bag augments, bank, shared bank, personal depot, hoard, equipment, and augmentation rows are included. Empty slots are not.`))
+  else if (s.inventoryName) {
+    const when = s.inventoryWhen ? `Inventory exported ${s.inventoryWhen}` : "Inventory export"
+    wrap.append(el("p", "muted", `${when} · ${s.inventoryName} · ${formatNumber(s.inventoryCount)} items`))
+  }
   if (!s.epics.classes.length) wrap.append(el("p", "", "Choose three classes in Settings to see their epic steps."))
   if (s.epics.note) wrap.append(note(s.epics.note))
   for (const guide of s.epics.classes) {
@@ -409,34 +420,67 @@ function epics(s: Snapshot): HTMLElement {
     head.append(el("h2", "", `${guide.className} · ${guide.epicName}`))
     head.append(button("Refresh from the wiki", () => send({ type: "refresh-epic", className: guide.className }), "ghost"))
     card.append(head)
-    card.append(el("p", "muted", `Reward: ${guide.reward}${guide.unverified ? ` · ${guide.unverified} unverified steps` : ""}`))
-    for (const step of guide.steps) {
-      const block = el("div", "step")
-      const title = el("h3", "", `${step.n}. ${step.title}`)
-      block.append(title)
-      const tags = el("p", "")
-      tags.append(tag(step.verified ? "Verified" : "Unverified", step.verified ? "good" : "warn"))
-      if (step.done) tags.append(tag("Marked done", "good"))
-      if (step.ready && !step.done) tags.append(tag("All items in hand", "good"))
-      block.append(tags)
-      if (step.zone || step.npc) block.append(el("p", "muted", [step.zone, step.npc].filter(Boolean).join(" · ")))
-      block.append(el("p", "", step.instructions))
-      for (const item of step.items) {
-        const line = el("p", "item")
-        line.append(el("b", "", `${item.have}/${item.need} ${item.name}`))
-        line.append(document.createTextNode(` · ${item.match === "none" ? "not in the export" : item.match}`))
-        if (item.places.length) line.append(el("span", "faint", ` · ${item.places.join("; ")}`))
-        if (item.how) line.append(el("span", "faint", ` · ${item.how}`))
-        block.append(line)
-      }
-      if (step.logHits.length) block.append(el("p", "faint", `Possible log hint, not confirmed: ${step.logHits.join("; ")}`))
-      const done = button(step.done ? "Mark not done" : "Mark done", () => send({ type: "toggle-epic", className: guide.className, step: step.n, done: !step.done }), "ghost")
-      block.append(done)
-      card.append(block)
+    const tally = itemTally(guide.steps)
+    card.append(el("p", "muted", `You have ${tally.have} of ${tally.total} items · ${guide.reward}`))
+    const next = guide.steps.find((step) => !optionalStep(step) && !step.done)
+    const rest = guide.steps.filter((step) => step !== next && !optionalStep(step) && !step.done)
+    const folded = guide.steps.filter((step) => optionalStep(step) || step.done)
+    if (next) card.append(stepBlock(guide.className, next))
+    else card.append(el("p", "", "Every required step is marked done."))
+    if (rest.length) {
+      const more = el("details", "fold")
+      more.append(el("summary", "", `${rest.length} more required ${rest.length === 1 ? "step" : "steps"}`))
+      for (const step of rest) more.append(stepBlock(guide.className, step))
+      card.append(more)
+    }
+    if (folded.length) {
+      const done = el("details", "fold")
+      done.append(el("summary", "", `Optional and finished (${folded.length})`))
+      for (const step of folded) done.append(stepBlock(guide.className, step))
+      card.append(done)
     }
     wrap.append(card)
   }
   return wrap
+}
+
+function optionalStep(step: Snapshot["epics"]["classes"][number]["steps"][number]): boolean {
+  return /not required/i.test(step.title)
+}
+
+function itemTally(steps: Snapshot["epics"]["classes"][number]["steps"]): { have: number; total: number } {
+  let have = 0
+  let total = 0
+  for (const step of steps) {
+    if (optionalStep(step)) continue
+    for (const item of step.items) {
+      total += 1
+      if (step.done || item.have >= item.need) have += 1
+    }
+  }
+  return { have, total }
+}
+
+function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]["steps"][number]): HTMLElement {
+  const block = el("div", "step")
+  block.append(el("h3", "", `${step.n}. ${step.title}`))
+  const tags = el("p", "")
+  if (step.done) tags.append(tag("Marked done", "good"))
+  else if (step.ready) tags.append(tag("All items in hand", "good"))
+  else if (!step.verified) tags.append(tag("Unverified", "warn"))
+  const held = step.items.filter((item) => item.have >= item.need).length
+  if (step.items.length) tags.append(el("span", "muted", `${held} of ${step.items.length} items`))
+  block.append(tags)
+  if (step.zone || step.npc) block.append(el("p", "muted", [step.zone, step.npc].filter(Boolean).join(" · ")))
+  block.append(el("p", "", step.instructions))
+  for (const item of step.items) {
+    const line = el("p", "item")
+    line.append(el("b", "", `${item.have}/${item.need} ${item.name}`))
+    if (item.places.length) line.append(el("span", "faint", ` · ${item.places.join("; ")}`))
+    block.append(line)
+  }
+  block.append(button(step.done ? "Mark not done" : "Mark done", () => send({ type: "toggle-epic", className, step: step.n, done: !step.done }), "ghost"))
+  return block
 }
 
 function loot(s: Snapshot): HTMLElement {
@@ -455,8 +499,6 @@ function patches(s: Snapshot): HTMLElement {
   head.append(el("div", ""))
   head.append(button(s.patches.loading ? "Checking…" : "Check for notes", () => send({ type: "refresh-patches" }), "primary"))
   wrap.append(head)
-  wrap.append(el("p", "faint", s.patches.timeNote))
-  wrap.append(el("p", "faint", s.patches.credit))
   if (s.patches.error) wrap.append(note(s.patches.error, "warn"))
   if (s.patches.loading && !s.patches.cards.length) wrap.append(el("p", "", "Checking the official patch list…"))
   if (!s.patches.cards.length && !s.patches.loading) wrap.append(el("p", "", "No notes are saved on this computer yet. Check again when everquestlegends.com can be reached. Full note text is never stored."))
@@ -498,7 +540,15 @@ function settings(s: Snapshot): HTMLElement {
   }
   const play = el("section", "card stack")
   play.append(el("p", "kicker", "Character"))
-  play.append(el("p", "faint", "Three classes. The default is Shadow Knight, Necromancer, and Shaman. All 16 classes are in the spell file. Berserker, Monk, Rogue, and Warrior show skills and disciplines instead of spells."))
+  const detected = s.detectedClasses.filter((name) => name.length > 0)
+  play.append(el("p", "", s.classSource === "auto"
+    ? (detected.length ? `Detected: ${detected.join(", ")}` : "Classes will be detected from the log.")
+    : "Classes are set by hand."))
+  if (s.invocation) play.append(el("p", "faint", `Invocation: ${labelName(s.invocation)}`))
+  const source = el("div", "row")
+  source.append(button("Use detected classes", () => send({ type: "set-class-source", source: "auto" }), s.classSource === "auto" ? "primary" : "ghost"))
+  source.append(button("Choose classes myself", () => send({ type: "set-class-source", source: "manual" }), s.classSource === "manual" ? "primary" : "ghost"))
+  play.append(source)
   const picks = el("div", "row")
   s.classes.forEach((name, index) => {
     const select = document.createElement("select")
@@ -549,8 +599,25 @@ function settings(s: Snapshot): HTMLElement {
   warn.addEventListener("change", () => send({ type: "set-warn", seconds: Number(warn.value) }))
   play.append(el("p", "muted", "Seconds of warning before a buff timer ends"))
   play.append(warn)
+  play.append(el("p", "faint", "Changing a class below switches to a manual override."))
+  const about = el("section", "card stack")
+  about.append(el("p", "kicker", "About"))
+  const notes = el("details", "fold")
+  notes.append(el("summary", "", "How the numbers are counted"))
+  notes.append(el("p", "", "The headline is the fight that is open, or the last fight when the log is finished. Session DPS uses only time spent in fights. Experience is what this log has gained, shown as a percent of a level or as levels."))
+  notes.append(el("p", "", "Classes come from a /who row for this character, then from spells cast and the spellbook. An invocation such as Inversion is not a class."))
+  notes.append(el("p", "", "A proc is inferred when the log shows a spell you did not cast. Weapon procs list every candidate item. A buff-granted spell that begins casting is the proc, not a new cast."))
+  notes.append(el("p", "", s.leveling.rankNote))
+  for (const gap of s.leveling.gaps) notes.append(el("p", "faint", gap))
+  if (s.kunarkGap) notes.append(el("p", "faint", s.kunarkGap))
+  notes.append(el("p", "faint", s.leveling.credit))
+  notes.append(el("p", "faint", s.epics.credit))
+  notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
+  about.append(notes)
   wrap.append(log, play)
-  return wrap
+  const page = el("div", "stack")
+  page.append(wrap, about)
+  return page
 }
 
 function emptyLog(s: Snapshot): HTMLElement {
@@ -564,6 +631,72 @@ function emptyLog(s: Snapshot): HTMLElement {
   buttons.append(button("Choose a log file", () => send({ type: "pick-log" }), "ghost"))
   card.append(buttons)
   return card
+}
+
+function damageTable(s: Snapshot): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", "Damage by source"))
+  if (!s.meter.actors.length) {
+    card.append(el("p", "muted", "Nothing in this view yet."))
+    return card
+  }
+  const table = document.createElement("table")
+  const head = document.createElement("tr")
+  for (const [label, numeric] of [["Name", false], ["Damage", true], ["Healing", true], ["Hits", true]] as const) {
+    const cell = document.createElement("th")
+    cell.textContent = label
+    if (numeric) cell.className = "num"
+    head.append(cell)
+  }
+  table.append(head)
+  for (const actor of s.meter.actors) {
+    const tr = document.createElement("tr")
+    const name = document.createElement("td")
+    name.textContent = actor.you ? "You" : actor.name
+    if (actor.you && actor.pets.length) {
+      const toggle = el("button", "texty", petsOpen ? "Hide pets" : "Show pets") as HTMLButtonElement
+      toggle.type = "button"
+      toggle.addEventListener("click", () => {
+        petsOpen = !petsOpen
+        render()
+      })
+      name.append(toggle)
+    }
+    tr.append(name)
+    for (const value of [actor.damage, actor.healing, actor.hits]) {
+      const cell = document.createElement("td")
+      cell.className = "num"
+      cell.textContent = formatNumber(value)
+      tr.append(cell)
+    }
+    table.append(tr)
+    if (actor.you && petsOpen) {
+      for (const pet of actor.pets) {
+        const row = document.createElement("tr")
+        row.className = "pet"
+        const petName = document.createElement("td")
+        petName.textContent = pet.name
+        row.append(petName)
+        for (const value of [pet.damage, pet.healing, pet.hits]) {
+          const cell = document.createElement("td")
+          cell.className = "num"
+          cell.textContent = formatNumber(value)
+          row.append(cell)
+        }
+        table.append(row)
+      }
+    }
+  }
+  card.append(table)
+  return card
+}
+
+function infoButton(text: string): HTMLButtonElement {
+  const node = el("button", "info", "i") as HTMLButtonElement
+  node.type = "button"
+  node.title = text
+  node.setAttribute("aria-label", "Details")
+  return node
 }
 
 function tableCard(title: string, heads: string[], rows: string[][]): HTMLElement {
@@ -638,12 +771,6 @@ function el(tagName: string, className?: string, text?: string): HTMLElement {
 function labelName(name: string | null): string {
   if (!name) return ""
   return name.replace(/(^|\s)\S/g, (part) => part.toUpperCase())
-}
-
-function fileBase(file: string | null): string {
-  if (!file) return "the export"
-  const parts = file.split(/[/\\]/)
-  return parts[parts.length - 1] || file
 }
 
 function dps(n: number): string {
