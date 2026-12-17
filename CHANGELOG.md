@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 - 2026-12-17
 
 - Exaltation planner for Focus, Click, Worn, and Proc effects across all three classes, with saved builds and a chase list.
 - Quest browser with tracked quests, the current zone, and loot tick-off. Old Sebilis and Veeshan's Peak keys sit with the epic steps.
