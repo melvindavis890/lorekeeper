@@ -1,11 +1,15 @@
+import type { LevelPoint } from "./aa"
+import type { LiveBuff } from "./buffprocs"
 import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
+import type { ItemNote } from "./itemUses"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
+import type { RaidBoard } from "./raids"
+import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
-import type { LiveBuff } from "./buffprocs"
 
 export const DEFAULT_LOG_DIR =
   "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
@@ -162,6 +166,23 @@ export interface Snapshot {
   kunarkGap: string
   disclaimer: string
   procTypes: string[]
+  raids: RaidBoard
+  sky: {
+    credit: string
+    note: string
+    tests: SkyTestView[]
+  }
+  charts: {
+    credit: string
+    notes: string[]
+    listCount: number
+    levels: LevelPoint[]
+    aa: { t: number; earned: number }[]
+    earned: number
+    spent: number
+    unspent: number | null
+  }
+  itemNote: ItemNote | null
 }
 
 export type Command =
@@ -191,6 +212,7 @@ export type Command =
   | { type: "overlays"; open: boolean }
   | { type: "pick-log" }
   | { type: "pick-dir" }
+  | { type: "lookup-item"; name: string }
 
 export interface ProcRuleInput {
   name: string

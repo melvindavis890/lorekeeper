@@ -7,6 +7,7 @@ import type { Command } from "../shared/view"
 
 const shots = arg("--shots")
 const preview = arg("--preview")
+const laneShots = arg("--lane-shots")
 const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
@@ -16,7 +17,8 @@ app.whenReady().then(async () => {
     userData: app.getPath("userData"),
     dataDir: findData(),
     logPath: arg("--log"),
-    inventoryPath: arg("--inventory")
+    inventoryPath: arg("--inventory"),
+    network: arg("--offline") ? false : undefined
   })
   const main = createMain()
   const dps = createOverlay("dps", 300, 168)
@@ -68,11 +70,19 @@ app.whenReady().then(async () => {
     dps.hide()
     buffs.hide()
   }
-  if (preview || shots) {
+  if (preview || shots || laneShots) {
     await loaded(main)
     await host.whenIdle()
+    await host.whenHistoryIdle()
     await delay(500)
     if (preview) await previewShots(main, preview)
+    if (laneShots) {
+      try {
+        await captureLane(main, laneShots)
+      } catch (err) {
+        console.error(err)
+      }
+    }
     if (shots) {
       const deadline = Date.now() + 20000
       while (Date.now() < deadline) {
@@ -150,6 +160,40 @@ async function previewShots(main: BrowserWindow, dir: string) {
     await delay(400)
     const image = await main.webContents.capturePage()
     writeFileSync(path.join(dir, `preview-${tab}.png`), image.toPNG())
+  }
+}
+
+async function captureLane(main: BrowserWindow, dir: string) {
+  mkdirSync(dir, { recursive: true })
+  for (const theme of ["dark", "light"] as const) {
+    await main.webContents.executeJavaScript(`window.__hideTip?.()`)
+    await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })}).then(function () {})`)
+    await delay(300)
+    await main.webContents.executeJavaScript(`window.__showTab("raids")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0; var row = document.querySelector("[data-defeated='true']"); if (row) row.scrollIntoView({block:"center"})`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-raids.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showEpicPane("sky")`)
+    await delay(250)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0; var skyChip = document.querySelector(".chip.reward") || document.querySelector(".chip"); if (skyChip) { skyChip.classList.add("open"); skyChip.scrollIntoView({block:"center"}) }`)
+    await delay(150)
+    writeFileSync(path.join(dir, `${theme}-sky.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showTab("leveling")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0`)
+    writeFileSync(path.join(dir, `${theme}-leveling.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showTab("loot")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0`)
+    await main.webContents.executeJavaScript(`window.__hoverItem("A Giant Blood Sac")`)
+    await delay(300)
+    writeFileSync(path.join(dir, `${theme}-item-tooltip.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__hideTip?.()`)
+    await main.webContents.executeJavaScript(`window.__openSwitcher(true)`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-switcher.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__openSwitcher(false)`)
   }
 }
 

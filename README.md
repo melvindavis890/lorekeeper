@@ -6,7 +6,7 @@ EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekee
 
 The code is MIT, copyright the project authors. See `LICENSE`.
 
-Spell lists, ranks, buff stacking, epic steps, proc notes, and buff log lines are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. Official Daybreak pages were used for reward names, the level cap, Reincarnation, and patch notes. Patch-note text is fetched on your machine and is not bundled.
+Spell lists, ranks, buff stacking, epic steps, proc notes, buff log lines, raid targets, Plane of Sky tests, alternate advancement notes, and item uses are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. See `NOTICE`. Official Daybreak pages were used for reward names, the level cap, Reincarnation, and patch notes. Patch-note text is fetched on your machine and is not bundled.
 
 Lorekeeper is an original program. [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers was the inspiration for a desktop log tracker. None of its code, text, assets, or name are used here.
 
@@ -64,7 +64,15 @@ Procs are inferred when the log never says the word. A spell you cast is not a p
 
 Leveling covers all 16 classes. Lorekeeper picks the three classes from a `/who` row for this character, then from spells cast and a spellbook export. An invocation such as Inversion is shown on its own line, not as a class. Settings can override the three classes. The quick-buff list is the best buff on each stacking line at the current level. Buffs that would replace one of those in the next five levels are under Upgrades coming. Buffs with no stacking line stay under Stacking unknown. Berserker, Monk, Rogue, and Warrior have skills, disciplines, and poisons instead of spells. A melee-only trio leaves the buff list empty on purpose. Ranks run from 0 to 11.
 
-The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the time it was exported. Optional steps and finished steps stay collapsed. The next step is at the top, with how many of its items you already have.
+The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the time it was exported. Optional steps and finished steps stay collapsed. The next step is at the top, with how many of its items you already have. Plane of Sky, inside that tab, lists every class test and matches the turn-ins to the same inventory. Your classes are the default filter. Closest to done sorts the list. A chip names the drop and, when the wiki table has them, the stats.
+
+The Raids tab lists every Classic and Kunark target in the wiki file, grouped by era and zone. A slain line counts when the name matches the file. The tier badge is the zone suffix, such as `4 (Refined)`. The header is how many of the 45 are defeated.
+
+Leveling charts level over time and cumulative AA earned. A class swap that changes the reported level is a dashed break. Earned, spent, and unspent come from the ability-point lines.
+
+Hover an item in Loot or Inventory for the quests, quest giver, and recipes in the item file, plus the wiki page. The file is read the first time you hover.
+
+The header lists every `eqlog_Name_server.txt` in the log folder. Choosing one re-reads that character's log and inventory. Classes, epic checkmarks, and the level override stay with that character.
 
 ![Epics matched to an inventory export](docs/screenshots/dark-epics.png)
 
@@ -91,6 +99,10 @@ The overlays are always on top. Buff timers count from the cast or the land line
 | `data/procs.json` | CC BY-SA 4.0 for wiki text | Weapon procs, invocations, exaltation lines, and buff-granted procs |
 | `data/epics.json` | CC BY-SA 4.0 | Epic steps for all 16 classes |
 | `data/reincarnation.json` | Daybreak and wiki facts | What Reincarnation resets, and what is still unverified |
+| `data/raid_targets.json` | CC BY-SA 4.0 | 45 Classic and Kunark raid targets. Velious is excluded in the file |
+| `data/sky_tests.json` | CC BY-SA 4.0 | 95 Plane of Sky class tests |
+| `data/aa.json` | CC BY-SA 4.0 | Ability-point log templates and the wiki AA list |
+| `data/item_uses.json` | CC BY-SA 4.0 | Items mapped to quests, quest givers, and recipes |
 
 `loadout.py` is a reference for the buff picker and is not shipped.
 

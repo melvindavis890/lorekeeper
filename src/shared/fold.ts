@@ -1,5 +1,7 @@
+import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
+import { knownRaidName, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
 import { describeZone, namedMatch, zoneLabel, type ZoneHit } from "./zones"
 
@@ -21,6 +23,10 @@ export interface HistorySlice {
   invocation: string | null
   casts: string[]
   buffRanks: [string, number][]
+  zoneMarks: ZoneMark[]
+  raidMentions: RaidMention[]
+  levelMarks: LevelMark[]
+  aaMarks: AaMark[]
 }
 
 export interface ProcRule {
@@ -209,6 +215,10 @@ export class Session {
   coinCopper = 0
   loot: LootRow[] = []
   alerts: string[] = []
+  zoneMarks: ZoneMark[] = []
+  raidMentions: RaidMention[] = []
+  levelMarks: LevelMark[] = []
+  aaMarks: AaMark[] = []
   casts = new Set<string>()
   /** Highest rank the player has cast for a buff, keyed by spellKey. */
   buffRanks = new Map<string, number>()
@@ -264,7 +274,11 @@ export class Session {
       stance: this.stance,
       invocation: this.invocation,
       casts: [...this.casts],
-      buffRanks: [...this.buffRanks.entries()]
+      buffRanks: [...this.buffRanks.entries()],
+      zoneMarks: this.zoneMarks.map((mark) => ({ ...mark })),
+      raidMentions: this.raidMentions.map((mark) => ({ ...mark })),
+      levelMarks: this.levelMarks.map((mark) => ({ ...mark, classes: [...mark.classes] })),
+      aaMarks: this.aaMarks.map((mark) => ({ ...mark }))
     }
   }
 
@@ -294,6 +308,10 @@ export class Session {
     if (!this.zone && slice.zone) this.zone = slice.zone
     if (!this.stance && slice.stance) this.stance = slice.stance
     if (!this.invocation && slice.invocation) this.invocation = slice.invocation
+    if (slice.zoneMarks?.length) this.zoneMarks = [...slice.zoneMarks, ...this.zoneMarks]
+    if (slice.raidMentions?.length) this.raidMentions = [...slice.raidMentions, ...this.raidMentions]
+    if (slice.levelMarks?.length) this.levelMarks = [...slice.levelMarks, ...this.levelMarks]
+    if (slice.aaMarks?.length) this.aaMarks = [...slice.aaMarks, ...this.aaMarks]
   }
 
   private notProcs: Set<string>
@@ -330,6 +348,7 @@ export class Session {
     if (ev.kind === "zone") {
       this.closeFight()
       this.zone = ev.zone
+      this.noteZone(ev.t, ev.zone)
       return
     }
     if (ev.kind === "stance") {
@@ -357,6 +376,7 @@ export class Session {
       }
       this.previousLevel = this.level
       this.level = ev.level
+      this.noteLevel(ev.t, ev.level, this.whoClasses)
       return
     }
     if (ev.kind === "who" && this.isYou(ev.name)) {
@@ -365,6 +385,7 @@ export class Session {
         if (ev.race) this.race = ev.race
         this.whoClasses = ev.classes
         if (ev.zone) this.zone = describeZone(ev.zone)
+        if (ev.level) this.noteLevel(ev.t, ev.level, ev.classes)
       }
       return
     }
@@ -410,6 +431,14 @@ export class Session {
       }
       return
     }
+    if (ev.kind === "aa") {
+      const effect = parseAaText(ev.text, activeAaTemplates())
+      if (effect && ev.t) {
+        this.aaMarks.push({ t: ev.t, gained: effect.gained, spent: effect.spent, unspent: effect.unspent })
+        if (this.aaMarks.length > 8000) this.aaMarks.splice(0, this.aaMarks.length - 8000)
+      }
+      return
+    }
     if (ev.kind === "death") {
       const k = keyOf(ev.victim)
       const fight = this.fight
@@ -423,6 +452,10 @@ export class Session {
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
         this.pendingXp = null
+      }
+      if (ev.t && knownRaidName(ev.victim)) {
+        this.raidMentions.push({ t: ev.t, victim: ev.victim })
+        if (this.raidMentions.length > 8000) this.raidMentions.splice(0, this.raidMentions.length - 8000)
       }
       return
     }
@@ -461,6 +494,21 @@ export class Session {
     const fight = this.fights[id - 1]
     if (!fight) return this.toDetail(this.session, "session", "Whole log")
     return this.toDetail(fight, "fight", this.summarize(fight, id).label)
+  }
+
+  private noteZone(t: number, zone: ZoneHit) {
+    if (!t) return
+    this.zoneMarks.push({ t, base: zone.base, tier: zone.tier, difficulty: zone.difficulty, scope: zone.scope })
+    if (this.zoneMarks.length > 8000) this.zoneMarks.splice(0, this.zoneMarks.length - 8000)
+  }
+
+  private noteLevel(t: number, level: number, classes: string[]) {
+    if (!t || !level) return
+    const last = this.levelMarks[this.levelMarks.length - 1]
+    const key = classKey(classes)
+    if (last && last.level === level && classKey(last.classes) === key) return
+    this.levelMarks.push({ t, level, classes: [...classes] })
+    if (this.levelMarks.length > 4000) this.levelMarks.splice(0, this.levelMarks.length - 4000)
   }
 
   private claimPet(name: string, t: number) {
