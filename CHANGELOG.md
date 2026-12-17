@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Exaltation planner for Focus, Click, Worn, and Proc effects across all three classes, with saved builds and a chase list.
+- Quest browser with tracked quests, the current zone, and loot tick-off. Old Sebilis and Veeshan's Peak keys sit with the epic steps.
+- Race unlock tracker for all 17 races, with faction bars and log lines.
+- Weekly raid lockouts, defaulting to Tuesday at 7:00 local time.
+- `windowLife` path checks follow both Windows and POSIX `path.resolve` rules.
+- The release workflow fails the job when `npm test` fails under PowerShell.
+
 ## 1.0.1
 
 - An overlay closed with Alt+F4 can be opened again from the sidebar or the tray.

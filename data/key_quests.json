@@ -1,0 +1,262 @@
+[
+  {
+    "class": "Old Sebilis Key",
+    "epic_name": "Trakanon Idol",
+    "final_reward": "Trakanon Idol",
+    "source_urls": [
+      "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest"
+    ],
+    "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
+    "steps": [
+      {
+        "n": 1,
+        "title": "Medallion of the Kunzar",
+        "npc": "a froglok forager",
+        "zone": "Trakanon's Teeth",
+        "location_hint": "Foragers wander Trakanon's Teeth. Several are usually up.",
+        "instructions": "Loot the Medallion of the Kunzar from a froglok forager in Trakanon's Teeth. Emperor Ganak takes this medallion together with the Medallion of the Nathsar.",
+        "required_items": [
+          {
+            "name": "Medallion of the Kunzar",
+            "count": 1,
+            "how_obtained": "Drops from a froglok forager in Trakanon's Teeth"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [
+          "You have looted a Medallion of the Kunzar"
+        ],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 2,
+        "title": "Medallion of the Nathsar",
+        "npc": "a froglok hunter",
+        "zone": "Trakanon's Teeth",
+        "location_hint": "Hunters wander Trakanon's Teeth. Several are usually up.",
+        "instructions": "Loot the Medallion of the Nathsar from a froglok hunter in Trakanon's Teeth.",
+        "required_items": [
+          {
+            "name": "Medallion of the Nathsar",
+            "count": 1,
+            "how_obtained": "Drops from a froglok hunter in Trakanon's Teeth"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [
+          "You have looted a Medallion of the Nathsar"
+        ],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 3,
+        "title": "Turn in both medallions",
+        "npc": "Emperor Ganak",
+        "zone": "Trakanon's Teeth",
+        "location_hint": "South of the Swamp of No Hope zone line, keep the wall on your right, then follow the passage to the red throne.",
+        "instructions": "Give the Medallion of the Kunzar and the Medallion of the Nathsar to Emperor Ganak. He is indifferent. He returns the Trakanon Idol, the key into Old Sebilis.",
+        "required_items": [
+          {
+            "name": "Medallion of the Kunzar",
+            "count": 1,
+            "how_obtained": "From a froglok forager"
+          },
+          {
+            "name": "Medallion of the Nathsar",
+            "count": 1,
+            "how_obtained": "From a froglok hunter"
+          }
+        ],
+        "reward_items": [
+          "Trakanon Idol"
+        ],
+        "reward": [
+          "Trakanon Idol"
+        ],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      }
+    ]
+  },
+  {
+    "class": "Veeshan's Peak Key",
+    "epic_name": "Defiled Key to the Peak",
+    "final_reward": "Defiled Key to the Peak",
+    "source_urls": [
+      "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest"
+    ],
+    "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
+    "steps": [
+      {
+        "n": 1,
+        "title": "Head of Troveg",
+        "npc": "Watch Captain Troveg",
+        "zone": "Karnor's Castle",
+        "location_hint": "Raid instance of Karnor's Castle.",
+        "instructions": "Loot the Head of Troveg from Watch Captain Troveg in the Karnor's Castle raid.",
+        "required_items": [
+          {
+            "name": "Head of Troveg",
+            "count": 1,
+            "how_obtained": "Watch Captain Troveg, Karnor's Castle raid"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 2,
+        "title": "Runic Golem Core",
+        "npc": "Protector golem",
+        "zone": "Karnor's Castle",
+        "location_hint": "The chest after the Protector golem in the raid instance.",
+        "instructions": "Kill the Protector golem in the Karnor's Castle raid and loot the Runic Golem Core from the chest.",
+        "required_items": [
+          {
+            "name": "Runic Golem Core",
+            "count": 1,
+            "how_obtained": "Chest after the Protector golem, Karnor's Castle raid"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 3,
+        "title": "Blackened Crystal Heart",
+        "npc": "Drusella Sathir",
+        "zone": "Karnor's Castle",
+        "location_hint": "Last boss of the Karnor's Castle raid.",
+        "instructions": "Loot the Blackened Crystal Heart from Drusella Sathir in the Karnor's Castle raid. It is combined later with the Drolvarg Disguise.",
+        "required_items": [
+          {
+            "name": "Blackened Crystal Heart",
+            "count": 1,
+            "how_obtained": "Drusella Sathir, Karnor's Castle raid"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 4,
+        "title": "Drolvarg Disguise",
+        "npc": "Packleader Tomar",
+        "zone": "Tomar's Terrorfields",
+        "location_hint": "Iksar need a sneak class in the trio: Bard, Monk, Ranger, or Rogue.",
+        "instructions": "Give the Head of Troveg and the Runic Golem Core to Packleader Tomar. He returns a Drolvarg Disguise. An Iksar needs Bard, Monk, Ranger, or Rogue in the trio to sneak this hand-in.",
+        "required_items": [
+          {
+            "name": "Head of Troveg",
+            "count": 1,
+            "how_obtained": "Watch Captain Troveg"
+          },
+          {
+            "name": "Runic Golem Core",
+            "count": 1,
+            "how_obtained": "Protector golem chest"
+          }
+        ],
+        "reward_items": [
+          "Drolvarg Disguise"
+        ],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 5,
+        "title": "Trakanon's Tooth",
+        "npc": "Trakanon",
+        "zone": "Old Sebilis",
+        "location_hint": "Trakanon's raid instance. The Trakanon Idol opens Old Sebilis.",
+        "instructions": "Loot Trakanon's Tooth from Trakanon. The wiki lists it as a 1H piercing weapon usable by Warrior, Ranger, Shadow Knight, Bard, Rogue, Shaman, Necromancer, Wizard, Magician, Enchanter, and Beastlord.",
+        "required_items": [
+          {
+            "name": "Trakanon's Tooth",
+            "count": 1,
+            "how_obtained": "Trakanon, Old Sebilis raid"
+          }
+        ],
+        "reward_items": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 6,
+        "title": "Key to the Peak",
+        "npc": "Emperor Ganak",
+        "zone": "Trakanon's Teeth",
+        "location_hint": "The same throne room as the Sebilis medallion turn-in.",
+        "instructions": "Give Trakanon's Tooth to Emperor Ganak. He returns the key to the Peak (also called the Uncorrupted Key to Veeshan's Peak on the wiki page).",
+        "required_items": [
+          {
+            "name": "Trakanon's Tooth",
+            "count": 1,
+            "how_obtained": "Trakanon"
+          }
+        ],
+        "reward_items": [
+          "Key to the Peak"
+        ],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      },
+      {
+        "n": 7,
+        "title": "Defiled Key to the Peak",
+        "npc": "Emperor Ganak",
+        "zone": "Trakanon's Teeth",
+        "location_hint": "Combine inside the Key to the Peak.",
+        "instructions": "Combine the Drolvarg Disguise and the Blackened Crystal Heart inside the Key to the Peak. The result is the Defiled Key to the Peak, and you keep the Drolvarg Disguise. The defiled key opens Veeshan's Peak.",
+        "required_items": [
+          {
+            "name": "Drolvarg Disguise",
+            "count": 1,
+            "how_obtained": "Packleader Tomar"
+          },
+          {
+            "name": "Blackened Crystal Heart",
+            "count": 1,
+            "how_obtained": "Drusella Sathir"
+          },
+          {
+            "name": "Key to the Peak",
+            "count": 1,
+            "how_obtained": "Emperor Ganak, for Trakanon's Tooth"
+          }
+        ],
+        "reward_items": [
+          "Defiled Key to the Peak"
+        ],
+        "reward": [
+          "Defiled Key to the Peak"
+        ],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Sebilis_and_Veeshan%27s_Peak_Key_Quest",
+        "source_type": "EQL wiki"
+      }
+    ]
+  }
+]

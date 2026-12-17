@@ -25,8 +25,12 @@ export function planOverlayClose(opts: { quitting: boolean; closingForApp: boole
 }
 
 /** Electron rejects a relative userData path. Absolute paths stay absolute. */
-export function resolveUserDataPath(input: string, from = process.cwd()): string {
-  return path.resolve(from, input)
+export function resolveUserDataPath(
+  input: string,
+  from = process.cwd(),
+  resolve: (from: string, to: string) => string = path.resolve
+): string {
+  return resolve(from, input)
 }
 
 /** A second launch focuses the main window, not an always-on-top overlay. */

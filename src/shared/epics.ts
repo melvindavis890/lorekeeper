@@ -49,7 +49,15 @@ export interface StepProgress {
   items: ItemHold[]
   ready: boolean
   done: boolean
+  /** True when loot or inventory covered the step and the player has not held it off. */
+  auto?: boolean
   logHits: string[]
+}
+
+export interface LootTick {
+  item: string
+  count: number
+  disposition: "kept" | "sold" | "depot" | "collections"
 }
 
 const ALIASES: [string, string][] = [
@@ -163,6 +171,17 @@ export function softHintMatch(hint: string, line: string): boolean {
   return item.length >= 8 && l.includes(item)
 }
 
+/** Kept, depot, and collection loot. A sale does not count, and a fuzzy name does not tick a step. */
+export function lootCount(name: string, loot: LootTick[]): number {
+  let total = 0
+  for (const row of loot) {
+    if (row.disposition === "sold") continue
+    const how = matchItemName(name, row.item)
+    if (how === "exact" || how === "alias") total += row.count > 0 ? row.count : 1
+  }
+  return total
+}
+
 export function progressFor(
   guide: EpicGuide,
   items: InventoryItem[],
@@ -187,6 +206,37 @@ export function progressFor(
       done: Boolean(done[String(step.n)]),
       logHits
     }
+  })
+}
+
+/**
+ * Inventory still counts. Loot lines fill a gap when the export is older than the drop.
+ * Marking a step not done holds the automatic tick off until the player marks it done again.
+ */
+export function progressWithLoot(
+  guide: EpicGuide,
+  items: InventoryItem[],
+  loot: LootTick[],
+  done: Record<string, boolean>,
+  holdOff: Record<string, boolean>,
+  recentLines: string[]
+): StepProgress[] {
+  return progressFor(guide, items, done, recentLines).map((row) => {
+    const holds = row.items.map((hold) => {
+      const looted = lootCount(hold.name, loot)
+      if (looted <= hold.have) return hold
+      return {
+        ...hold,
+        have: looted,
+        match: hold.match === "none" ? "exact" as const : hold.match,
+        places: [...hold.places, "Looted"]
+      }
+    })
+    const ready = stepReady(holds)
+    const manual = Boolean(done[String(row.step.n)])
+    const suppressed = Boolean(holdOff[String(row.step.n)])
+    const auto = ready && holds.length > 0 && !manual && !suppressed
+    return { ...row, items: holds, ready, done: manual || auto, auto }
   })
 }
 

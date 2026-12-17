@@ -21,6 +21,7 @@ import {
 import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
+import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
@@ -32,7 +33,8 @@ let breakdownScope: "fight" | "zone" = "fight"
 let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
-let epicPane: "steps" | "sky" = "steps"
+let epicPane: "steps" | "sky" | "keys" = "steps"
+let raidFilter: "all" | "open" | "locked" = "all"
 let skyScope: "mine" | "all" = "mine"
 let skyOrder: "closest" | "class" = "closest"
 let switcherOpen = false
@@ -119,7 +121,7 @@ window.addEventListener("keydown", (event) => {
 })
 
 window.__showEpicPane = (next: string) => {
-  if (next === "sky" || next === "steps") {
+  if (next === "sky" || next === "steps" || next === "keys") {
     epicPane = next
     tab = "epics"
     render()
@@ -385,8 +387,11 @@ function sectionBody(s: Snapshot): HTMLElement {
     procs,
     leveling,
     epics,
+    quests: (row) => questView(row, send, render),
     inventory,
+    exaltations: (row) => exaltationView(row, send, render),
     raids,
+    races: (row) => raceView(row, send, render),
     loot,
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
@@ -820,7 +825,31 @@ function epics(s: Snapshot): HTMLElement {
     epicPane = "sky"
     render()
   }, epicPane === "sky" ? "primary" : "ghost"))
+  sub.append(button("Kunark keys", () => {
+    epicPane = "keys"
+    render()
+  }, epicPane === "keys" ? "primary" : "ghost"))
   wrap.append(sub)
+  if (epicPane === "keys") {
+    wrap.append(el("p", "faint", "Old Sebilis and Veeshan's Peak keys, from the EverQuest Legends Wiki. Loot lines tick a step when every item on it has dropped, and Mark done still works."))
+    if (!s.kunarkKeys.length) wrap.append(el("p", "", "The key quest file is not loaded."))
+    for (const guide of s.kunarkKeys) {
+      const card = el("article", "card")
+      card.append(el("h2", "", `${guide.className} · ${guide.epicName}`))
+      const next = guide.steps.find((step) => !step.done)
+      if (next) card.append(stepBlock(guide.className, next))
+      else card.append(el("p", "", "Every step is marked done."))
+      const rest = guide.steps.filter((step) => step !== next)
+      if (rest.length) {
+        const more = el("details", "fold")
+        more.append(el("summary", "", `${rest.length} more ${rest.length === 1 ? "step" : "steps"}`))
+        for (const step of rest) more.append(stepBlock(guide.className, step))
+        card.append(more)
+      }
+      wrap.append(card)
+    }
+    return wrap
+  }
   if (epicPane === "sky") {
     wrap.append(skyPane(s))
     return wrap
@@ -1737,6 +1766,9 @@ function raids(s: Snapshot): HTMLElement {
   if (s.raids.note) head.append(el("p", "faint", s.raids.note))
   if (s.raids.credit) head.append(el("p", "faint", s.raids.credit))
   wrap.append(head)
+  wrap.append(raidWeekHeader(s, send, render, raidFilter, (next) => {
+    raidFilter = next
+  }))
   if (!s.raids.groups.length) {
     wrap.append(el("p", "", "No raid targets are loaded."))
     return wrap
@@ -1744,23 +1776,32 @@ function raids(s: Snapshot): HTMLElement {
   for (const era of s.raids.groups) {
     const block = el("section", "stack")
     block.append(el("h2", "", era.era))
+    let any = false
     for (const zone of era.zones) {
+      const bosses = zone.targets.filter((target) => target.role !== "mini" && weekKeeps(s, target.id, raidFilter))
+      const minis = zone.targets.filter((target) => target.role === "mini" && weekKeeps(s, target.id, raidFilter))
+      if (!bosses.length && !minis.length) continue
+      any = true
       const card = el("article", "card")
-      const bosses = zone.targets.filter((target) => target.role !== "mini")
-      const minis = zone.targets.filter((target) => target.role === "mini")
       const slain = slainNameCount(bosses)
       const marked = bosses.filter((target) => target.kills > 0).length
       const kicker = marked === slain ? `${zone.zone} · ${slain} / ${bosses.length}` : `${zone.zone} · ${slain} slain · ${bosses.length} targets`
       card.append(el("p", "kicker", kicker))
-      for (const target of bosses) card.append(raidRow(target))
+      for (const target of bosses) {
+        card.append(raidRow(target))
+        card.append(raidLockLine(s, target.id, send))
+      }
       if (minis.length) {
         const miniSlain = slainNameCount(minis)
         card.append(el("p", "kicker", `Mini-bosses · ${miniSlain} / ${minis.length}`))
-        for (const target of minis) card.append(raidRow(target))
+        for (const target of minis) {
+          card.append(raidRow(target))
+          card.append(raidLockLine(s, target.id, send))
+        }
       }
       block.append(card)
     }
-    wrap.append(block)
+    if (any) wrap.append(block)
   }
   return wrap
 }

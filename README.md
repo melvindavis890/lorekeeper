@@ -14,10 +14,13 @@ EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekee
 - **Fight timeline and zone view.** The selected fight on one timeline, with a lane per skill or spell and one for your pet. Filled marks are hits, and hollow marks are misses and resists. Scroll to zoom, drag to pan, and use **Fit**. The ability table adds miss %, resist %, min–max hit, crits, and damage-shield damage. **Zone overall** covers the whole current zone visit, and an **Event log** lists the fight's lines.
 - **Procs.** Procs from weapons, items, exaltations, invocations, and buffs (for example Puma Maw from Spirit of the Puma), with counts, rates, and damage or healing share.
 - **Leveling.** Your three classes and level, current and upcoming spells, and a recommended buff loadout with upgrades coming and stacking unknown groups. It also charts level over time and AA over time.
-- **Epics and Plane of Sky.** Epic quest steps for all 16 classes, matched against your inventory export. The **Plane of Sky** section lists every class's Sky tests and how close each one is to done.
+- **Epics and Plane of Sky.** Epic quest steps for all 16 classes, matched against your inventory export and loot lines. The **Plane of Sky** section lists every class's Sky tests. **Kunark keys** tracks the Old Sebilis and Veeshan's Peak key quests.
+- **Quests.** Pin quests, see quests for the current zone, and search the wiki quest index by zone, quest giver, and item.
+- **Exaltations.** A planner for Focus, Click, Worn, and Proc exaltations across all three classes, with saved builds and a chase list.
+- **Races.** All 17 race unlocks, with faction bars, hand-ins, and mobs.
 - **Inventory.** A view of your latest inventory export: worn slots and their augments, bags, bank, and the other groups, with search. Refresh it in game with `/outputfile inventory`.
 - **Loot.** Drops, sales, depot moves, and collection turn-ins. Hover an item for wiki details and the quests, turn-ins, or recipes that use it.
-- **Raids.** Classic and Rulers of Kunark raid targets grouped by era and zone, with kill tracking from "has been slain" lines and the instance tier.
+- **Raids.** Classic and Rulers of Kunark raid targets grouped by era and zone, with kill tracking from "has been slain" lines, the instance tier, and a weekly Open / Locked lockout.
 - **Alerts.** Sound and speech alerts for charm break, your death, tells, buff fades, named or raid kills, low health, and custom log lines. The Alerts tab has a voice picker (default voice, rate, and pitch) and a **Preview** button. Alerts and setup can be shared as a short paste string.
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
 - **Overlays.** Always-on-top damage and buff overlays. The damage overlay switches among **Damage**, **Healing**, and **Event log**, for **Fight** or **Zone**.
@@ -97,7 +100,7 @@ Wiki-derived data files are not MIT. They stay under CC BY-SA 4.0 (see below and
 
 ## Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com). That text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep these data files under that license.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com). That text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep these data files under that license.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Lorekeeper fetches them on your computer and shows only titles, dates, short excerpts, and links back to the full article, in line with Daybreak's terms for quoting. Full note text is not bundled.
 - **Daybreak pages.** Official EverQuest Legends pages were used for reward names, the level cap, and Reincarnation facts.
 - **Inspiration.** [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers inspired the idea of a desktop log tracker. None of its code, text, assets, or name are used here.

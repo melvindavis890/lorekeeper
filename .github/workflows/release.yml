@@ -19,11 +19,27 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install, test, and build
+      - name: Install dependencies
+        shell: pwsh
         run: |
           npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
           npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows packages
+        shell: pwsh
+        run: |
           npm run dist:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check the tag and write the checksum
         shell: pwsh
@@ -68,7 +84,7 @@ jobs:
 
           ## Data credits
 
-          Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the EverQuest Legends Wiki (https://eqlwiki.com). That text is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license.
+          Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the EverQuest Legends Wiki (https://eqlwiki.com). That text is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license.
 
           ## Disclaimer
 

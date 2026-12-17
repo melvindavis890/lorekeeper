@@ -13,8 +13,8 @@ import {
   type ObservedDuration
 } from "../shared/buffprocs"
 import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
-import { characterKey, cloneCharacter, defaultCharacter, type CharacterState } from "../shared/characterState"
-import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
+import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
+import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
@@ -32,6 +32,10 @@ import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shar
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
 import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
+import { catalogFromJson, chaseKey, planExaltations, type ExaltBuild, type ExaltCatalog, type ExaltKind } from "../shared/exaltations"
+import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
+import { questMatchesZone, questsFromJson, questViews, searchQuests, setQuestDone, setQuestItem, togglePin, withKeyQuests, type QuestQuery, type QuestRecord } from "../shared/quests"
+import { applyFactionLines, clearFactionOverride, followRaceLog, raceViews, racesFromJson, setFaction, setRaceStep, setRaceUnlocked, parseFactionLine, type RaceUnlock } from "../shared/races"
 import { configureRaidNames, hitsFromTimeline, raidBoard, raidTargetsFromJson, type RaidTarget } from "../shared/raids"
 import { skyFileFromJson, skyViews as buildSkyViews, type SkyTestView } from "../shared/sky"
 import { KUNARK_GAP, zoneLabel } from "../shared/zones"
@@ -89,6 +93,15 @@ interface Persisted {
   buffWarnSec: number
   lastSeenPatchEpoch: number | null
   epicDone: Record<string, Record<string, boolean>>
+  epicHoldOff: Record<string, Record<string, boolean>>
+  exaltBuilds: ExaltBuild[]
+  exaltBuild: string | null
+  exaltDismissed: string[]
+  exaltExtras: CharacterState["exaltExtras"]
+  questProgress: CharacterState["questProgress"]
+  raceBook: CharacterState["raceBook"]
+  raidMarks: Record<string, RaidMark[]>
+  raidReset: WeeklyReset
   procRules: ProcRule[]
   observed: ObservedDuration[]
   overlays: boolean
@@ -213,6 +226,14 @@ export class Host {
   private buffChoiceCache: string[] | null = null
   private shareCache: { key: string; setShare: string; setupShare: string; alertShares: Record<string, string> } | null = null
   private boundKey = ""
+  private factionLines: string[] = []
+  private questQuery: QuestQuery = { text: "", zone: "", giver: "", item: "", includeVelious: false }
+  private exaltCatalog: ExaltCatalog = { effects: [], slots: [], credit: "", rules: [] }
+  private questRecords: QuestRecord[] = []
+  private questCredit = ""
+  private keyGuides: EpicGuide[] = []
+  private raceList: RaceUnlock[] = []
+  private raceCredit = ""
   private raidTargets: RaidTarget[] = []
   private raidCredit = ""
   private raidNote = ""
@@ -315,7 +336,12 @@ export class Host {
     const logs = listLogs(this.settings.logDir)
     const levels = levelSeries(this.session.levelMarks)
     const aa = aaSeries(this.session.aaMarks)
-    const raids = raidBoard(this.raidTargets, hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions), this.raidCredit, this.raidNote)
+    const raidHits = hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions)
+    const raids = raidBoard(this.raidTargets, raidHits, this.raidCredit, this.raidNote)
+    const reset = sanitizeReset(this.settings.raidReset)
+    const week = weeklyLockouts(this.raidTargets, raidHits, this.settings.raidMarks, Date.now(), reset)
+    const questBoard = this.questBoard()
+    const raceRows = raceViews(this.raceList, applyFactionLines(this.settings.raceBook, this.raceList, this.factionLines))
     return {
       theme: this.settings.theme,
       character: this.character,
@@ -405,6 +431,15 @@ export class Host {
       zoneDetail: this.session.detail("zone"),
       ...this.alertSnapshot(),
       raids,
+      raidWeek: { resetAt: week.resetAt, nextAt: week.nextAt, day: reset.day, hour: reset.hour, minute: reset.minute, byId: week.byId },
+      kunarkKeys: this.keyViews(),
+      exaltations: this.exaltPlan(),
+      quests: questBoard,
+      races: {
+        credit: this.raceCredit,
+        note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Lorekeeper only moves a bar from faction standing lines and from what you type.",
+        rows: raceRows
+      },
       sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
       charts: {
         credit: this.aaCredit,
@@ -506,9 +541,13 @@ export class Host {
         await this.applyUpdate()
         break
       case "toggle-epic": {
-        const bag = this.settings.epicDone[cmd.className] || {}
+        const bag = { ...(this.settings.epicDone[cmd.className] || {}) }
+        const held = { ...(this.settings.epicHoldOff[cmd.className] || {}) }
         bag[String(cmd.step)] = cmd.done
+        if (cmd.done) delete held[String(cmd.step)]
+        else held[String(cmd.step)] = true
         this.settings.epicDone[cmd.className] = bag
+        this.settings.epicHoldOff[cmd.className] = held
         break
       }
       case "set-proc": {
@@ -599,6 +638,103 @@ export class Host {
         this.itemNote = await this.lookupItem(cmd.name)
         this.publish()
         return this.snapshot()
+      case "search-quests":
+        this.questQuery = {
+          text: String(cmd.text || ""),
+          zone: String(cmd.zone || ""),
+          giver: String(cmd.giver || ""),
+          item: String(cmd.item || ""),
+          includeVelious: cmd.includeVelious === true
+        }
+        break
+      case "toggle-quest-pin":
+        this.settings.questProgress = togglePin(this.settings.questProgress, cmd.id)
+        break
+      case "set-quest-done":
+        this.settings.questProgress = setQuestDone(this.settings.questProgress, cmd.id, cmd.done)
+        break
+      case "set-quest-item":
+        this.settings.questProgress = setQuestItem(this.settings.questProgress, cmd.id, cmd.name, cmd.done)
+        break
+      case "set-faction":
+        this.settings.raceBook = setFaction(this.settings.raceBook, cmd.raceId, cmd.name, cmd.value, true)
+        break
+      case "clear-faction":
+        this.settings.raceBook = clearFactionOverride(this.settings.raceBook, cmd.raceId, cmd.name)
+        break
+      case "set-race-unlocked":
+        this.settings.raceBook = setRaceUnlocked(this.settings.raceBook, cmd.raceId, cmd.unlocked)
+        break
+      case "follow-race-log":
+        this.settings.raceBook = followRaceLog(this.settings.raceBook, cmd.raceId)
+        break
+      case "set-race-step":
+        this.settings.raceBook = setRaceStep(this.settings.raceBook, cmd.raceId, cmd.stepId, cmd.done)
+        break
+      case "set-raid-reset":
+        this.settings.raidReset = sanitizeReset(cmd)
+        break
+      case "set-raid-mark": {
+        const tier = Math.round(cmd.tier)
+        if (tier < 1 || tier > 4) break
+        const marks = [...(this.settings.raidMarks[cmd.id] || []), { tier, done: cmd.done, at: Date.now() }]
+        this.settings.raidMarks = { ...this.settings.raidMarks, [cmd.id]: marks }
+        break
+      }
+      case "save-exalt-build": {
+        const name = cmd.name.trim()
+        if (!name) break
+        const plan = this.exaltPlan()
+        const classes = this.activeClasses()
+        const build: ExaltBuild = {
+          name,
+          classes: [classes[0] || "", classes[1] || "", classes[2] || ""],
+          picks: plan.picks.filter((pick) => pick.effectId).map((pick) => ({
+            slotKey: pick.slotKey,
+            kind: pick.kind,
+            effectId: pick.effectId,
+            sourceItem: pick.sourceItem
+          }))
+        }
+        this.settings.exaltBuilds = [...this.settings.exaltBuilds.filter((row) => row.name.toLowerCase() !== name.toLowerCase()), build]
+        this.settings.exaltBuild = name
+        break
+      }
+      case "delete-exalt-build":
+        this.settings.exaltBuilds = this.settings.exaltBuilds.filter((row) => row.name !== cmd.name)
+        if (this.settings.exaltBuild === cmd.name) this.settings.exaltBuild = null
+        break
+      case "use-exalt-build":
+        this.settings.exaltBuild = this.settings.exaltBuilds.some((row) => row.name === cmd.name) ? cmd.name : null
+        break
+      case "reset-exalt-plan":
+        this.settings.exaltBuild = null
+        break
+      case "set-exalt-pick": {
+        const kind = cmd.kind as ExaltKind
+        if (!["focus", "click", "worn", "proc"].includes(kind)) break
+        const classes = this.activeClasses()
+        const name = this.settings.exaltBuild || "Custom"
+        const existing = this.settings.exaltBuilds.find((row) => row.name === name)
+        const picks = (existing?.picks || this.exaltPlan().picks.filter((pick) => pick.effectId).map((pick) => ({
+          slotKey: pick.slotKey,
+          kind: pick.kind,
+          effectId: pick.effectId,
+          sourceItem: pick.sourceItem
+        }))).filter((pick) => !(pick.slotKey === cmd.slotKey && pick.kind === kind))
+        picks.push({ slotKey: cmd.slotKey, kind, effectId: cmd.effectId, sourceItem: cmd.sourceItem })
+        const build: ExaltBuild = { name, classes: [classes[0] || "", classes[1] || "", classes[2] || ""], picks }
+        this.settings.exaltBuilds = [...this.settings.exaltBuilds.filter((row) => row.name !== name), build]
+        this.settings.exaltBuild = name
+        break
+      }
+      case "dismiss-chase":
+        this.settings.exaltDismissed = [...this.settings.exaltDismissed, chaseKey({ item: cmd.item, kind: cmd.kind as ExaltKind, slot: cmd.slot })]
+        break
+      case "add-chase":
+        if (!cmd.item.trim()) break
+        this.settings.exaltExtras = [...this.settings.exaltExtras, { item: cmd.item.trim(), url: cmd.url, effect: cmd.effect, slot: "", kind: "", zone: "", manual: true }]
+        break
       default:
         break
     }
@@ -793,6 +929,7 @@ export class Host {
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.recentLines = []
+    this.factionLines = []
     this.recentCasts = []
     this.castCounts = new Map()
     this.berserk = null
@@ -1185,6 +1322,7 @@ export class Host {
       this.timers.onLandLine(body, t)
       this.onBerserkLine(body, t)
       if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
+      if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
       if (alert) this.considerAlert(body, null)
       return
     }
@@ -1456,7 +1594,7 @@ export class Host {
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
-      const steps = progressFor(guide, this.inventoryItems, done, this.recentLines)
+      const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, this.recentLines)
       classes.push({
         className,
         epicName: guide.epic_name,
@@ -1486,13 +1624,88 @@ export class Host {
     return { credit: EPIC_CREDIT, note: this.epicNote, classes }
   }
 
+  private keyViews(): Snapshot["kunarkKeys"] {
+    return this.keyGuides.map((guide) => this.guideView(guide))
+  }
+
+  private guideView(guide: EpicGuide): Snapshot["epics"]["classes"][number] {
+    const done = this.settings.epicDone[guide.class] || {}
+    const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[guide.class] || {}, this.recentLines)
+    return {
+      className: guide.class,
+      epicName: guide.epic_name,
+      reward: guide.final_reward,
+      unverified: steps.filter((row) => !row.step.verified).length,
+      steps: steps.map((row) => ({
+        n: row.step.n,
+        title: row.step.title,
+        npc: row.step.npc,
+        zone: row.step.zone,
+        instructions: row.step.instructions,
+        verified: row.step.verified,
+        ready: row.ready,
+        done: row.done,
+        logHits: row.logHits,
+        items: row.items.map((item) => ({
+          name: item.name,
+          need: item.need,
+          have: item.have,
+          places: item.places,
+          match: item.match,
+          how: item.how
+        }))
+      }))
+    }
+  }
+
+  private exaltPlan() {
+    const classes = this.activeClasses()
+    const build = this.settings.exaltBuilds.find((row) => row.name === this.settings.exaltBuild) || null
+    const plan = planExaltations({
+      catalog: this.exaltCatalog,
+      items: this.inventoryItems,
+      classes,
+      build,
+      dismissed: this.settings.exaltDismissed,
+      extras: this.settings.exaltExtras
+    })
+    plan.builds = this.settings.exaltBuilds.map((row) => row.name)
+    return plan
+  }
+
+  private questBoard(): Snapshot["quests"] {
+    const all = withKeyQuests(this.questRecords, this.keyGuides)
+    const zone = this.session.zone ? zoneLabel(this.session.zone) : ""
+    const trackedIds = new Set(this.settings.questProgress.pins)
+    const tracked = questViews(all.filter((quest) => trackedIds.has(quest.id)), this.settings.questProgress, this.session.loot, this.inventoryItems)
+    const zoneQuery = { ...this.questQuery, zone: "" }
+    const currentFound = searchQuests(all.filter((quest) => questMatchesZone(quest, zone)), zoneQuery)
+    const current = questViews(currentFound.slice(0, 40), this.settings.questProgress, this.session.loot, this.inventoryItems)
+    const found = searchQuests(all, this.questQuery)
+    return {
+      credit: this.questCredit,
+      zone,
+      tracked,
+      current,
+      results: questViews(found.slice(0, 40), this.settings.questProgress, this.session.loot, this.inventoryItems),
+      resultCount: found.length,
+      query: {
+        text: this.questQuery.text || "",
+        zone: this.questQuery.zone || "",
+        giver: this.questQuery.giver || "",
+        item: this.questQuery.item || "",
+        includeVelious: this.questQuery.includeVelious === true
+      }
+    }
+  }
+
   private noteReady() {
     for (const className of this.activeClasses()) {
       if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
-      for (const row of progressFor(guide, this.inventoryItems, done, [])) {
+      for (const row of progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, [])) {
         const key = `${className}:${row.step.n}`
         if (row.ready && !row.done && !this.announced.has(key)) {
           this.announced.add(key)
@@ -1544,6 +1757,31 @@ export class Host {
 
   private loadLaneData() {
     const dir = this.opts.dataDir
+    try {
+      this.exaltCatalog = catalogFromJson(JSON.parse(readFileSync(path.join(dir, "exaltations.json"), "utf8")))
+    } catch {
+      this.exaltCatalog = { effects: [], slots: [], credit: "", rules: [] }
+    }
+    try {
+      const quests = questsFromJson(JSON.parse(readFileSync(path.join(dir, "quests.json"), "utf8")))
+      this.questRecords = quests.quests
+      this.questCredit = quests.credit
+    } catch {
+      this.questRecords = []
+    }
+    try {
+      const keys = JSON.parse(readFileSync(path.join(dir, "key_quests.json"), "utf8")) as EpicGuide[]
+      this.keyGuides = Array.isArray(keys) ? keys : []
+    } catch {
+      this.keyGuides = []
+    }
+    try {
+      const races = racesFromJson(JSON.parse(readFileSync(path.join(dir, "races.json"), "utf8")))
+      this.raceList = races.races
+      this.raceCredit = races.credit
+    } catch {
+      this.raceList = []
+    }
     try {
       const raid = raidTargetsFromJson(JSON.parse(readFileSync(path.join(dir, "raid_targets.json"), "utf8")))
       this.raidTargets = raid.targets
@@ -1613,6 +1851,14 @@ export class Host {
       levelOverride: this.settings.levelOverride,
       keepScribed: this.settings.keepScribed,
       epicDone: this.settings.epicDone,
+      epicHoldOff: this.settings.epicHoldOff,
+      exaltBuilds: this.settings.exaltBuilds,
+      exaltBuild: this.settings.exaltBuild,
+      exaltDismissed: this.settings.exaltDismissed,
+      exaltExtras: this.settings.exaltExtras,
+      questProgress: this.settings.questProgress,
+      raceBook: this.settings.raceBook,
+      raidMarks: this.settings.raidMarks,
       procRules: this.settings.procRules,
       observed: this.book.all()
     })
@@ -1627,6 +1873,14 @@ export class Host {
     this.settings.levelOverride = next.levelOverride
     this.settings.keepScribed = next.keepScribed
     this.settings.epicDone = next.epicDone
+    this.settings.epicHoldOff = next.epicHoldOff
+    this.settings.exaltBuilds = next.exaltBuilds
+    this.settings.exaltBuild = next.exaltBuild
+    this.settings.exaltDismissed = next.exaltDismissed
+    this.settings.exaltExtras = next.exaltExtras
+    this.settings.questProgress = next.questProgress
+    this.settings.raceBook = next.raceBook
+    this.settings.raidMarks = next.raidMarks
     this.settings.procRules = next.procRules
     this.settings.observed = next.observed
   }
@@ -1882,6 +2136,15 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     buffWarnSec: 20,
     lastSeenPatchEpoch: null,
     epicDone: {},
+    epicHoldOff: {},
+    exaltBuilds: [],
+    exaltBuild: null,
+    exaltDismissed: [],
+    exaltExtras: [],
+    questProgress: plannerFields(null).questProgress,
+    raceBook: {},
+    raidMarks: {},
+    raidReset: { day: 2, hour: 7, minute: 0 },
     procRules: [],
     observed: [],
     overlays: true,
@@ -1914,6 +2177,8 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     buffWarnSec: clampWarn(raw.buffWarnSec, base.buffWarnSec),
     lastSeenPatchEpoch: typeof raw.lastSeenPatchEpoch === "number" && Number.isFinite(raw.lastSeenPatchEpoch) ? raw.lastSeenPatchEpoch : null,
     epicDone,
+    ...plannerFields(raw),
+    raidReset: sanitizeReset(raw.raidReset),
     procRules: Array.isArray(raw.procRules) ? raw.procRules : [],
     observed: Array.isArray(raw.observed) ? raw.observed : [],
     overlays: typeof raw.overlays === "boolean" ? raw.overlays : base.overlays,
@@ -1957,6 +2222,7 @@ function readCharacters(value: unknown): Record<string, CharacterState> {
       levelOverride: typeof record.levelOverride === "number" ? record.levelOverride : null,
       keepScribed: record.keepScribed === "kept" || record.keepScribed === "rescribed" ? record.keepScribed : "unknown",
       epicDone: record.epicDone && typeof record.epicDone === "object" ? record.epicDone : {},
+      ...plannerFields(record),
       procRules: Array.isArray(record.procRules) ? record.procRules : [],
       observed: Array.isArray(record.observed) ? record.observed : base.observed
     })
@@ -1977,6 +2243,14 @@ function adoptSavedCharacter(settings: Persisted) {
     levelOverride: settings.levelOverride,
     keepScribed: settings.keepScribed,
     epicDone: settings.epicDone,
+    epicHoldOff: settings.epicHoldOff,
+    exaltBuilds: settings.exaltBuilds,
+    exaltBuild: settings.exaltBuild,
+    exaltDismissed: settings.exaltDismissed,
+    exaltExtras: settings.exaltExtras,
+    questProgress: settings.questProgress,
+    raceBook: settings.raceBook,
+    raidMarks: settings.raidMarks,
     procRules: settings.procRules,
     observed: settings.observed
   })

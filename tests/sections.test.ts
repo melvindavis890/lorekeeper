@@ -9,9 +9,12 @@ describe("section registry", () => {
       "Procs",
       "Leveling",
       "Epics",
+      "Quests",
       "Inventory",
+      "Exaltations",
       "Loot",
       "Raids",
+      "Races",
       "Alerts",
       "Patch Notes",
       "Settings"
@@ -24,7 +27,7 @@ describe("section registry", () => {
 
   it("maps Ctrl+1 through Ctrl+9 onto the first nine sections, and wraps with the arrows", () => {
     expect(shortcutSectionId("1")).toBe("meter")
-    expect(shortcutSectionId("9")).toBe("alerts")
+    expect(shortcutSectionId("9")).toBe("loot")
     expect(shortcutSectionId("0")).toBeNull()
     expect(moveSectionId("meter", -1)).toBe("settings")
     expect(moveSectionId("settings", 1)).toBe("meter")
