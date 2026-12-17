@@ -99,6 +99,9 @@ export type LogEvent =
   | (LogEventBase & { kind: "exaltation"; item: string; phrase: string })
   | (LogEventBase & { kind: "worn"; spell: string; base: string; rank: number | null; target?: string })
   | (LogEventBase & { kind: "rune"; amount: number })
+  /** Lane A emits this when a charm breaks. Alerts listen for it. */
+  | (LogEventBase & { kind: "charmBreak"; pet?: string; spell?: string })
+  | (LogEventBase & { kind: "tell"; from: string; message: string })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -150,6 +153,8 @@ const OVERWRITTEN = /^Your (.+?) spell on (.+?) has been overwritten\.$/
 const RUNE = /^You gain a rune for (\d+) points of absorption\.$/
 const AA_GAIN = /^You have gained (?:an|\d+) ability point(?:s|\(s\))?!/
 const AA_BUY = /^You have (?:improved|gained the ability) /
+const TELL_IN = /^(.+?) tells you, '(.*)'$/
+const TELL_IN_DQ = /^(.+?) tells you, "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
 
 const STRIKE_LANE = new Set(["Tiger Claw", "Eagle Strike", "Dragon Punch", "Tail Rake"])
@@ -213,6 +218,8 @@ export function parseLine(line: string): LogEvent | null {
   if (pet) return { ...base, kind: "pet", name: pet[1], target: pet[2], via: "tell" }
   const leader = LEADER.exec(body)
   if (leader) return { ...base, kind: "pet", name: leader[1], via: "leader" }
+  const tell = TELL_IN.exec(body) || TELL_IN_DQ.exec(body)
+  if (tell) return { ...base, kind: "tell", from: tell[1].trim(), message: tell[2] }
   if (CHAT.test(body)) return null
 
   const zone = ZONE.exec(body)

@@ -2,6 +2,7 @@ import { flattenGear, type ContainerView, type GearItem, type WornSlotView } fro
 import { CLASSES } from "../shared/spells"
 import { formatDuration, formatNumber, formatXp } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
+import { mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 
 const TABS = [
   ["meter", "Meter"],
@@ -12,6 +13,7 @@ const TABS = [
   ["inventory", "Inventory"],
   ["loot", "Loot"],
   ["patches", "Patch Notes"],
+  ["alerts", "Alerts"],
   ["settings", "Settings"]
 ] as const
 
@@ -27,6 +29,8 @@ let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 const api = window.lorekeeper
 api?.onSnapshot((next) => {
   snap = next
+  if (noteAlertDraft(next)) tab = "alerts"
+  playPending(next)
   render()
 })
 void api?.command({ type: "snapshot" })
@@ -36,6 +40,23 @@ window.__showTab = (next: string) => {
     tab = next as Tab
     render()
   }
+}
+
+window.__queueAlertImport = (text: string) => {
+  setAlertImportText(text)
+  tab = "alerts"
+  return api?.command({ type: "preview-alert-import", text })
+}
+
+window.__dismissAlertImport = () => {
+  setAlertImportText("")
+  return api?.command({ type: "preview-alert-import", text: "" })
+}
+
+window.__queueSetupImport = (text: string) => {
+  setSetupImportText(text)
+  tab = "settings"
+  return api?.command({ type: "preview-setup-import", text })
 }
 
 window.__summary = () => {
@@ -154,6 +175,7 @@ function panel(): HTMLElement {
     inventory: inventory,
     loot: loot,
     patches: patches,
+    alerts: (row) => mountAlerts(row, send),
     settings: settings
   }[tab]
   main.append(body(snap))
@@ -865,7 +887,7 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
   wrap.append(log, play)
-  page.append(wrap, about)
+  page.append(wrap, mountShareSetup(s, send), about)
   return page
 }
 
@@ -1086,5 +1108,8 @@ declare global {
     }
     __showTab?: (tab: string) => void
     __summary?: () => unknown
+    __queueAlertImport?: (text: string) => Promise<Snapshot> | undefined
+    __dismissAlertImport?: () => Promise<Snapshot> | undefined
+    __queueSetupImport?: (text: string) => Promise<Snapshot> | undefined
   }
 }

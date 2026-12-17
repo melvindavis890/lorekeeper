@@ -80,6 +80,8 @@ The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the ti
 
 The overlays are always on top. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
 
+The Alerts tab listens to the log. Charm break and your death play a sound and speak. Tells, buff fades, named and raid kills, low health, and a custom line are in the starter set and stay off until you enable them. Each rule has its own volume and a cooldown, and the master volume scales all of them. A rule, the whole set, or a setup string (alerts, volumes, overlay look, theme, and view choices) copies out as one short paste. Importing shows a preview and only adds rules. Log paths, window positions, and progress stay on this computer. The four tones are original waveforms written for Lorekeeper.
+
 ## Data
 
 | File | License | Role |
