@@ -1,0 +1,25 @@
+Location	Name	ID	Count	Slots
+Any Slot	Plain Band	2001	1	11
+Any Slot-Slot2	Empty	0	0	0
+Any Slot-Slot7	Plain Band (Exaltation)	2001	1	11
+Ear	Copper Hoop	2002	1	11
+Ear-Slot8	Copper Hoop (Exaltation)	2002	1	11
+Primary	Training Blade +5	1001	1	10
+Primary-Slot7	Training Blade (Exaltation)	1001	1	10
+General 1	Travel Satchel	2003	1	40
+General 1-Slot1	River Pebble	2004	2	11
+General 1-Slot1-Slot7	River Pebble (Exaltation)	2004	1	11
+General 1-Slot2	Ghoulbane +2	1003	1	10
+Bank1-Slot1	Bucket of Pure Water	1004	1	10
+Bank12	Sealed Flask	2005	1	11
+SharedBank1	Shared Token	2006	1	11
+SharedBank2	Empty	0	0	0
+Personal-Depot1	Blue Flower	2007	4	11
+Hoard 4	Old Coin	2008	1	11
+Held	Empty	0	0	0
+Head	Empty	0	0	0
+
+KeyRing	Name	ID
+Augmentation	Soft Cloak (Exaltation)	2009
+Equipment	Practice Sword +1	2010
+Equipment-Practice Sword +1	Practice Sword (Ornamentation)	2011

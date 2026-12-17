@@ -1,0 +1,76 @@
+import type { Snapshot } from "../shared/view"
+
+/**
+ * One entry per section. Lane branches add or replace an entry here.
+ * A placeholder has no view; the shell shows `placeholder` until that lane sets `view`.
+ * The character switcher is not a section. Call setCharacterSwitcher from the lane that owns it.
+ */
+export interface Section {
+  id: string
+  label: string
+  /** SVG path data in a 24px view box. Separate paths with a pipe. */
+  icon: string
+  /** Drawn in the bottom pin, after the scrolling section list. */
+  pinned?: boolean
+  /** Copy shown until the owning lane sets `view` and removes this note. */
+  placeholder?: string
+  view?: (snap: Snapshot) => unknown
+}
+
+export const SIDEBAR_STORAGE_KEY = "lorekeeper-sidebar"
+
+export const SECTIONS: Section[] = [
+  { id: "meter", label: "Meter", icon: "M5 19 V11|M10 19 V6|M15 19 V13|M20 19 V8" },
+  { id: "breakdown", label: "Breakdown", icon: "M4 6 h16|M4 12 h10|M4 18 h13|M16 11 v8" },
+  { id: "procs", label: "Procs", icon: "M13 2 L5 13 h6 l-1 9 9-12 h-6 z" },
+  { id: "leveling", label: "Leveling", icon: "M3 20 h6 v-5 h5 V10 h6 V5" },
+  { id: "epics", label: "Epics", icon: "M12 3 l8 9 -8 9 -8 -9 z" },
+  { id: "inventory", label: "Inventory", icon: "M6 8 h12 v12 H6 z|M9 8 V7 a3 3 0 0 1 6 0 v1" },
+  { id: "loot", label: "Loot", icon: "M12 4 l7 4 v8 l-7 4 -7 -4 V8 z|M12 4 v16" },
+  {
+    id: "raids",
+    label: "Raids",
+    icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6",
+    placeholder: "Raid targets will be listed here."
+  },
+  {
+    id: "alerts",
+    label: "Alerts",
+    icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0",
+    placeholder: "Sound alerts will be listed here."
+  },
+  { id: "patches", label: "Patch Notes", icon: "M7 3 h7 l5 5 v13 H7 z|M14 3 v5 h5" },
+  { id: "settings", label: "Settings", icon: "M12 8 a4 4 0 1 0 0.01 0|M12 3 v2.5|M12 18.5 V21|M3 12 h2.5|M18.5 12 H21|M5.8 5.8 l1.8 1.8|M16.4 16.4 l1.8 1.8|M18.2 5.8 l-1.8 1.8|M7.6 16.4 l-1.8 1.8", pinned: true }
+]
+
+let characterSwitcher: ((snap: Snapshot) => unknown) | null = null
+
+/** Lane C fills this. The shell calls it on every render into #character-switcher. */
+export function setCharacterSwitcher(view: (snap: Snapshot) => unknown) {
+  characterSwitcher = view
+}
+
+export function characterSwitcherView(): ((snap: Snapshot) => unknown) | null {
+  return characterSwitcher
+}
+
+/** Scrolling sections first, then the pinned ones, top to bottom. */
+export function navOrder(sections: Section[] = SECTIONS): Section[] {
+  return [...sections.filter((section) => !section.pinned), ...sections.filter((section) => section.pinned)]
+}
+
+/** Ctrl+1 through Ctrl+9 select the first nine sections that are not pinned. */
+export function shortcutSectionId(key: string, sections: Section[] = SECTIONS): string | null {
+  if (!/^[1-9]$/.test(key)) return null
+  const index = Number(key) - 1
+  const main = sections.filter((section) => !section.pinned)
+  return main[index]?.id ?? null
+}
+
+export function moveSectionId(currentId: string, direction: -1 | 1, sections: Section[] = SECTIONS): string {
+  const order = navOrder(sections)
+  if (!order.length) return currentId
+  const index = order.findIndex((section) => section.id === currentId)
+  const start = index < 0 ? 0 : index
+  return order[(start + direction + order.length) % order.length].id
+}

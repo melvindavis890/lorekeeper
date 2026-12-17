@@ -1,0 +1,13 @@
+# Releasing Lorekeeper
+
+Lorekeeper versions follow `package.json`. The copy shown in the app is `APP_VERSION` in `src/shared/version.ts`, and the two must match.
+
+1. Put the release changes on `main`, including `.github/workflows/release.yml`.
+2. Tag that commit `vX.Y.Z`, the same version as `package.json`.
+3. Push the tag. GitHub Actions runs the tests, builds on Windows, and publishes `Lorekeeper.exe`, `Lorekeeper-Setup.exe`, and a SHA256 file for each.
+
+`Lorekeeper-Setup.exe` installs for the current user. It does not ask for an administrator password, and it adds a Start menu shortcut and a desktop shortcut. `Lorekeeper.exe` remains the portable build.
+
+The app checks `https://api.github.com/repos/melvindavis890/lorekeeper/releases/latest` with no token. A portable copy downloads `Lorekeeper.exe`, checks it against `Lorekeeper.exe.sha256`, and replaces that exe after the current process exits. An installed copy downloads `Lorekeeper-Setup.exe`, checks `Lorekeeper-Setup.exe.sha256`, and runs the installer quietly. Settings and the log choice stay in the user data folder, not in the exe.
+
+If the new build does not start, the helper puts the previous exe back. Offline checks, rate limits, and a repo with no release stay quiet.

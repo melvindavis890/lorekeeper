@@ -1,0 +1,200 @@
+import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
+import type { HistoryMode } from "./history"
+import type { InventoryLayout } from "./inventoryLayout"
+import type { RecipientLoadout } from "./loadout"
+import type { MeleeClassView } from "./melee"
+import type { PatchCard } from "./patchNotes"
+import type { UpdateStatus } from "./update"
+import type { LiveBuff } from "./buffprocs"
+
+export const DEFAULT_LOG_DIR =
+  "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
+
+export const DISCLAIMER =
+  "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not affiliated with Daybreak."
+
+export interface LogChoice {
+  path: string
+  character: string
+  server: string
+  mtime: number
+}
+
+export interface SpellView {
+  name: string
+  className: string
+  level: number
+  type: string
+  yourRank: number | null
+  rankLabel: string | null
+  higher: string
+  usableFrom: string | null
+  duration: string | null
+  durationDetail: string | null
+  scribed: boolean | null
+}
+
+export interface EpicItemView {
+  name: string
+  need: number
+  have: number
+  places: string[]
+  match: string
+  how: string
+}
+
+export interface EpicStepView {
+  n: number
+  title: string
+  npc: string
+  zone: string
+  instructions: string
+  verified: boolean
+  ready: boolean
+  done: boolean
+  logHits: string[]
+  items: EpicItemView[]
+}
+
+export interface EpicClassView {
+  className: string
+  epicName: string
+  reward: string
+  unverified: number
+  steps: EpicStepView[]
+}
+
+export interface BuffView extends LiveBuff {
+  warn: boolean
+}
+
+export interface PatchView extends PatchCard {
+  startDateEpoch: number
+  isNew: boolean
+}
+
+export interface Snapshot {
+  theme: "dark" | "light"
+  character: string
+  server: string | null
+  logPath: string | null
+  logDir: string
+  logs: LogChoice[]
+  followNewest: boolean
+  reading: boolean
+  progress: number
+  truncated: boolean
+  history: HistoryMode
+  historyLoading: boolean
+  historyProgress: number
+  appVersion: string
+  updateCheck: boolean
+  updateStatus: UpdateStatus
+  updateVersion: string | null
+  updateNotes: string | null
+  updateDetail: string | null
+  updateDismissed: boolean
+  zone: string
+  zoneNote: string
+  kunark: boolean
+  stance: string | null
+  invocation: string | null
+  level: number | null
+  levelUsed: number
+  reincarnated: boolean
+  race: string | null
+  classes: [string, string, string]
+  classSource: "auto" | "manual"
+  detectedClasses: string[]
+  whoClasses: string[]
+  loadoutMode: "single" | "group"
+  groupRecipient: string
+  keepScribed: "unknown" | "kept" | "rescribed"
+  buffWarnSec: number
+  coin: string
+  alerts: string[]
+  inventoryPath: string | null
+  inventoryName: string | null
+  inventoryWhen: string | null
+  inventoryAgeHours: number | null
+  inventoryStale: boolean
+  inventoryCount: number
+  inventoryPrompt: string | null
+  gear: InventoryLayout | null
+  spellbooks: string[]
+  live: boolean
+  fileLive: boolean
+  berserk: "innate" | null
+  selected: number | "session"
+  meter: Detail
+  session: { dps: number; damage: number; healing: number; duration: number; kills: number; xpPct: number }
+  fights: FightSummary[]
+  fightCount: number
+  logProcs: ProcRow[]
+  buffs: BuffView[]
+  loot: LootRow[]
+  leveling: {
+    pending: string[]
+    included: string[]
+    credit: string
+    missing: string[]
+    current: SpellView[]
+    upcoming: SpellView[]
+    loadout: RecipientLoadout
+    upgrades: RecipientLoadout["recommended"]
+    rankNote: string
+    melee: MeleeClassView[]
+    emptyBuffs: boolean
+    gaps: string[]
+  }
+  epics: {
+    credit: string
+    note: string | null
+    classes: EpicClassView[]
+  }
+  patches: {
+    credit: string
+    timeNote: string
+    error: string | null
+    loading: boolean
+    cards: PatchView[]
+  }
+  kunarkGap: string
+  disclaimer: string
+  procTypes: string[]
+}
+
+export type Command =
+  | { type: "snapshot" }
+  | { type: "theme"; theme: "dark" | "light" }
+  | { type: "select-fight"; id: number | "session" | "live" }
+  | { type: "select-log"; path: string }
+  | { type: "follow-newest"; on: boolean }
+  | { type: "set-log-dir"; dir: string }
+  | { type: "set-classes"; classes: string[] }
+  | { type: "set-class-source"; source: "auto" | "manual" }
+  | { type: "set-mode"; mode: "single" | "group"; recipient?: string }
+  | { type: "set-level"; level: number | null }
+  | { type: "set-scribed"; value: "unknown" | "kept" | "rescribed" }
+  | { type: "set-warn"; seconds: number }
+  | { type: "set-history"; mode: HistoryMode }
+  | { type: "set-update-check"; on: boolean }
+  | { type: "check-update" }
+  | { type: "update-later" }
+  | { type: "update-now" }
+  | { type: "toggle-epic"; className: string; step: number; done: boolean }
+  | { type: "set-proc"; name: string; sourceType: string; trigger: string; note: string }
+  | { type: "refresh-patches" }
+  | { type: "seen-patches" }
+  | { type: "refresh-epic"; className: string }
+  | { type: "open-external"; url: string }
+  | { type: "overlays"; open: boolean }
+  | { type: "pick-log" }
+  | { type: "pick-dir" }
+
+export interface ProcRuleInput {
+  name: string
+  sourceType: "weapon" | "item" | "invocation" | "stance" | "arte" | "buff" | "other" | "unclassified"
+  trigger: string | null
+  note: string
+}
