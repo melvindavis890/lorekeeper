@@ -1,4 +1,5 @@
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
+import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { spellBase, spellKey, splitRank } from "./text"
 import { describeZone, namedMatch, zoneLabel, type ZoneHit } from "./zones"
@@ -41,6 +42,26 @@ export interface AbilityRow {
   crits: number
   misses: number
   max: number
+  min: number
+  resists: number
+  /** Damage from a damage-shield line (non-melee thorns, flames, frost, and the like). */
+  shield: number
+}
+
+export interface TimelineMark {
+  t: number
+  lane: string
+  pet: boolean
+  kind: "hit" | "miss" | "resist"
+  amount: number
+  /** The log line, timestamp included. */
+  raw: string
+}
+
+export interface FightLine {
+  t: number
+  raw: string
+  who: "you" | "pet" | "incoming" | "other"
 }
 
 export interface PetSlice {
@@ -48,6 +69,7 @@ export interface PetSlice {
   damage: number
   healing: number
   hits: number
+  abilities: AbilityRow[]
 }
 
 export interface ActorRow {
@@ -116,7 +138,7 @@ export interface LootRow {
 }
 
 export interface Detail {
-  scope: "fight" | "session"
+  scope: "fight" | "session" | "zone"
   label: string
   zone: string
   kunark: boolean
@@ -136,6 +158,10 @@ export interface Detail {
   procs: ProcRow[]
   recent: string[]
   timeline: { t: number; dps: number }[]
+  /** Damage-shield damage dealt by you and your pets in this view. */
+  shield: number
+  marks: TimelineMark[]
+  lines: FightLine[]
 }
 
 interface Bucket {
@@ -145,6 +171,9 @@ interface Bucket {
   crits: number
   misses: number
   max: number
+  min: number
+  resists: number
+  shield: number
   lane: string
 }
 
@@ -178,6 +207,9 @@ class Tally {
   end = 0
   timeline = new Map<number, number>()
   recent: string[] = []
+  marks: TimelineMark[] = []
+  lines: FightLine[] = []
+  shield = 0
 
   touch(t: number) {
     if (!this.start) this.start = t
@@ -213,9 +245,16 @@ export class Session {
   /** Highest rank the player has cast for a buff, keyed by spellKey. */
   buffRanks = new Map<string, number>()
   readonly pets = new Set<string>()
+  /** Charm breaks seen in this log. Wording is unverified; see src/shared/charm.ts. */
+  charmBreaks: { t: number; name: string | null; raw: string }[] = []
   private links: BuffProcIndex
+  /** NPCs currently charmed. Damage they deal counts for the owner. */
+  private charmed = new Set<string>()
+  /** Charmed at least once. Never an enemy target after that, including after the break. */
+  private charmedEver = new Set<string>()
 
   private session = new Tally()
+  private zoneTally = new Tally()
   private fights: Tally[] = []
   private fight: Tally | null = null
   private fightId = 0
@@ -329,7 +368,9 @@ export class Session {
     ev = interpretEvent(ev, this.links, this.buffRanks)
     if (ev.kind === "zone") {
       this.closeFight()
+      this.dropCharmsOnZone()
       this.zone = ev.zone
+      if (!this.compact) this.zoneTally = new Tally()
       return
     }
     if (ev.kind === "stance") {
@@ -426,6 +467,23 @@ export class Session {
       }
       return
     }
+    if (ev.kind === "charm") {
+      this.beginCharm(ev.name, ev.t, ev.raw, ev.stamp)
+      return
+    }
+    if (ev.kind === "charmBreak") {
+      this.endCharm(ev.name, ev.t, ev.raw, ev.stamp)
+      return
+    }
+    if (ev.kind === "worn") {
+      const broken = charmBreakFromWorn(ev.spell, ev.target)
+      if (broken) this.endCharm(broken.name, ev.t, ev.raw, ev.stamp)
+      return
+    }
+    if (ev.kind === "resist") {
+      this.addResist(ev)
+      return
+    }
     if (ev.kind === "miss") {
       this.addMiss(ev)
       return
@@ -451,7 +509,11 @@ export class Session {
     return idx < 0 ? null : idx + 1
   }
 
-  detail(id: number | "session"): Detail {
+  detail(id: number | "session" | "zone"): Detail {
+    if (id === "zone") {
+      const name = this.zone ? zoneLabel(this.zone) : "This zone"
+      return this.toDetail(this.zoneTally, "zone", `Zone overall · ${name}`)
+    }
     if (id === "session") return this.toDetail(this.session, "session", "Whole log")
     if (id < 0) {
       const older = this.prefixFights.find((fight) => fight.id === id)
@@ -486,8 +548,69 @@ export class Session {
   }
 
   private isPetName(name: string): boolean {
-    if (this.pets.has(keyOf(name))) return true
+    const k = keyOf(name)
+    if (this.pets.has(k) || this.charmed.has(k)) return true
     return new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i").test(name)
+  }
+
+  /** While charmed, keep that NPC's hits on their own actor so a later break does not keep counting. */
+  private sourceKey(name: string): string {
+    const k = keyOf(name)
+    if (this.charmed.has(k)) return `charm:${k}`
+    return k
+  }
+
+  private classify(source: string, incomingHit: boolean): FightLine["who"] {
+    if (this.isYou(source)) return "you"
+    if (this.isPetName(source)) return "pet"
+    if (incomingHit) return "incoming"
+    return "other"
+  }
+
+  private beginCharm(name: string, t: number, raw: string, stamp: string) {
+    const k = keyOf(name)
+    if (!k || this.isYou(name)) return
+    this.charmed.add(k)
+    this.charmedEver.add(k)
+    this.forgetTarget(name)
+    const fight = this.compact ? null : this.ensureFight(t, null, true)
+    fight?.touch(t)
+    this.noteCharmLine(t, raw, stamp)
+  }
+
+  private endCharm(name: string | null, t: number, raw: string, stamp: string) {
+    if (name) {
+      const k = keyOf(name)
+      this.charmed.delete(k)
+      this.charmedEver.add(k)
+    } else {
+      for (const k of this.charmed) this.charmedEver.add(k)
+      this.charmed.clear()
+    }
+    const row = { t, name, raw: fullLine({ stamp, raw }) }
+    this.charmBreaks.push(row)
+    if (this.charmBreaks.length > 40) this.charmBreaks.shift()
+    emitCharmBreak(row)
+    this.noteCharmLine(t, raw, stamp)
+  }
+
+  /** A zone line is not a logged charm break. Active charms stop; they stay ineligible as targets. */
+  private dropCharmsOnZone() {
+    for (const k of this.charmed) this.charmedEver.add(k)
+    this.charmed.clear()
+  }
+
+  private forgetTarget(name: string) {
+    const k = keyOf(name)
+    for (const tally of [this.session, this.zoneTally, this.fight]) tally?.targets.delete(k)
+  }
+
+  private noteCharmLine(t: number, raw: string, stamp: string) {
+    if (this.compact) return
+    const line = { t, raw: fullLine({ stamp, raw }), who: "pet" as const }
+    this.pushLine(this.session, line)
+    this.pushLine(this.zoneTally, line)
+    if (this.fight) this.pushLine(this.fight, line)
   }
 
   private isYou(name: string): boolean {
@@ -537,12 +660,11 @@ export class Session {
     return true
   }
 
-  private actor(map: Map<string, Actor>, name: string, pet: boolean): Actor {
-    const k = keyOf(name)
-    let row = map.get(k)
+  private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
+    let row = map.get(key)
     if (!row) {
       row = { name, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, pet, abilities: new Map() }
-      map.set(k, row)
+      map.set(key, row)
     } else if (pet) row.pet = true
     return row
   }
@@ -550,7 +672,7 @@ export class Session {
   private ability(actor: Actor, name: string, lane: string): Bucket {
     let row = actor.abilities.get(name)
     if (!row) {
-      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, lane }
+      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, min: 0, resists: 0, shield: 0, lane }
       actor.abilities.set(name, row)
     }
     return row
@@ -574,13 +696,21 @@ export class Session {
     const opens = (friendly && !incoming) || (incoming && !friendly)
     const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens)
     this.recordDamage(this.session, stamped, friendly)
+    if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
+    if (incoming && !friendly && !this.compact) this.recordIncoming(this.zoneTally, stamped)
     if (fight) {
       this.recordDamage(fight, stamped, friendly)
       if (incoming && !friendly) this.recordIncoming(fight, stamped)
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
     this.noteRecent(ev.t, stamped, Boolean(fight))
+    if (!this.compact) {
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly) }
+      this.pushLine(this.session, line)
+      this.pushLine(this.zoneTally, line)
+      if (fight) this.pushLine(fight, line)
+    }
   }
 
   private recordDamage(tally: Tally | null, ev: Extract<LogEvent, { kind: "damage" }>, friendly: boolean) {
@@ -592,25 +722,35 @@ export class Session {
     }
     tally.touch(ev.t)
     const pet = this.isPetName(ev.source)
-    const actor = this.actor(tally.actors, ev.source, pet)
+    const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
     actor.damage += ev.amount
     actor.hits++
     if (ev.crit) actor.crits++
     const ab = this.ability(actor, ev.ability, ev.lane)
     ab.damage += ev.amount
+    if (ab.hits === 0 || ev.amount < ab.min) ab.min = ev.amount
     ab.hits++
     if (ev.crit) ab.crits++
     ab.max = Math.max(ab.max, ev.amount)
+    if (friendly && shieldHit(ev.lane, ev.ability)) {
+      ab.shield += ev.amount
+      tally.shield += ev.amount
+    }
     if (friendly && !this.compact) {
       const sec = Math.floor(ev.t / 1000)
       tally.timeline.set(sec, (tally.timeline.get(sec) || 0) + ev.amount)
-      const tk = keyOf(ev.target)
-      let target = tally.targets.get(tk)
-      if (!target) {
-        target = { name: ev.target, playerDamage: 0, dead: false }
-        tally.targets.set(tk, target)
+      if (tally !== this.session) {
+        this.pushMark(tally, { t: ev.t, lane: ev.ability, pet, kind: "hit", amount: ev.amount, raw: fullLine(ev) })
       }
-      target.playerDamage += ev.amount
+      if (!this.charmedEver.has(keyOf(ev.target))) {
+        const tk = keyOf(ev.target)
+        let target = tally.targets.get(tk)
+        if (!target) {
+          target = { name: ev.target, playerDamage: 0, dead: false }
+          tally.targets.set(tk, target)
+        }
+        target.playerDamage += ev.amount
+      }
     }
   }
 
@@ -632,9 +772,16 @@ export class Session {
     const friendly = this.friendly(ev.source)
     const fight = friendly ? this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null : null
     this.recordHeal(this.session, ev, friendly)
+    if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
     if (fight) this.recordHeal(fight, ev, friendly)
     if (friendly && ev.ability !== "Heal") this.considerProcHeal(ev, fight)
     this.noteRecent(ev.t, ev, Boolean(fight))
+    if (!this.compact) {
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, false) }
+      this.pushLine(this.session, line)
+      this.pushLine(this.zoneTally, line)
+      if (fight) this.pushLine(fight, line)
+    }
   }
 
   private recordHeal(tally: Tally | null, ev: Extract<LogEvent, { kind: "heal" }>, _friendly: boolean) {
@@ -647,28 +794,87 @@ export class Session {
     }
     tally.touch(ev.t)
     tally.overheal += ev.overheal
-    const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source))
+    const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source), this.sourceKey(ev.source))
     actor.healing += ev.amount
     const ab = this.ability(actor, ev.ability, ev.overTime ? "hot" : "heal")
     ab.healing += ev.amount
+    if (ab.hits === 0 || ev.amount < ab.min) ab.min = ev.amount
     ab.hits++
     if (ev.crit) ab.crits++
     ab.max = Math.max(ab.max, ev.amount)
   }
 
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
+    let ability = titleAbility(ev.ability)
+    if (this.isYou(ev.source)) {
+      if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
+      else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
+    }
     const friendly = this.friendly(ev.source)
+    const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
     const fight = this.ensureFight(ev.t, ev.target, friendly)
+    this.session.touch(ev.t)
+    fight?.touch(ev.t)
+    if (!this.compact) this.zoneTally.touch(ev.t)
     const apply = (tally: Tally | null) => {
       if (!tally) return
       if (this.compact && tally === this.session) return
-      const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source))
+      const pet = this.isPetName(ev.source)
+      const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
       actor.misses++
-      const ab = this.ability(actor, ev.ability, "melee")
+      const ab = this.ability(actor, ability, "melee")
       ab.misses++
+      if (!this.compact && tally !== this.session && friendly) {
+        this.pushMark(tally, { t: ev.t, lane: ability, pet, kind: "miss", amount: 0, raw: fullLine(ev) })
+      }
     }
     apply(this.session)
+    if (!this.compact) apply(this.zoneTally)
     apply(fight)
+    if (!this.compact) {
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly) }
+      this.pushLine(this.session, line)
+      this.pushLine(this.zoneTally, line)
+      if (fight) this.pushLine(fight, line)
+    }
+  }
+
+  private addResist(ev: Extract<LogEvent, { kind: "resist" }>) {
+    const yours = this.isYou(ev.target)
+    const fight = yours ? this.ensureFight(ev.t, ev.source, true) : this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
+    this.session.touch(ev.t)
+    fight?.touch(ev.t)
+    if (!this.compact) this.zoneTally.touch(ev.t)
+    const apply = (tally: Tally | null) => {
+      if (!tally || !yours || this.compact) return
+      const actor = this.actor(tally.actors, "You", false)
+      const ab = this.ability(actor, ev.spell, "spell")
+      ab.resists++
+      if (tally !== this.session) {
+        this.pushMark(tally, { t: ev.t, lane: ev.spell, pet: false, kind: "resist", amount: 0, raw: fullLine(ev) })
+      }
+    }
+    if (!this.compact) {
+      apply(this.session)
+      apply(this.zoneTally)
+      apply(fight)
+      const line = { t: ev.t, raw: fullLine(ev), who: yours ? "you" as const : "incoming" as const }
+      this.pushLine(this.session, line)
+      this.pushLine(this.zoneTally, line)
+      if (fight) this.pushLine(fight, line)
+    }
+  }
+
+  private pushMark(tally: Tally, mark: TimelineMark) {
+    if (tally.marks.length >= 20000) return
+    tally.marks.push(mark)
+  }
+
+  private pushLine(tally: Tally | null, line: FightLine) {
+    if (!tally || this.compact) return
+    const cap = tally === this.session ? 800 : tally === this.zoneTally ? 20000 : 12000
+    tally.lines.push(line)
+    if (tally.lines.length > cap) tally.lines.splice(0, tally.lines.length - cap)
   }
 
   private considerProc(ev: Extract<LogEvent, { kind: "damage" }>, fight: Tally | null) {
@@ -843,7 +1049,7 @@ export class Session {
     }
   }
 
-  private toDetail(tally: Tally, scope: "fight" | "session", label: string): Detail {
+  private toDetail(tally: Tally, scope: "fight" | "session" | "zone", label: string): Detail {
     const damage = this.playerDamage(tally)
     const healing = this.playerHealing(tally)
     const duration = Math.max(1000, (tally.end || tally.start) - (tally.start || tally.end))
@@ -884,7 +1090,10 @@ export class Session {
       targets,
       procs,
       recent: tally.recent.slice(-12),
-      timeline
+      timeline,
+      shield: tally.shield,
+      marks: tally === this.session ? [] : tally.marks.slice(),
+      lines: tally.lines.slice()
     }
   }
 
@@ -922,7 +1131,13 @@ export class Session {
       base.misses += pet.misses
     }
     base.pets = pets
-      .map((pet) => ({ name: pet.name, damage: pet.damage, healing: pet.healing, hits: pet.hits }))
+      .map((pet) => ({
+        name: pet.name,
+        damage: pet.damage,
+        healing: pet.healing,
+        hits: pet.hits,
+        abilities: pet.abilities
+      }))
       .sort((a, b) => b.damage - a.damage)
     return base
   }
@@ -940,8 +1155,8 @@ export class Session {
       pets: [],
       abilities: [...a.abilities.entries()]
         .map(([name, b]) => ({ name, ...b }))
-        .sort((x, y) => y.damage + y.healing - (x.damage + x.healing))
-        .slice(0, 14)
+        .sort((x, y) => y.damage + y.healing - (x.damage + x.healing) || y.resists + y.misses - (x.resists + x.misses))
+        .slice(0, 24)
     }
   }
 }
@@ -967,7 +1182,10 @@ function detailFromSummary(fight: FightSummary): Detail {
     targets: fight.label && fight.label !== "Combat" ? [{ name: fight.label, damage: fight.damage, named: fight.named }] : [],
     procs: [],
     recent: [],
-    timeline: []
+    timeline: [],
+    shield: 0,
+    marks: [],
+    lines: []
   }
 }
 
@@ -984,6 +1202,22 @@ function sameNameProc(
 
 function escapeReg(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function fullLine(ev: { stamp: string; raw: string }): string {
+  return `[${ev.stamp}] ${ev.raw}`
+}
+
+function titleAbility(name: string): string {
+  if (!name) return name
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+/** Non-melee lines in the sample logs are damage shields (thorns, flames, frost). Kicks stay skills. */
+const NOT_SHIELD = new Set(["Kick", "Bash", "Slam", "Backstab", "Strike", "Frenzy", "Round Kick", "Flying Kick"])
+
+function shieldHit(lane: string, ability: string): boolean {
+  return lane === "nonmelee" && !NOT_SHIELD.has(ability)
 }
 
 export function formatCoin(copper: number): string {

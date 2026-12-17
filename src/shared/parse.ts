@@ -1,3 +1,4 @@
+import { matchCharm } from "./charm"
 import { parseTimestamp, splitRank } from "./text"
 import { describeZone, type ZoneHit } from "./zones"
 
@@ -99,6 +100,8 @@ export type LogEvent =
   | (LogEventBase & { kind: "exaltation"; item: string; phrase: string })
   | (LogEventBase & { kind: "worn"; spell: string; base: string; rank: number | null; target?: string })
   | (LogEventBase & { kind: "rune"; amount: number })
+  | (LogEventBase & { kind: "charm"; name: string })
+  | (LogEventBase & { kind: "charmBreak"; name: string | null })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -486,6 +489,10 @@ export function parseLine(line: string): LogEvent | null {
   }
   const rune = RUNE.exec(body)
   if (rune) return { ...base, kind: "rune", amount: Number(rune[1]) }
+
+  const charm = matchCharm(body)
+  if (charm?.kind === "charm" && charm.name) return { ...base, kind: "charm", name: charm.name }
+  if (charm?.kind === "charmBreak") return { ...base, kind: "charmBreak", name: charm.name }
 
   return null
 }

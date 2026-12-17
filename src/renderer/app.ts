@@ -1,7 +1,13 @@
+import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
+import { hitRange, missPct, resistPct } from "../shared/breakdownStats"
+import { filterFightLines, type LineFilter } from "../shared/eventlog"
+import type { AbilityRow } from "../shared/fold"
 import { flattenGear, type ContainerView, type GearItem, type WornSlotView } from "../shared/inventoryLayout"
 import { CLASSES } from "../shared/spells"
 import { formatDuration, formatNumber, formatXp } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
+import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
+import { mountVirtualList } from "./vlist"
 
 const TABS = [
   ["meter", "Meter"],
@@ -21,6 +27,8 @@ let snap: Snapshot | null = null
 let tab: Tab = "meter"
 let query = ""
 let petsOpen = false
+let breakdownScope: "fight" | "zone" = "fight"
+let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 
@@ -34,6 +42,13 @@ void api?.command({ type: "snapshot" })
 window.__showTab = (next: string) => {
   if (TABS.some(([id]) => id === next)) {
     tab = next as Tab
+    render()
+  }
+}
+
+window.__setBreakdown = (scope: string) => {
+  if (scope === "fight" || scope === "zone") {
+    breakdownScope = scope
     render()
   }
 }
@@ -228,21 +243,137 @@ function meter(s: Snapshot): HTMLElement {
 
 function breakdown(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
+  const detail = breakdownScope === "zone" ? s.zoneDetail : s.meter
+  syncTimelineKey(`${breakdownScope}:${s.selected}:${detail.label}:${detail.zone}`)
   const wrap = el("div", "stack")
+  const scopeRow = el("div", "row filters")
+  scopeRow.append(scopeButton("This fight", "fight"))
+  scopeRow.append(scopeButton("Zone overall", "zone"))
+  scopeRow.append(el("span", "muted", breakdownScope === "zone" ? detail.label : `${detail.label} · ${detail.zone}`))
+  wrap.append(scopeRow)
+  if (detail.shield > 0) {
+    wrap.append(el("p", "faint", `${formatNumber(detail.shield)} damage-shield damage in this view. Crits count only when the log tags the hit.`))
+  } else {
+    wrap.append(el("p", "faint", "Crits count only when the log tags the hit. Damage shields are the non-melee thorns, flames, and frost lines."))
+  }
+  const emptyTimeline = breakdownScope === "zone"
+    ? "No hits in this zone visit yet."
+    : s.selected === "session"
+      ? "Select a fight to draw its timeline. Active combat keeps the totals above."
+      : "No hits on this fight yet."
+  wrap.append(mountFightTimeline(detail.marks, emptyTimeline))
   const grid = el("div", "grid-2")
-  grid.append(damageTable(s))
-  grid.append(tableCard("Your abilities", ["Ability", "Damage", "Hits", "Max"], s.meter.abilities.map((a) => [
-    a.name,
-    formatNumber(a.damage || a.healing),
-    formatNumber(a.hits),
-    formatNumber(a.max)
-  ])))
-  const targets = tableCard("Targets", ["Name", "Your damage"], s.meter.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
-  const incoming = tableCard("Incoming", ["Source", "Damage"], s.meter.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
-  wrap.append(grid, el("div", "grid-2", ""))
-  const lower = wrap.lastElementChild as HTMLElement
+  grid.append(damageTable(detail))
+  grid.append(abilityCard(detail))
+  const targets = tableCard("Targets", ["Name", "Your damage"], detail.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
+  const incoming = tableCard("Incoming", ["Source", "Damage"], detail.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
+  wrap.append(grid)
+  const lower = el("div", "grid-2")
   lower.append(targets, incoming)
+  wrap.append(lower, eventLog(detail))
   return wrap
+}
+
+function scopeButton(label: string, scope: "fight" | "zone"): HTMLButtonElement {
+  const node = button(label, () => {
+    breakdownScope = scope
+    render()
+  }, "ghost")
+  node.setAttribute("aria-pressed", breakdownScope === scope ? "true" : "false")
+  return node
+}
+
+function abilityCard(detail: Snapshot["meter"]): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", "Your abilities"))
+  const rows = abilityRows(detail)
+  if (!rows.length) {
+    card.append(el("p", "muted", "Nothing in this view yet."))
+    return card
+  }
+  const scroll = el("div", "table-scroll")
+  const table = document.createElement("table")
+  const head = document.createElement("tr")
+  for (const [label, numeric] of [
+    ["Ability", false],
+    ["Damage", true],
+    ["Hits", true],
+    ["Miss%", true],
+    ["Resist%", true],
+    ["Min–max", true],
+    ["Crits", true],
+    ["Shield", true]
+  ] as const) {
+    const cell = document.createElement("th")
+    cell.textContent = label
+    if (numeric) cell.className = "num"
+    head.append(cell)
+  }
+  table.append(head)
+  for (const row of rows.slice(0, 24)) {
+    const tr = document.createElement("tr")
+    const values = [
+      row.name,
+      formatNumber(row.ability.damage || row.ability.healing),
+      formatNumber(row.ability.hits),
+      missPct(row.ability.hits, row.ability.misses),
+      resistPct(row.ability.hits, row.ability.resists),
+      hitRange(row.ability.min, row.ability.max, row.ability.hits),
+      formatNumber(row.ability.crits),
+      formatNumber(row.ability.shield)
+    ]
+    values.forEach((value, i) => {
+      const cell = document.createElement("td")
+      cell.textContent = value
+      if (i > 0) cell.className = "num"
+      tr.append(cell)
+    })
+    table.append(tr)
+  }
+  scroll.append(table)
+  card.append(scroll)
+  return card
+}
+
+function abilityRows(detail: Snapshot["meter"]): { name: string; ability: AbilityRow }[] {
+  const rows = detail.abilities.map((ability) => ({ name: ability.name, ability }))
+  const you = detail.actors.find((actor) => actor.you)
+  for (const pet of you?.pets || []) {
+    for (const ability of pet.abilities || []) rows.push({ name: `${pet.name} · ${ability.name}`, ability })
+  }
+  return rows
+}
+
+function eventLog(detail: Snapshot["meter"]): HTMLElement {
+  const card = el("section", "card")
+  card.id = "event-log"
+  card.append(el("p", "kicker", "Event log"))
+  const filters = el("div", "row filters")
+  for (const [id, label] of [["all", "All"], ["you", "You"], ["pet", "Pet"], ["incoming", "Incoming"]] as const) {
+    const node = button(label, () => {
+      lineFilter = id
+      render()
+    }, "ghost")
+    node.setAttribute("aria-pressed", lineFilter === id ? "true" : "false")
+    filters.append(node)
+  }
+  card.append(filters)
+  const lines = filterFightLines(detail.lines, lineFilter)
+  if (!lines.length) {
+    card.append(el("p", "muted", detail.lines.length ? "Nothing in this filter." : "No lines in this view yet."))
+    return card
+  }
+  card.append(el("p", "faint", `${formatNumber(lines.length)} lines. Right-click a line, or use Alert, to create an alert from it.`))
+  card.append(mountVirtualList(lines.map((line) => ({
+    text: line.raw,
+    tag: line.who
+  })), askAlert, 320))
+  return card
+}
+
+function askAlert(line: string) {
+  window.dispatchEvent(new CustomEvent(ALERT_FROM_LINE_EVENT, { detail: { line } }))
+  send({ type: "create-alert-from-line", line })
 }
 
 function procs(s: Snapshot): HTMLElement {
@@ -928,10 +1059,10 @@ function emptyLog(s: Snapshot): HTMLElement {
   return card
 }
 
-function damageTable(s: Snapshot): HTMLElement {
+function damageTable(detail: Snapshot["meter"]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Damage by source"))
-  if (!s.meter.actors.length) {
+  if (!detail.actors.length) {
     card.append(el("p", "muted", "Nothing in this view yet."))
     return card
   }
@@ -944,7 +1075,7 @@ function damageTable(s: Snapshot): HTMLElement {
     head.append(cell)
   }
   table.append(head)
-  for (const actor of s.meter.actors) {
+  for (const actor of detail.actors) {
     const tr = document.createElement("tr")
     const name = document.createElement("td")
     name.textContent = actor.you ? "You" : actor.name
@@ -1085,6 +1216,7 @@ declare global {
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
     }
     __showTab?: (tab: string) => void
+    __setBreakdown?: (scope: string) => void
     __summary?: () => unknown
   }
 }

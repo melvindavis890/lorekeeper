@@ -78,7 +78,9 @@ The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the ti
 
 ![Buff overlay](docs/screenshots/overlay-buffs-dark.png)
 
-The overlays are always on top. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
+The overlays are always on top. The damage overlay also switches to healing or the event log, for the fight on screen or the whole zone. EverQuest has to be in borderless windowed mode so the overlay can sit on the game. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
+
+Breakdown draws the selected fight on one timeline: a lane for each of your skills and spells, and one lane for your pet. Filled marks are hits, sized by damage. Misses and resists are hollow. Scroll zooms, drag pans, and Fit puts the whole fight back in view. Hover a mark for the log line. The ability table adds miss percent, resist percent, the smallest and largest hit, crits when the log tags them, and damage-shield damage. Zone overall adds those figures across the current zone visit. Under that, the event log is the fight's lines, filtered to you, your pet, or incoming damage.
 
 ## Data
 
@@ -108,3 +110,4 @@ The overlays are always on top. Buff timers count from the cast or the land line
 - A wiki epic step can bundle several turn-ins. Lorekeeper tracks each item and does not mark a step done from a weak log hint. You mark steps done. Some Beastlord steps, and a few others, are unverified on the wiki.
 - Patch notes are a title, a date, and a short excerpt, with a link to the official page. Full note text is not stored. Older notes parse only in part. The wiki list is the fallback and lags behind. Times are Pacific, and a note can be posted the evening before the date in its title. Hotfix or patch is taken from the title, not the page name.
 - The first launch does not badge every existing note as new.
+- Charm and charm-break lines are unverified. The sample logs contain none. Lorekeeper matches a configurable set of classic EverQuest phrases (`You have charmed …`, `… is no longer charmed`, `snaps out`, and `Your charm spell has worn off`). A Legends log may use different words. While a line matches, that NPC's damage counts for you. It stops when the charm breaks, and the NPC is not counted as an enemy target after the charm.

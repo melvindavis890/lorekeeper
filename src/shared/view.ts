@@ -162,6 +162,8 @@ export interface Snapshot {
   kunarkGap: string
   disclaimer: string
   procTypes: string[]
+  /** Current zone visit. The Breakdown tab's Zone overall scope reads this. */
+  zoneDetail: Detail
 }
 
 export type Command =
@@ -191,6 +193,7 @@ export type Command =
   | { type: "overlays"; open: boolean }
   | { type: "pick-log" }
   | { type: "pick-dir" }
+  | { type: "create-alert-from-line"; line: string }
 
 export interface ProcRuleInput {
   name: string

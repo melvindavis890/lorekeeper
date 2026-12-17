@@ -6,6 +6,7 @@ import { delay } from "./net"
 import type { Command } from "../shared/view"
 
 const shots = arg("--shots")
+const laneShots = arg("--lane-shots")
 const preview = arg("--preview")
 const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
@@ -19,7 +20,7 @@ app.whenReady().then(async () => {
     inventoryPath: arg("--inventory")
   })
   const main = createMain()
-  const dps = createOverlay("dps", 300, 168)
+  const dps = createOverlay("dps", 360, 320)
   const buffs = createOverlay("buffs", 320, 420)
   const windows = [main, dps, buffs]
   const send = () => {
@@ -68,8 +69,9 @@ app.whenReady().then(async () => {
     dps.hide()
     buffs.hide()
   }
-  if (preview || shots) {
+  if (preview || shots || laneShots) {
     await loaded(main)
+    await loaded(dps)
     await host.whenIdle()
     await delay(500)
     if (preview) await previewShots(main, preview)
@@ -83,6 +85,7 @@ app.whenReady().then(async () => {
       await delay(300)
       await shoot(main, dps, buffs, shots)
     }
+    if (laneShots) await laneCapture(main, dps, laneShots)
     app.quit()
   }
 })
@@ -177,6 +180,37 @@ async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWind
   }
   const summary = await main.webContents.executeJavaScript("window.__summary()")
   writeFileSync(path.join(dir, "summary.json"), JSON.stringify(summary, null, 2))
+}
+
+async function laneCapture(main: BrowserWindow, dps: BrowserWindow, dir: string) {
+  mkdirSync(dir, { recursive: true })
+  for (const theme of ["dark", "light"] as const) {
+    await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
+    await delay(350)
+    await main.webContents.executeJavaScript(`window.__showTab("breakdown")`)
+    await main.webContents.executeJavaScript(`window.__setBreakdown("fight")`)
+    await delay(400)
+    await main.webContents.executeJavaScript(`{ const main = document.getElementById("main"); if (main) main.scrollTop = 0 }`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-timeline.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__setBreakdown("zone")`)
+    await delay(300)
+    await main.webContents.executeJavaScript(`{ const main = document.getElementById("main"); if (main) main.scrollTop = 0 }`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-zone.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__setBreakdown("fight")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("event-log")?.scrollIntoView({ block: "start" })`)
+    await delay(250)
+    writeFileSync(path.join(dir, `${theme}-event-log.png`), (await main.webContents.capturePage()).toPNG())
+    await dps.webContents.executeJavaScript(`window.__setOverlay("healing", "fight")`)
+    await delay(250)
+    writeFileSync(path.join(dir, `${theme}-overlay-healing.png`), (await dps.webContents.capturePage()).toPNG())
+    await dps.webContents.executeJavaScript(`window.__setOverlay("events", "zone")`)
+    await delay(250)
+    writeFileSync(path.join(dir, `${theme}-overlay-events.png`), (await dps.webContents.capturePage()).toPNG())
+    await dps.webContents.executeJavaScript(`window.__setOverlay("damage", "fight")`)
+  }
 }
 
 async function openSafe(url: string) {
