@@ -6,7 +6,7 @@ EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekee
 
 The code is MIT, copyright the project authors. See `LICENSE`.
 
-Spell lists, ranks, buff stacking, epic steps, proc notes, and buff log lines are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. Official Daybreak pages were used for reward names, the level cap, Reincarnation, and patch notes. Patch-note text is fetched on your machine and is not bundled.
+Spell lists, ranks, buff stacking, epic steps, proc notes, buff log lines, raid targets, Plane of Sky tests, alternate advancement notes, and item uses are from the [EverQuest Legends Wiki](https://eqlwiki.com) and stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license. See `NOTICE`. Official Daybreak pages were used for reward names, the level cap, Reincarnation, and patch notes. Patch-note text is fetched on your machine and is not bundled.
 
 Lorekeeper is an original program. [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers was the inspiration for a desktop log tracker. None of its code, text, assets, or name are used here.
 
@@ -64,7 +64,15 @@ Procs are inferred when the log never says the word. A spell you cast is not a p
 
 Leveling covers all 16 classes. Lorekeeper picks the three classes from a `/who` row for this character, then from spells cast and a spellbook export. An invocation such as Inversion is shown on its own line, not as a class. Settings can override the three classes. The quick-buff list is the best buff on each stacking line at the current level. Buffs that would replace one of those in the next five levels are under Upgrades coming. Buffs with no stacking line stay under Stacking unknown. Berserker, Monk, Rogue, and Warrior have skills, disciplines, and poisons instead of spells. A melee-only trio leaves the buff list empty on purpose. Ranks run from 0 to 11.
 
-The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the time it was exported. Optional steps and finished steps stay collapsed. The next step is at the top, with how many of its items you already have.
+The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the time it was exported. Optional steps and finished steps stay collapsed. The next step is at the top, with how many of its items you already have. Plane of Sky, inside that tab, lists every class test and matches the turn-ins to the same inventory. Your classes are the default filter. Closest to done sorts the list. A chip names the drop and, when the wiki table has them, the stats.
+
+The Raids tab lists every Classic and Kunark target in the wiki file, grouped by era and zone. A slain line counts when the name matches the file. The tier badge is the zone suffix, such as `4 (Refined)`. The header is how many of the 45 are defeated.
+
+Leveling charts level over time and cumulative AA earned. A class swap that changes the reported level is a dashed break. Earned, spent, and unspent come from the ability-point lines.
+
+Hover an item in Loot or Inventory for the quests, quest giver, and recipes in the item file, plus the wiki page. The file is read the first time you hover.
+
+The character block in the sidebar lists every `eqlog_Name_server.txt` in the log folder. Choosing one re-reads that character's log and inventory. Classes, epic checkmarks, and the level override stay with that character. A second launch focuses the window that is already open.
 
 ![Epics matched to an inventory export](docs/screenshots/dark-epics.png)
 
@@ -78,9 +86,9 @@ The Epics tab shows the inventory file as `Name_server-Inventory.txt` and the ti
 
 ![Buff overlay](docs/screenshots/overlay-buffs-dark.png)
 
-The overlays are always on top. The damage overlay also switches to healing or the event log, for the fight on screen or the whole zone. EverQuest has to be in borderless windowed mode so the overlay can sit on the game. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
+The overlays are always on top. The damage overlay also switches to healing or the event log, for the fight on screen or the whole zone. EverQuest has to be in borderless windowed mode so the overlay can sit on the game. Closing the main window quits Lorekeeper and closes every overlay. Settings can opt in to "Minimize to tray on close". The tray icon, drawn for Lorekeeper, offers Show Lorekeeper, an overlays toggle, Check for updates, and Quit. Buff timers count from the cast or the land line plus the duration. There is no fade-soon line in the log. A finished log freezes the clock at the last line, so expired timers drop off instead of sitting at zero.
 
-Breakdown draws the selected fight on one timeline: a lane for each of your skills and spells, and one lane for your pet. Filled marks are hits, sized by damage. Misses and resists are hollow. Scroll zooms, drag pans, and Fit puts the whole fight back in view. Hover a mark for the log line. The ability table adds miss percent, resist percent, the smallest and largest hit, crits when the log tags them, and damage-shield damage. Zone overall adds those figures across the current zone visit. Under that, the event log is the fight's lines, filtered to you, your pet, or incoming damage.
+Breakdown draws the selected fight on one timeline: a lane for each of your skills and spells, and one lane for your pet. Filled marks are hits, sized by damage. Misses and resists are hollow. Scroll zooms, drag pans, and Fit puts the whole fight back in view. Hover a mark for the log line. The ability table adds miss percent, resist percent, the smallest and largest hit, crits when the log tags them, and damage-shield damage. Zone overall adds those figures across the current zone visit. Under that, the event log is the fight's lines, filtered to you, your pet, or incoming damage. Create alert from this line opens the Alerts tab with a custom rule filled in from that line.
 
 The Alerts tab listens to the log. Charm break and your death play a sound and speak. Tells, buff fades, named and raid kills, low health, and a custom line are in the starter set and stay off until you enable them. Each rule has its own volume and a cooldown, and the master volume scales all of them. A rule, the whole set, or a setup string (alerts, volumes, overlay look, theme, and view choices) copies out as one short paste. Importing shows a preview and only adds rules. Log paths, window positions, and progress stay on this computer. The four tones are original waveforms written for Lorekeeper.
 
@@ -95,6 +103,10 @@ The Alerts tab listens to the log. Charm break and your death play a sound and s
 | `data/procs.json` | CC BY-SA 4.0 for wiki text | Weapon procs, invocations, exaltation lines, and buff-granted procs |
 | `data/epics.json` | CC BY-SA 4.0 | Epic steps for all 16 classes |
 | `data/reincarnation.json` | Daybreak and wiki facts | What Reincarnation resets, and what is still unverified |
+| `data/raid_targets.json` | CC BY-SA 4.0 | 45 Classic and Kunark raid targets. Velious is excluded in the file |
+| `data/sky_tests.json` | CC BY-SA 4.0 | 95 Plane of Sky class tests |
+| `data/aa.json` | CC BY-SA 4.0 | Ability-point log templates and the wiki AA list |
+| `data/item_uses.json` | CC BY-SA 4.0 | Items mapped to quests, quest givers, and recipes |
 
 `loadout.py` is a reference for the buff picker and is not shipped.
 

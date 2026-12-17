@@ -27,18 +27,8 @@ export const SECTIONS: Section[] = [
   { id: "epics", label: "Epics", icon: "M12 3 l8 9 -8 9 -8 -9 z" },
   { id: "inventory", label: "Inventory", icon: "M6 8 h12 v12 H6 z|M9 8 V7 a3 3 0 0 1 6 0 v1" },
   { id: "loot", label: "Loot", icon: "M12 4 l7 4 v8 l-7 4 -7 -4 V8 z|M12 4 v16" },
-  {
-    id: "raids",
-    label: "Raids",
-    icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6",
-    placeholder: "Raid targets will be listed here."
-  },
-  {
-    id: "alerts",
-    label: "Alerts",
-    icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0",
-    placeholder: "Sound alerts will be listed here."
-  },
+  { id: "raids", label: "Raids", icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6" },
+  { id: "alerts", label: "Alerts", icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0" },
   { id: "patches", label: "Patch Notes", icon: "M7 3 h7 l5 5 v13 H7 z|M14 3 v5 h5" },
   { id: "settings", label: "Settings", icon: "M12 8 a4 4 0 1 0 0.01 0|M12 3 v2.5|M12 18.5 V21|M3 12 h2.5|M18.5 12 H21|M5.8 5.8 l1.8 1.8|M16.4 16.4 l1.8 1.8|M18.2 5.8 l-1.8 1.8|M7.6 16.4 l-1.8 1.8", pinned: true }
 ]

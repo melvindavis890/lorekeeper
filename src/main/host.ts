@@ -12,14 +12,16 @@ import {
   normalizeFade,
   type ObservedDuration
 } from "../shared/buffprocs"
+import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
+import { characterKey, cloneCharacter, defaultCharacter, type CharacterState } from "../shared/characterState"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
-import { emitAlertFromLine } from "../shared/alertLine"
-import { onCharmBreak } from "../shared/charm"
+import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
 import { historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
 import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
+import { ItemUseBook, type ItemNote } from "../shared/itemUses"
 import { annotateInventory, layoutInventory, type InventoryLayout } from "../shared/inventoryLayout"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
@@ -28,6 +30,8 @@ import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shar
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
 import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
+import { configureRaidNames, hitsFromTimeline, raidBoard, raidTargetsFromJson, type RaidTarget } from "../shared/raids"
+import { skyFileFromJson, skyViews as buildSkyViews, type SkyTestView } from "../shared/sky"
 import { KUNARK_GAP, zoneLabel } from "../shared/zones"
 import {
   DEFAULT_LOG_DIR,
@@ -48,7 +52,7 @@ import {
   applyRuleImport,
   clampVolume,
   coerceRule,
-  createAlertFromLine,
+  stageLineAlert,
   defaultLook,
   evaluateAlerts,
   sanitizeLook,
@@ -87,9 +91,11 @@ interface Persisted {
   updateCheck: boolean
   updateCheckedAt: number | null
   dismissedUpdate: string | null
+  minimizeToTray: boolean
   alertRules: AlertRule[]
   alertVolume: number
   overlayLook: { opacity: number; compact: boolean }
+  characters: Record<string, CharacterState>
 }
 
 export interface HostOptions {
@@ -107,6 +113,10 @@ export class Host {
   onChange: (() => void) | null = null
   onQuit: (() => void) | null = null
   overlays = true
+
+  get minimizeToTray(): boolean {
+    return this.settings.minimizeToTray
+  }
   private settings: Persisted
   private spells!: SpellFile
   private ranks!: RankIndex
@@ -176,6 +186,20 @@ export class Host {
   private stopCharmAlerts: (() => void) | null = null
   private buffChoiceCache: string[] | null = null
   private shareCache: { key: string; setShare: string; setupShare: string; alertShares: Record<string, string> } | null = null
+  private boundKey = ""
+  private raidTargets: RaidTarget[] = []
+  private raidCredit = ""
+  private raidNote = ""
+  private skyRaw: ReturnType<typeof skyFileFromJson>["tests"] = []
+  private skyCredit = ""
+  private skyNote = ""
+  private skyCacheKey = ""
+  private skyCache: SkyTestView[] = []
+  private aaCredit = ""
+  private aaNotes: string[] = []
+  private aaListCount = 0
+  private itemBook = new ItemUseBook()
+  private itemNote: ItemNote | null = null
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
@@ -191,6 +215,7 @@ export class Host {
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
+    this.loadLaneData()
     this.booted = true
     this.stopCharmAlerts = onCharmBreak((ev) => {
       if (!this.acceptingCharm || !this.alertsArmed) return
@@ -260,6 +285,9 @@ export class Host {
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
     const logs = listLogs(this.settings.logDir)
+    const levels = levelSeries(this.session.levelMarks)
+    const aa = aaSeries(this.session.aaMarks)
+    const raids = raidBoard(this.raidTargets, hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions), this.raidCredit, this.raidNote)
     return {
       theme: this.settings.theme,
       character: this.character,
@@ -276,6 +304,7 @@ export class Host {
       historyProgress: this.historyProgress,
       appVersion: APP_VERSION,
       updateCheck: this.settings.updateCheck,
+      minimizeToTray: this.settings.minimizeToTray,
       updateStatus: this.updateStatus,
       updateVersion: this.updateRelease?.version ?? null,
       updateNotes: this.updateRelease?.notes ?? null,
@@ -345,7 +374,20 @@ export class Host {
       disclaimer: DISCLAIMER,
       procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"],
       zoneDetail: this.session.detail("zone"),
-      ...this.alertSnapshot()
+      ...this.alertSnapshot(),
+      raids,
+      sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
+      charts: {
+        credit: this.aaCredit,
+        notes: this.aaNotes,
+        listCount: this.aaListCount,
+        levels,
+        aa: aa.points.map((point) => ({ t: point.t, earned: point.earned })),
+        earned: aa.earned,
+        spent: aa.spent,
+        unspent: aa.unspent
+      },
+      itemNote: this.itemNote
     }
   }
 
@@ -465,12 +507,12 @@ export class Host {
       case "overlays":
       case "snapshot":
         break
-      case "create-alert-from-line": {
-        emitAlertFromLine(cmd.line)
-        const rule = createAlertFromLine(cmd.line)
-        this.alertDraft = rule
+      case "create-alert-from-line":
+        this.alertDraft = stageLineAlert(cmd.line)
         break
-      }
+      case "set-minimize-to-tray":
+        this.settings.minimizeToTray = cmd.on
+        break
       case "set-alert-volume":
         this.settings.alertVolume = clampVolume(cmd.volume)
         break
@@ -512,6 +554,10 @@ export class Host {
       case "restore-starter-alerts":
         this.settings.alertRules = applyRuleImport(this.settings.alertRules, starterRules())
         break
+      case "lookup-item":
+        this.itemNote = this.lookupItem(cmd.name)
+        this.publish()
+        return this.snapshot()
       default:
         break
     }
@@ -677,8 +723,10 @@ export class Host {
     this.logPath = next
     if (same && !force) return
     const parsed = next ? parseLogName(path.basename(next)) : null
+    this.swapCharacter(parsed)
     this.character = parsed?.character || "You"
     this.server = parsed?.server || null
+    this.itemNote = null
     this.historyGen++
     this.historyLoading = false
     this.historyProgress = 0
@@ -686,7 +734,6 @@ export class Host {
     this.offset = 0
     this.truncated = false
     this.lastT = 0
-    this.settings.observed = this.book.all()
     this.book = new DurationBook()
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
@@ -986,7 +1033,7 @@ export class Host {
     }
     if (ev.t) this.lastT = ev.t
     if (ev.kind === "zone") this.berserk = null
-    this.acceptingCharm = alert && ev.kind === "charmBreak"
+    this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
     this.acceptingCharm = false
     this.feed(ev)
@@ -1316,12 +1363,107 @@ export class Host {
     this.settingsDirty = false
   }
 
+  private loadLaneData() {
+    const dir = this.opts.dataDir
+    try {
+      const raid = raidTargetsFromJson(JSON.parse(readFileSync(path.join(dir, "raid_targets.json"), "utf8")))
+      this.raidTargets = raid.targets
+      this.raidCredit = raid.credit
+      this.raidNote = raid.note
+      configureRaidNames(raid.targets.map((target) => target.logName))
+    } catch {
+      this.raidTargets = []
+    }
+    try {
+      const sky = skyFileFromJson(JSON.parse(readFileSync(path.join(dir, "sky_tests.json"), "utf8")))
+      this.skyRaw = sky.tests
+      this.skyCredit = sky.credit
+      this.skyNote = sky.note
+    } catch {
+      this.skyRaw = []
+    }
+    try {
+      const json = JSON.parse(readFileSync(path.join(dir, "aa.json"), "utf8")) as unknown
+      configureAaTemplates(aaTemplatesFromJson(json))
+      const meta = aaMetaFromJson(json)
+      this.aaCredit = meta.credit
+      this.aaNotes = meta.notes
+      this.aaListCount = meta.listCount
+    } catch {
+      configureAaTemplates([])
+    }
+  }
+
+  private skyViews(): SkyTestView[] {
+    const key = `${this.boundKey}:${this.inventoryUpdated ?? ""}:${this.inventoryItems.length}`
+    if (key === this.skyCacheKey) return this.skyCache
+    this.skyCacheKey = key
+    this.skyCache = buildSkyViews(this.skyRaw, this.inventoryItems)
+    return this.skyCache
+  }
+
+  private lookupItem(name: string): ItemNote {
+    if (!this.itemBook.loaded) {
+      try {
+        this.itemBook.loadJson(JSON.parse(readFileSync(path.join(this.opts.dataDir, "item_uses.json"), "utf8")))
+      } catch {
+        this.itemBook.loadJson({ items: [] })
+      }
+    }
+    return this.itemBook.lookup(name)
+  }
+
+  private swapCharacter(parsed: { character: string; server: string } | null) {
+    if (!this.settings.characters) this.settings.characters = {}
+    const nextKey = parsed ? characterKey(parsed.character, parsed.server) : ""
+    if (this.boundKey && this.boundKey !== nextKey) this.settings.characters[this.boundKey] = this.captureCharacter()
+    if (nextKey && nextKey !== this.boundKey) {
+      const saved = this.settings.characters[nextKey]
+      if (saved) this.applyCharacter(saved)
+      else if (this.boundKey) this.applyCharacter(defaultCharacter())
+      else this.settings.characters[nextKey] = this.captureCharacter()
+    } else if (nextKey && nextKey === this.boundKey) {
+      this.settings.characters[nextKey] = this.captureCharacter()
+      this.settings.observed = this.settings.characters[nextKey].observed
+    }
+    this.boundKey = nextKey
+    this.skyCacheKey = ""
+  }
+
+  private captureCharacter(): CharacterState {
+    return cloneCharacter({
+      classes: this.settings.classes,
+      classSource: this.settings.classSource,
+      loadoutMode: this.settings.loadoutMode,
+      groupRecipient: this.settings.groupRecipient,
+      levelOverride: this.settings.levelOverride,
+      keepScribed: this.settings.keepScribed,
+      epicDone: this.settings.epicDone,
+      procRules: this.settings.procRules,
+      observed: this.book.all()
+    })
+  }
+
+  private applyCharacter(state: CharacterState) {
+    const next = cloneCharacter(state)
+    this.settings.classes = next.classes
+    this.settings.classSource = next.classSource
+    this.settings.loadoutMode = next.loadoutMode
+    this.settings.groupRecipient = next.groupRecipient
+    this.settings.levelOverride = next.levelOverride
+    this.settings.keepScribed = next.keepScribed
+    this.settings.epicDone = next.epicDone
+    this.settings.procRules = next.procRules
+    this.settings.observed = next.observed
+  }
+
   private saveSoon() {
     this.settingsDirty = true
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
       if (!this.settingsDirty) return
+      if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
       this.settings.observed = this.book.all()
       this.settings.overlays = this.overlays
       try {
@@ -1555,13 +1697,15 @@ function loadSettings(file: string): Persisted {
     updateCheck: true,
     updateCheckedAt: null,
     dismissedUpdate: null,
+    minimizeToTray: false,
     alertRules: starterRules(),
     alertVolume: 80,
-    overlayLook: defaultLook()
+    overlayLook: defaultLook(),
+    characters: {}
   }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
-    return {
+    const settings: Persisted = {
       ...base,
       ...raw,
       classes: normalizeTrio(raw.classes) || base.classes,
@@ -1570,13 +1714,59 @@ function loadSettings(file: string): Persisted {
       updateCheck: raw.updateCheck === false ? false : true,
       updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
       dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
+      minimizeToTray: raw.minimizeToTray === true,
       alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
       alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
-      overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook)
+      overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
+      characters: readCharacters(raw.characters)
     }
+    adoptSavedCharacter(settings)
+    return settings
   } catch {
     return base
   }
+}
+
+function readCharacters(value: unknown): Record<string, CharacterState> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  const out: Record<string, CharacterState> = {}
+  for (const [key, row] of Object.entries(value as Record<string, unknown>)) {
+    if (!row || typeof row !== "object") continue
+    const record = row as Partial<CharacterState>
+    const classes = normalizeTrio(record.classes)
+    if (!classes) continue
+    const base = defaultCharacter()
+    out[key] = cloneCharacter({
+      classes,
+      classSource: record.classSource === "manual" ? "manual" : "auto",
+      loadoutMode: record.loadoutMode === "group" ? "group" : "single",
+      groupRecipient: typeof record.groupRecipient === "string" ? record.groupRecipient : classes[0],
+      levelOverride: typeof record.levelOverride === "number" ? record.levelOverride : null,
+      keepScribed: record.keepScribed === "kept" || record.keepScribed === "rescribed" ? record.keepScribed : "unknown",
+      epicDone: record.epicDone && typeof record.epicDone === "object" ? record.epicDone : {},
+      procRules: Array.isArray(record.procRules) ? record.procRules : [],
+      observed: Array.isArray(record.observed) ? record.observed : base.observed
+    })
+  }
+  return out
+}
+
+function adoptSavedCharacter(settings: Persisted) {
+  const parsed = settings.logPath ? parseLogName(path.basename(settings.logPath)) : null
+  if (!parsed) return
+  const key = characterKey(parsed.character, parsed.server)
+  if (settings.characters[key]) return
+  settings.characters[key] = cloneCharacter({
+    classes: settings.classes,
+    classSource: settings.classSource,
+    loadoutMode: settings.loadoutMode,
+    groupRecipient: settings.groupRecipient,
+    levelOverride: settings.levelOverride,
+    keepScribed: settings.keepScribed,
+    epicDone: settings.epicDone,
+    procRules: settings.procRules,
+    observed: settings.observed
+  })
 }
 
 function normalizeTrio(value: unknown): [string, string, string] | null {

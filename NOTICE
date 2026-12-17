@@ -1,0 +1,23 @@
+Lorekeeper's code is MIT. See LICENSE.
+
+Text taken from the EverQuest Legends Wiki (https://eqlwiki.com) is licensed under CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Credit the EverQuest Legends Wiki and keep that credit when you share the data files.
+
+Wiki-derived files in data/:
+
+- spells.json
+- stacking.json
+- ranks.json
+- buff_log_lines.json
+- procs.json
+- epics.json
+- raid_targets.json
+- sky_tests.json
+- aa.json
+- item_uses.json
+
+raid_targets.json, sky_tests.json, aa.json, and item_uses.json were prepared on 16 December 2026 from the EverQuest Legends Wiki. Gaps are recorded in each file's meta. Nothing in those files was filled in where the wiki was silent.
+
+reincarnation.json mixes Daybreak's published rules with wiki facts. Patch-note text is fetched on your machine and is not bundled.

@@ -1,11 +1,15 @@
+import type { LevelPoint } from "./aa"
+import type { LiveBuff } from "./buffprocs"
 import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
+import type { ItemNote } from "./itemUses"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
+import type { RaidBoard } from "./raids"
+import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
-import type { LiveBuff } from "./buffprocs"
 import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
 
 export const DEFAULT_LOG_DIR =
@@ -90,6 +94,7 @@ export interface Snapshot {
   historyProgress: number
   appVersion: string
   updateCheck: boolean
+  minimizeToTray: boolean
   updateStatus: UpdateStatus
   updateVersion: string | null
   updateNotes: string | null
@@ -176,6 +181,23 @@ export interface Snapshot {
   alertShares: Record<string, string>
   alertTick: { id: number; plays: AlertPlay[] }
   overlayLook: OverlayLook
+  raids: RaidBoard
+  sky: {
+    credit: string
+    note: string
+    tests: SkyTestView[]
+  }
+  charts: {
+    credit: string
+    notes: string[]
+    listCount: number
+    levels: LevelPoint[]
+    aa: { t: number; earned: number }[]
+    earned: number
+    spent: number
+    unspent: number | null
+  }
+  itemNote: ItemNote | null
 }
 
 export type Command =
@@ -193,6 +215,7 @@ export type Command =
   | { type: "set-warn"; seconds: number }
   | { type: "set-history"; mode: HistoryMode }
   | { type: "set-update-check"; on: boolean }
+  | { type: "set-minimize-to-tray"; on: boolean }
   | { type: "check-update" }
   | { type: "update-later" }
   | { type: "update-now" }
@@ -218,6 +241,7 @@ export type Command =
   | { type: "preview-setup-import"; text: string }
   | { type: "import-setup"; text: string }
   | { type: "restore-starter-alerts" }
+  | { type: "lookup-item"; name: string }
 
 export interface ProcRuleInput {
   name: string

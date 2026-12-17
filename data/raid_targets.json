@@ -1,0 +1,1275 @@
+{
+  "meta": {
+    "description": "EQL raid targets for Classic + Rulers of Kunark, from wiki Category:Raid Encounters, excluding pages the wiki marks Out of Era (Velious).",
+    "license": "EverQuest Legends Wiki text, CC BY-SA 4.0; credit EverQuest Legends Wiki.",
+    "instance_rules": {
+      "summary": "Raid targets are fought in raid instances created via voidlings (wiki: Personal Instance). Open-world raid bosses no longer spawn in EQL.",
+      "difficulty_tiers": [
+        "D0",
+        "D1 - Awakened",
+        "D2 - Adaptive",
+        "D3 - Fused",
+        "D4 - Refined"
+      ],
+      "raid_types": [
+        "solo",
+        "multiplayer"
+      ],
+      "zone_name_suffix_in_log": {
+        "observed_pattern": "You have entered <Zone> [<N> (<Tier>)]  and  You have entered <Zone> - Solo <N> (<Tier>)",
+        "examples": [
+          "You have entered The Ruins of Sebilis 4 (Refined).",
+          "You have entered The Ruins of Sebilis - Solo 4 (Refined).",
+          "You have entered Kaesora 4 (Refined)."
+        ],
+        "note": "Observed in the owner log for personal instances; whether raid instances use the same zone-name suffix is not confirmed. The suffix is on the zone name, not on mob names."
+      },
+      "mob_name_suffixes": "No difficulty suffix was observed on mob names in slain lines in the owner log; no wiki documentation of mob-name suffixes found.",
+      "sources": [
+        "https://eqlwiki.com/Personal_Instance",
+        "https://eqlwiki.com/Difficulty_Level"
+      ]
+    },
+    "counts": {
+      "raid_targets": 45,
+      "log_verified_log_names": 2,
+      "excluded_out_of_era": 31,
+      "raid_encounters_category_total": 75
+    }
+  },
+  "raid_targets": [
+    {
+      "name": "a dracoliche",
+      "wiki_page": "A dracoliche",
+      "zone": "Plane of Fear",
+      "zone_short_name": "fearplane",
+      "level_on_wiki": "58",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/A_dracoliche",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "a dracoliche",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Wanders"
+      ]
+    },
+    {
+      "name": "A very unpleasant hand",
+      "wiki_page": "A very unpleasant hand",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "?",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/A_very_unpleasant_hand",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "A very unpleasant hand",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-82, 295)"
+      ]
+    },
+    {
+      "name": "Bazzt Zzzt",
+      "wiki_page": "Bazzt Zzzt",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Bazzt_Zzzt",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Bazzt Zzzt",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 6th Island"
+      ]
+    },
+    {
+      "name": "Bristlebane",
+      "wiki_page": "Bristlebane (God)",
+      "zone": "Plane of Mischief",
+      "zone_short_name": null,
+      "level_on_wiki": "64",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Bristlebane_(God)",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Bristlebane",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (552, 164)"
+      ]
+    },
+    {
+      "name": "Cazic Thule",
+      "wiki_page": "Cazic-Thule (God)",
+      "zone": "Plane of Fear",
+      "zone_short_name": "fearplane",
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Cazic-Thule_(God)",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Cazic Thule",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Top of the Temple"
+      ]
+    },
+    {
+      "name": "Dartain the Lost",
+      "wiki_page": "Dartain the Lost",
+      "zone": "The Hole",
+      "zone_short_name": "hole",
+      "level_on_wiki": "55-56",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Dartain_the_Lost",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Dartain the Lost",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (851, 514)"
+      ]
+    },
+    {
+      "name": "Dread",
+      "wiki_page": "Dread",
+      "zone": "Plane of Fear",
+      "zone_short_name": "fearplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Dread",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Dread",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-635, -1201)"
+      ]
+    },
+    {
+      "name": "Druushk",
+      "wiki_page": "Druushk",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Druushk",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Druushk",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1418, -206)"
+      ]
+    },
+    {
+      "name": "Eye of Veeshan",
+      "wiki_page": "Eye of Veeshan",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Eye_of_Veeshan",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Eye of Veeshan",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-267, -1370, 1250)"
+      ]
+    },
+    {
+      "name": "Faydedar",
+      "wiki_page": "Faydedar",
+      "zone": "Timorous Deep",
+      "zone_short_name": null,
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Faydedar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Faydedar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Wanders"
+      ]
+    },
+    {
+      "name": "Faydedar",
+      "wiki_page": "Faydedar (triggered)",
+      "zone": "Timorous Deep",
+      "zone_short_name": null,
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Faydedar_(triggered)",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Faydedar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-11770, -2115)",
+        "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
+      ]
+    },
+    {
+      "name": "Fright",
+      "wiki_page": "Fright",
+      "zone": "Plane of Fear",
+      "zone_short_name": "fearplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Fright",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Fright",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-636, -358)"
+      ]
+    },
+    {
+      "name": "Gorenaire",
+      "wiki_page": "Gorenaire",
+      "zone": "Skyfire Mountains",
+      "zone_short_name": null,
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Gorenaire",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Gorenaire",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
+      ]
+    },
+    {
+      "name": "Gorgalosk",
+      "wiki_page": "Gorgalosk",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Gorgalosk",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Gorgalosk",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 3rd Island"
+      ]
+    },
+    {
+      "name": "Hand of the Maestro",
+      "wiki_page": "Hand of the Maestro (Mob)",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "17",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Hand_of_the_Maestro_(Mob)",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Hand of the Maestro",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-82, 295)"
+      ]
+    },
+    {
+      "name": "Hoshkar",
+      "wiki_page": "Hoshkar",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Hoshkar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Hoshkar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1432, -196, 444)"
+      ]
+    },
+    {
+      "name": "Innoruuk",
+      "wiki_page": "Innoruuk (God)",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Innoruuk_(God)",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Innoruuk",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 230, 10, 150"
+      ]
+    },
+    {
+      "name": "Ixiblat Fer",
+      "wiki_page": "Ixiblat Fer",
+      "zone": "Burning Woods",
+      "zone_short_name": null,
+      "level_on_wiki": "62",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Ixiblat_Fer",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Ixiblat Fer",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-1800, 1940)"
+      ]
+    },
+    {
+      "name": "Keeper of Souls",
+      "wiki_page": "Keeper of Souls",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Keeper_of_Souls",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Keeper of Souls",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 4th Island"
+      ]
+    },
+    {
+      "name": "Lady Vox",
+      "wiki_page": "Lady Vox",
+      "zone": "Permafrost",
+      "zone_short_name": "permafrost",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Lady_Vox",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Lady Vox",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (857, -262)"
+      ]
+    },
+    {
+      "name": "Lord Nagafen",
+      "wiki_page": "Lord Nagafen",
+      "zone": "Nagafen's Lair",
+      "zone_short_name": "soldungb",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Lord_Nagafen",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Lord Nagafen",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-1395, -871)"
+      ]
+    },
+    {
+      "name": "Maestro of Rancor",
+      "wiki_page": "Maestro of Rancor",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "52 - 53",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Maestro_of_Rancor",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Maestro of Rancor",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-82, 295)"
+      ]
+    },
+    {
+      "name": "Master Yael",
+      "wiki_page": "Master Yael",
+      "zone": "The Hole",
+      "zone_short_name": "hole",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Master_Yael",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Master Yael",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (800, 200)"
+      ]
+    },
+    {
+      "name": "Nexona",
+      "wiki_page": "Nexona",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Nexona",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Nexona",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1170, -561)"
+      ]
+    },
+    {
+      "name": "Noble Dojorn",
+      "wiki_page": "Noble Dojorn",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63+",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Noble_Dojorn",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Noble Dojorn",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Island 1.5"
+      ]
+    },
+    {
+      "name": "Overking Bathezid",
+      "wiki_page": "Overking Bathezid",
+      "zone": "Chardok",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Overking_Bathezid",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Overking Bathezid",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-839, 960)"
+      ]
+    },
+    {
+      "name": "Overseer of Air",
+      "wiki_page": "Overseer of Air",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Overseer_of_Air",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Overseer of Air",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 4th Island"
+      ]
+    },
+    {
+      "name": "Phara Dar",
+      "wiki_page": "Phara Dar",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Phara_Dar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Phara Dar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1207, 1236)"
+      ]
+    },
+    {
+      "name": "Phinigel Autropos",
+      "wiki_page": "Phinigel Autropos",
+      "zone": "Kedge Keep",
+      "zone_short_name": "kedge",
+      "level_on_wiki": "53",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Phinigel_Autropos",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Phinigel Autropos",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (37, 111)"
+      ]
+    },
+    {
+      "name": "Prince Selrach Di`zok",
+      "wiki_page": "Prince Selrach Di'zok",
+      "zone": "Chardok",
+      "zone_short_name": null,
+      "level_on_wiki": "61",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Prince_Selrach_Di'zok",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Prince Selrach Di`zok",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-560, 1360)"
+      ]
+    },
+    {
+      "name": "Protector of Sky",
+      "wiki_page": "Protector of Sky",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Protector_of_Sky",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Protector of Sky",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 2nd Island"
+      ]
+    },
+    {
+      "name": "Queen Velazul Di`zok",
+      "wiki_page": "Queen Velazul Di`zok",
+      "zone": "Chardok",
+      "zone_short_name": null,
+      "level_on_wiki": "62",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Queen_Velazul_Di`zok",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Queen Velazul Di`zok",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-1081, 990)"
+      ]
+    },
+    {
+      "name": "Severilous",
+      "wiki_page": "Severilous",
+      "zone": "Skyfire Mountains",
+      "zone_short_name": null,
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Severilous",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Severilous",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
+      ]
+    },
+    {
+      "name": "Silverwing",
+      "wiki_page": "Silverwing",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Silverwing",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Silverwing",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (319, -258)"
+      ]
+    },
+    {
+      "name": "Sister of the Spire",
+      "wiki_page": "Sister of the Spire",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Sister_of_the_Spire",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Sister of the Spire",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 7th Island"
+      ]
+    },
+    {
+      "name": "Talendor",
+      "wiki_page": "Talendor",
+      "zone": "Skyfire Mountains",
+      "zone_short_name": null,
+      "level_on_wiki": "60",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Talendor",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Talendor",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
+      ]
+    },
+    {
+      "name": "Terror",
+      "wiki_page": "Terror",
+      "zone": "Plane of Fear",
+      "zone_short_name": "fearplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Terror",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Terror",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (200, -365)"
+      ]
+    },
+    {
+      "name": "the Hand of Veeshan",
+      "wiki_page": "The Hand of Veeshan",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/The_Hand_of_Veeshan",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "the Hand of Veeshan",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 8th Island"
+      ]
+    },
+    {
+      "name": "The Spiroc Lord",
+      "wiki_page": "The Spiroc Lord",
+      "zone": "Plane of Sky",
+      "zone_short_name": "airplane",
+      "level_on_wiki": "63",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/The_Spiroc_Lord",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "The Spiroc Lord",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 5th Island"
+      ]
+    },
+    {
+      "name": "Trakanon",
+      "wiki_page": "Trakanon",
+      "zone": "Old Sebilis",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Trakanon",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Trakanon",
+      "log_name_status": "verified from log",
+      "log_evidence": {
+        "slain_by": {
+          "Trakanon": 1
+        }
+      },
+      "notes": [
+        "Wiki location field: (-2133, -679)"
+      ]
+    },
+    {
+      "name": "Trakanon",
+      "wiki_page": "Trakanon (triggered)",
+      "zone": "Old Sebilis",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Trakanon_(triggered)",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Trakanon",
+      "log_name_status": "verified from log",
+      "log_evidence": {
+        "slain_by": {
+          "Trakanon": 1
+        }
+      },
+      "notes": [
+        "Wiki location field: (-2133, -679)",
+        "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
+      ]
+    },
+    {
+      "name": "Venril Sathir",
+      "wiki_page": "Venril Sathir",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Venril_Sathir",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Venril Sathir",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki page carries a cleanup notice (may contain non-EQL details).",
+        "Wiki location field: (320, -682, 470)"
+      ]
+    },
+    {
+      "name": "Venril Sathir",
+      "wiki_page": "Venril Sathir (Triggered)",
+      "zone": "Karnor's Castle",
+      "zone_short_name": null,
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Venril_Sathir_(Triggered)",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Venril Sathir",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-77, -553)",
+        "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
+      ]
+    },
+    {
+      "name": "Xygoz",
+      "wiki_page": "Xygoz",
+      "zone": "Veeshan's Peak",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Xygoz",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Xygoz",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1261, 1217, 762)"
+      ]
+    },
+    {
+      "name": "Drusella Sathir",
+      "wiki_page": "Drusella Sathir",
+      "zone": "Karnor's Castle",
+      "zone_short_name": null,
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era",
+      "wiki_url": "https://eqlwiki.com/Drusella_Sathir",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Drusella Sathir",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (279, -534)",
+        "Not in Category:Raid Encounters. Included because the official Rulers of Kunark launch post lists \"storm Karnor's Castle to face his undead wife, Drusella Sathir\" under New Raids. Raid status on the wiki itself is unverified."
+      ]
+    }
+  ],
+  "excluded_out_of_era": [
+    {
+      "name": "Aaryonar",
+      "wiki_page": "Aaryonar",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Aaryonar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Aaryonar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (208, -782)"
+      ]
+    },
+    {
+      "name": "Cekenar",
+      "wiki_page": "Cekenar",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Cekenar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Cekenar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (1947, -1260)"
+      ]
+    },
+    {
+      "name": "Derakor the Vindicator",
+      "wiki_page": "Derakor the Vindicator",
+      "zone": "Kael Drakkel",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Derakor_the_Vindicator",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Derakor the Vindicator",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (1937, 1379)"
+      ]
+    },
+    {
+      "name": "Dozekar the Cursed",
+      "wiki_page": "Dozekar the Cursed",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Dozekar_the_Cursed",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Dozekar the Cursed",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 10% @ (-1080, -1281)"
+      ]
+    },
+    {
+      "name": "Eashen of the Sky",
+      "wiki_page": "Eashen of the Sky",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Eashen_of_the_Sky",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Eashen of the Sky",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-389, -467)"
+      ]
+    },
+    {
+      "name": "Hraashna the Warder",
+      "wiki_page": "Hraashna the Warder",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Hraashna_the_Warder",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Hraashna the Warder",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-2794, -1899)"
+      ]
+    },
+    {
+      "name": "Ikatiar the Venom",
+      "wiki_page": "Ikatiar the Venom",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Ikatiar_the_Venom",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Ikatiar the Venom",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-573, -745)"
+      ]
+    },
+    {
+      "name": "Jorlleag",
+      "wiki_page": "Jorlleag",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Jorlleag",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Jorlleag",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (1604, -1761)"
+      ]
+    },
+    {
+      "name": "Kerafyrm",
+      "wiki_page": "Kerafyrm",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "99",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Kerafyrm",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Kerafyrm",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: ?"
+      ]
+    },
+    {
+      "name": "King Tormax",
+      "wiki_page": "King Tormax",
+      "zone": "Kael Drakkel",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/King_Tormax",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "King Tormax",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (-1521, 1700)"
+      ]
+    },
+    {
+      "name": "Lady Mirenilla",
+      "wiki_page": "Lady Mirenilla",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lady_Mirenilla",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lady Mirenilla",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (974, -150)"
+      ]
+    },
+    {
+      "name": "Lady Nevederia",
+      "wiki_page": "Lady Nevederia",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lady_Nevederia",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lady Nevederia",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (1622, -1644)"
+      ]
+    },
+    {
+      "name": "Lord Doljonijiarnimorinar",
+      "wiki_page": "Lord Doljonijiarnimorinar",
+      "zone": "Velketor's Labyrinth",
+      "zone_short_name": null,
+      "level_on_wiki": "65",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Doljonijiarnimorinar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Doljonijiarnimorinar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-30, -133)"
+      ]
+    },
+    {
+      "name": "Lord Feshlak",
+      "wiki_page": "Lord Feshlak",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Feshlak",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Feshlak",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-50, -1267)"
+      ]
+    },
+    {
+      "name": "Lord Koi`Doken",
+      "wiki_page": "Lord Koi'Doken",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Koi'Doken",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Koi`Doken",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (738, -124)"
+      ]
+    },
+    {
+      "name": "Lord Kreizenn",
+      "wiki_page": "Lord Kreizenn",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Kreizenn",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Kreizenn",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (197, -1700)"
+      ]
+    },
+    {
+      "name": "Lord Vyemm",
+      "wiki_page": "Lord Vyemm",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Vyemm",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Vyemm",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-269, -59)"
+      ]
+    },
+    {
+      "name": "Lord Yelinak",
+      "wiki_page": "Lord Yelinak",
+      "zone": "Skyshrine",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Lord_Yelinak",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Lord Yelinak",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (2645, 1977) level 8"
+      ]
+    },
+    {
+      "name": "Master of the Guard",
+      "wiki_page": "Master of the Guard",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "69",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Master_of_the_Guard",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Master of the Guard",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-863, 403)"
+      ]
+    },
+    {
+      "name": "Nanzata the Warder",
+      "wiki_page": "Nanzata the Warder",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Nanzata_the_Warder",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Nanzata the Warder",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-1966, -1059)"
+      ]
+    },
+    {
+      "name": "Sevalak",
+      "wiki_page": "Sevalak",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Sevalak",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Sevalak",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (1652, -1258)"
+      ]
+    },
+    {
+      "name": "Telkorenar",
+      "wiki_page": "Telkorenar",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Telkorenar",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Telkorenar",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 13% @ (-1350, -195)"
+      ]
+    },
+    {
+      "name": "The Avatar of War",
+      "wiki_page": "The Avatar of War",
+      "zone": "Kael Drakkel",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/The_Avatar_of_War",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "The Avatar of War",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: Arena"
+      ]
+    },
+    {
+      "name": "The Final Arbiter",
+      "wiki_page": "The Final Arbiter",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/The_Final_Arbiter",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "The Final Arbiter",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-2383, -753)"
+      ]
+    },
+    {
+      "name": "The Progenitor",
+      "wiki_page": "The Progenitor",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/The_Progenitor",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "The Progenitor",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-589, -81)"
+      ]
+    },
+    {
+      "name": "The Statue of Rallos Zek",
+      "wiki_page": "The Statue of Rallos Zek",
+      "zone": "Kael Drakkel",
+      "zone_short_name": null,
+      "level_on_wiki": "59",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/The_Statue_of_Rallos_Zek",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "The Statue of Rallos Zek",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (2762, 1379)"
+      ]
+    },
+    {
+      "name": "Tukaarak the Warder",
+      "wiki_page": "Tukaarak the Warder",
+      "zone": "Sleeper's Tomb",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Tukaarak_the_Warder",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Tukaarak the Warder",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (-2798, -1067)"
+      ]
+    },
+    {
+      "name": "Tunare",
+      "wiki_page": "Tunare (God)",
+      "zone": "Plane of Growth",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Tunare_(God)",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Tunare",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: <ul><li> 1st spawn: (1524, -1633, 203)"
+      ]
+    },
+    {
+      "name": "Velketor the Sorcerer",
+      "wiki_page": "Velketor the Sorcerer",
+      "zone": "Velketor's Labyrinth",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Velketor_the_Sorcerer",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Velketor the Sorcerer",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (178, 135)"
+      ]
+    },
+    {
+      "name": "Vulak`Aerr",
+      "wiki_page": "Vulak`Aerr",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "70",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Vulak`Aerr",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Vulak`Aerr",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: (520, -740)"
+      ]
+    },
+    {
+      "name": "Zlexak",
+      "wiki_page": "Zlexak",
+      "zone": "Temple of Veeshan",
+      "zone_short_name": null,
+      "level_on_wiki": "66",
+      "in_raid_encounters_category": true,
+      "wiki_era_status": "out of era",
+      "wiki_url": "https://eqlwiki.com/Zlexak",
+      "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
+      "log_name": "Zlexak",
+      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "notes": [
+        "Wiki location field: 100% @ (1799, -1333)"
+      ]
+    }
+  ]
+}

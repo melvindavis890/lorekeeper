@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { SECTIONS, moveSectionId, navOrder, shortcutSectionId } from "../src/renderer/sections"
 
 describe("section registry", () => {
-  it("lists the sidebar in order, with Settings pinned and two placeholders", () => {
+  it("lists the sidebar in order, with Settings pinned", () => {
     expect(navOrder().map((section) => section.label)).toEqual([
       "Meter",
       "Breakdown",
@@ -17,8 +17,8 @@ describe("section registry", () => {
       "Settings"
     ])
     expect(SECTIONS.find((section) => section.id === "settings")?.pinned).toBe(true)
-    expect(SECTIONS.find((section) => section.id === "raids")?.placeholder).toMatch(/Raid targets/)
-    expect(SECTIONS.find((section) => section.id === "alerts")?.placeholder).toMatch(/Sound alerts/)
+    expect(SECTIONS.find((section) => section.id === "raids")?.placeholder).toBeUndefined()
+    expect(SECTIONS.find((section) => section.id === "alerts")?.placeholder).toBeUndefined()
     expect(SECTIONS.filter((section) => section.pinned).map((section) => section.id)).toEqual(["settings"])
   })
 

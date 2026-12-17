@@ -1,32 +1,34 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron"
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { emitAlertFromLine } from "../shared/alertLine"
 import { Host } from "./host"
+import { focusTarget, planMainClose } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
-import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, starterRules } from "../shared/alerts"
+import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
 
 const shots = arg("--shots")
 const laneShots = arg("--lane-shots")
 const alertShots = arg("--alert-shots")
 const preview = arg("--preview")
+const trayShot = arg("--tray-shot")
 const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
 else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-alert-shots"))
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
+
+let quitting = false
+let tray: Tray | null = null
 
 const singleInstance = app.requestSingleInstanceLock()
 if (!singleInstance) {
   app.quit()
 } else {
   app.on("second-instance", () => {
-    const win = BrowserWindow.getAllWindows().find((item) => !item.isAlwaysOnTop()) || BrowserWindow.getAllWindows()[0]
-    if (!win) return
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
+    const target = focusTarget(BrowserWindow.getAllWindows().map((win) => ({ win, alwaysOnTop: win.isAlwaysOnTop() })))
+    if (!target) return
+    showMain(target.win)
   })
 }
 
@@ -36,7 +38,8 @@ app.whenReady().then(async () => {
     userData: app.getPath("userData"),
     dataDir: findData(),
     logPath: arg("--log"),
-    inventoryPath: arg("--inventory")
+    inventoryPath: arg("--inventory"),
+    network: arg("--offline") ? false : undefined
   })
   const main = createMain()
   const dps = createOverlay("dps", 360, 320)
@@ -72,29 +75,42 @@ app.whenReady().then(async () => {
       await openSafe(cmd.url)
       return host.snapshot()
     }
-    if (cmd.type === "overlays") {
-      host.overlays = cmd.open
-      for (const win of [dps, buffs]) {
-        if (cmd.open) win.show()
-        else win.hide()
-      }
-    }
+    if (cmd.type === "overlays") setOverlaysOpen(cmd.open)
     return host.command(cmd)
   })
   ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
     const text = typeof line === "string" ? line : ""
-    emitAlertFromLine(text)
-    const rule = createAlertFromLine(text)
-    return host.command({ type: "stage-alert", rule })
+    return host.command({ type: "stage-alert", rule: stageLineAlert(text) })
   })
   void host.start().catch((err) => {
     console.error(err)
   })
-  if (!host.overlays) {
-    dps.hide()
-    buffs.hide()
+  const overlayWindows = [dps, buffs]
+  const setOverlaysOpen = (open: boolean) => {
+    host.overlays = open
+    for (const win of overlayWindows) {
+      if (win.isDestroyed()) continue
+      if (open) win.show()
+      else win.hide()
+    }
+    paintTray()
   }
-  if (preview || shots || laneShots || alertShots) {
+  if (!host.overlays) setOverlaysOpen(false)
+  main.on("close", (event) => {
+    const plan = planMainClose({ minimizeToTray: host.minimizeToTray, quitting })
+    if (plan.hide) {
+      event.preventDefault()
+      main.hide()
+      return
+    }
+    if (plan.closeOverlays) closeWindows(overlayWindows)
+  })
+  app.on("before-quit", () => {
+    quitting = true
+    closeWindows(overlayWindows)
+  })
+  installTray(host, main, setOverlaysOpen)
+  if (preview || shots || laneShots || alertShots || trayShot) {
     await loaded(main)
     await loaded(dps)
     await host.whenIdle()
@@ -102,6 +118,13 @@ app.whenReady().then(async () => {
     await delay(500)
     if (alertShots) await shootAlerts(main, alertShots)
     if (preview) await previewShots(main, preview)
+    if (laneShots) {
+      try {
+        await captureLane(main, laneShots)
+      } catch (err) {
+        console.error(err)
+      }
+    }
     if (shots) {
       const deadline = Date.now() + 20000
       while (Date.now() < deadline) {
@@ -113,11 +136,85 @@ app.whenReady().then(async () => {
       await shoot(main, dps, buffs, shots)
     }
     if (laneShots) await laneCapture(main, dps, laneShots)
+    if (trayShot) {
+      dps.hide()
+      buffs.hide()
+      main.setBounds({ x: 80, y: 40, width: 1100, height: 760 })
+      main.show()
+      main.focus()
+      paintTray()
+      trayMenu?.popup({ window: main, x: 280, y: 180 })
+      writeFileSync(trayShot, "menu-up\n")
+      await delay(15000)
+    }
     app.quit()
   }
 })
 
-app.on("window-all-closed", () => app.quit())
+app.on("window-all-closed", () => {
+  if (!quitting) app.quit()
+})
+
+function showMain(win: BrowserWindow) {
+  if (win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+function closeWindows(windows: BrowserWindow[]) {
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.close()
+  }
+}
+
+let paintTray = () => {}
+let trayMenu: Menu | null = null
+
+function installTray(host: Host, main: BrowserWindow, setOpen: (open: boolean) => void) {
+  try {
+    const image = loadTrayImage()
+    if (image.isEmpty()) return
+    tray = new Tray(image)
+    tray.setToolTip("Lorekeeper")
+    paintTray = () => {
+      trayMenu = Menu.buildFromTemplate([
+        { label: "Show Lorekeeper", click: () => showMain(main) },
+        {
+          label: "Overlays",
+          type: "checkbox",
+          checked: host.overlays,
+          click: (item) => {
+            setOpen(Boolean(item.checked))
+            void host.command({ type: "overlays", open: Boolean(item.checked) })
+          }
+        },
+        { label: "Check for updates", click: () => { void host.command({ type: "check-update" }) } },
+        { type: "separator" },
+        { label: "Quit", click: () => app.quit() }
+      ])
+      if (tray && !tray.isDestroyed()) tray.setContextMenu(trayMenu)
+    }
+    paintTray()
+    tray.on("click", () => showMain(main))
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+function loadTrayImage() {
+  const candidates = [
+    path.join(__dirname, "../tray.png"),
+    path.join(app.getAppPath(), "assets/tray.png"),
+    path.join(__dirname, "../../assets/tray.png")
+  ]
+  for (const file of candidates) {
+    if (!existsSync(file)) continue
+    const image = nativeImage.createFromPath(file)
+    if (!image.isEmpty()) return image.resize({ width: 22, height: 22 })
+  }
+  return nativeImage.createEmpty()
+}
 
 function createMain(): BrowserWindow {
   const win = new BrowserWindow({
@@ -183,9 +280,43 @@ async function previewShots(main: BrowserWindow, dir: string) {
   }
 }
 
+async function captureLane(main: BrowserWindow, dir: string) {
+  mkdirSync(dir, { recursive: true })
+  for (const theme of ["dark", "light"] as const) {
+    await main.webContents.executeJavaScript(`window.__hideTip?.()`)
+    await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })}).then(function () {})`)
+    await delay(300)
+    await main.webContents.executeJavaScript(`window.__showTab("raids")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0; var row = document.querySelector("[data-defeated='true']"); if (row) row.scrollIntoView({block:"center"})`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-raids.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showEpicPane("sky")`)
+    await delay(250)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0; var skyChip = document.querySelector(".chip.reward") || document.querySelector(".chip"); if (skyChip) { skyChip.classList.add("open"); skyChip.scrollIntoView({block:"center"}) }`)
+    await delay(150)
+    writeFileSync(path.join(dir, `${theme}-sky.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showTab("leveling")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0`)
+    writeFileSync(path.join(dir, `${theme}-leveling.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__showTab("loot")`)
+    await delay(200)
+    await main.webContents.executeJavaScript(`document.getElementById("main").scrollTop = 0`)
+    await main.webContents.executeJavaScript(`window.__hoverItem("A Giant Blood Sac")`)
+    await delay(300)
+    writeFileSync(path.join(dir, `${theme}-item-tooltip.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__hideTip?.()`)
+    await main.webContents.executeJavaScript(`window.__openSwitcher(true)`)
+    await delay(200)
+    writeFileSync(path.join(dir, `${theme}-switcher.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__openSwitcher(false)`)
+  }
+}
+
 async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWindow, dir: string) {
   mkdirSync(dir, { recursive: true })
-  const tabs = ["meter", "breakdown", "procs", "leveling", "epics", "inventory", "loot", "patches", "settings"]
+  const tabs = ["meter", "breakdown", "procs", "leveling", "epics", "inventory", "loot", "raids", "alerts", "patches", "settings"]
   for (const theme of ["dark", "light"] as const) {
     await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
     await delay(400)
@@ -196,6 +327,11 @@ async function shoot(main: BrowserWindow, dps: BrowserWindow, buffs: BrowserWind
     for (const tab of tabs) {
       await main.webContents.executeJavaScript(`window.__showTab(${JSON.stringify(tab)})`)
       await delay(500)
+      if (tab === "breakdown") {
+        await main.webContents.executeJavaScript(`window.__setBreakdown("fight")`)
+        await main.webContents.executeJavaScript(`{ const main = document.getElementById("main"); if (main) main.scrollTop = 0 }`)
+        await delay(200)
+      }
       const image = await main.webContents.capturePage()
       writeFileSync(path.join(dir, `${theme}-${tab}.png`), image.toPNG())
       if (theme === "dark" && tab === "breakdown") {

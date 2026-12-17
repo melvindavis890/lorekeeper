@@ -1,3 +1,4 @@
+import { emitAlertFromLine } from "./alertLine"
 import type { LogEvent } from "./parse"
 import { spellKey } from "./text"
 import { namedMatch } from "./zones"
@@ -230,6 +231,12 @@ export function blankRule(): AlertRule {
     volume: 80,
     cooldownSec: 5
   })
+}
+
+/** The event-log button and the `lorekeeper:alert-from-line` channel both use this. */
+export function stageLineAlert(line: string): AlertRule {
+  emitAlertFromLine(line)
+  return createAlertFromLine(line)
 }
 
 /**
