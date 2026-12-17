@@ -29,29 +29,45 @@ const WORN = new Set([
  */
 export function parseInventory(text: string, updatedAt: number | null = null): InventoryFile {
   const items: InventoryItem[] = []
+  for (const line of text.split(/\r?\n/)) pushInventoryLine(items, line)
+  return { items, updatedAt }
+}
+
+/** Same parse, but the event loop gets a turn every few thousand rows. */
+export async function parseInventoryAsync(text: string, updatedAt: number | null = null): Promise<InventoryFile> {
+  const items: InventoryItem[] = []
   const lines = text.split(/\r?\n/)
-  for (const line of lines) {
-    if (!line.trim()) continue
-    const parts = line.split("\t")
-    if (parts.length < 3) continue
-    const location = parts[0].trim()
-    const name = (parts[1] || "").trim()
-    const idRaw = (parts[2] || "").trim()
-    const countRaw = parts.length >= 4 ? (parts[3] || "").trim() : ""
-    if (!name || /^name$/i.test(name) || /^id$/i.test(idRaw)) continue
-    if (/^empty$/i.test(name)) continue
-    const count = countRaw === "" ? 1 : Number(countRaw)
-    if (!Number.isFinite(count) || count <= 0) continue
-    const id = Number(idRaw)
-    items.push({
-      name,
-      id: Number.isFinite(id) && id > 0 ? id : null,
-      count,
-      location,
-      place: placeLabel(location)
-    })
+  for (let i = 0; i < lines.length; i++) {
+    pushInventoryLine(items, lines[i])
+    if ((i & 2047) === 2047) await yieldTick()
   }
   return { items, updatedAt }
+}
+
+function pushInventoryLine(items: InventoryItem[], line: string) {
+  if (!line.trim()) return
+  const parts = line.split("\t")
+  if (parts.length < 3) return
+  const location = parts[0].trim()
+  const name = (parts[1] || "").trim()
+  const idRaw = (parts[2] || "").trim()
+  const countRaw = parts.length >= 4 ? (parts[3] || "").trim() : ""
+  if (!name || /^name$/i.test(name) || /^id$/i.test(idRaw)) return
+  if (/^empty$/i.test(name)) return
+  const count = countRaw === "" ? 1 : Number(countRaw)
+  if (!Number.isFinite(count) || count <= 0) return
+  const id = Number(idRaw)
+  items.push({
+    name,
+    id: Number.isFinite(id) && id > 0 ? id : null,
+    count,
+    location,
+    place: placeLabel(location)
+  })
+}
+
+function yieldTick(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
 }
 
 export function placeLabel(location: string): string {

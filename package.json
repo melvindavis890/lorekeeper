@@ -9,6 +9,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild src/renderer/app.ts --bundle --outfile=dist/renderer/app.js --platform=browser --target=es2022 && esbuild src/renderer/overlay.ts --bundle --outfile=dist/renderer/overlay.js --platform=browser --target=es2022 && node scripts/copy-static.mjs",
     "test": "vitest run",
+    "bench": "node --expose-gc scripts/bench.mjs",
+    "soak": "SOAK=1 vitest run tests/soak.test.ts",
     "start": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win --x64"
   },

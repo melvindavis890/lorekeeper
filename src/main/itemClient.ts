@@ -1,0 +1,130 @@
+import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import path from "node:path"
+import { Worker } from "node:worker_threads"
+import { ItemUseBook, type ItemNote } from "../shared/itemUses"
+
+export class ItemClient {
+  private worker: Worker | null = null
+  private ready: Promise<void> = Promise.resolve()
+  private seq = 0
+  private pending = new Map<number, (note: ItemNote) => void>()
+  private failed = false
+  private book = new ItemUseBook()
+
+  constructor(private file: string) {}
+
+  /** Parse off the main thread when a worker is available. */
+  warmup(): Promise<void> {
+    this.ensureWorker()
+    return this.ready
+  }
+
+  async lookup(name: string): Promise<ItemNote> {
+    this.ensureWorker()
+    if (!this.failed && this.worker) {
+      try {
+        await this.ready
+        return await this.ask(name)
+      } catch {
+        this.failed = true
+      }
+    }
+    return this.lookupLocal(name)
+  }
+
+  close() {
+    const worker = this.worker
+    this.worker = null
+    void worker?.terminate()
+    this.pending.clear()
+  }
+
+  private ensureWorker() {
+    if (this.worker || this.failed) return
+    const script = workerScript()
+    const modulePath = itemModule()
+    if (!script || !modulePath || !existsSync(this.file)) {
+      this.failed = true
+      return
+    }
+    try {
+      const worker = new Worker(script, { workerData: { file: this.file, modulePath } })
+      this.worker = worker
+      this.ready = new Promise((resolve, reject) => {
+        const onMessage = (msg: { type?: string; id?: number; note?: ItemNote }) => {
+          if (msg?.type === "ready") {
+            resolve()
+            return
+          }
+          if (msg?.type === "note" && typeof msg.id === "number" && msg.note) {
+            const done = this.pending.get(msg.id)
+            if (done) {
+              this.pending.delete(msg.id)
+              done(msg.note)
+            }
+          }
+        }
+        worker.on("message", onMessage)
+        worker.once("error", (err) => {
+          this.failed = true
+          reject(err)
+        })
+      })
+    } catch {
+      this.failed = true
+    }
+  }
+
+  private ask(name: string): Promise<ItemNote> {
+    const worker = this.worker
+    if (!worker) return Promise.reject(new Error("no item worker"))
+    const id = ++this.seq
+    return new Promise((resolve) => {
+      this.pending.set(id, resolve)
+      worker.postMessage({ type: "lookup", id, name })
+    })
+  }
+
+  private lookupLocal(name: string): ItemNote {
+    if (!this.book.loaded) {
+      try {
+        this.book.loadJson(JSON.parse(readFileSync(this.file, "utf8")))
+      } catch {
+        this.book.loadJson({ items: [] })
+      }
+    }
+    return this.book.lookup(name)
+  }
+}
+
+export function workerScript(): string | null {
+  const candidates = [path.join(__dirname, "itemWorker.cjs"), path.resolve("src/main/itemWorker.cjs")]
+  return candidates.find((file) => existsSync(file)) ?? null
+}
+
+export function itemModule(): string | null {
+  const compiled = [
+    path.join(__dirname, "../shared/itemUses.js"),
+    path.resolve("dist/shared/itemUses.js")
+  ].find((file) => existsSync(file))
+  if (compiled) return compiled
+  const src = path.resolve("src/shared/itemUses.ts")
+  if (!existsSync(src)) return null
+  try {
+    // Compiled as CommonJS. esbuild is only needed when the shared module is not built yet.
+    const esbuild = require("esbuild") as typeof import("esbuild")
+    const outfile = path.join(path.resolve("node_modules/.cache"), "lorekeeper-item-uses.cjs")
+    mkdirSync(path.dirname(outfile), { recursive: true })
+    esbuild.buildSync({
+      entryPoints: [src],
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      outfile,
+      logLevel: "silent"
+    })
+    return outfile
+  } catch {
+    return null
+  }
+}

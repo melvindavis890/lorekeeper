@@ -1,11 +1,17 @@
+import type { LevelPoint } from "./aa"
+import type { LiveBuff } from "./buffprocs"
 import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
+import type { ItemNote } from "./itemUses"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
+import type { RaidBoard } from "./raids"
+import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
-import type { LiveBuff } from "./buffprocs"
+import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
+import type { SpeechPrefs } from "./speech"
 
 export const DEFAULT_LOG_DIR =
   "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
@@ -89,6 +95,7 @@ export interface Snapshot {
   historyProgress: number
   appVersion: string
   updateCheck: boolean
+  minimizeToTray: boolean
   updateStatus: UpdateStatus
   updateVersion: string | null
   updateNotes: string | null
@@ -162,6 +169,37 @@ export interface Snapshot {
   kunarkGap: string
   disclaimer: string
   procTypes: string[]
+  /** Current zone visit. The Breakdown tab's Zone overall scope reads this. */
+  zoneDetail: Detail
+  alertRules: AlertRule[]
+  alertVolume: number
+  speech: SpeechPrefs
+  alertBuffs: string[]
+  alertDraft: AlertRule | null
+  alertPreview: RulePreviewState | null
+  setupPreview: SetupPreviewState | null
+  setShare: string
+  setupShare: string
+  alertShares: Record<string, string>
+  alertTick: { id: number; plays: AlertPlay[] }
+  overlayLook: OverlayLook
+  raids: RaidBoard
+  sky: {
+    credit: string
+    note: string
+    tests: SkyTestView[]
+  }
+  charts: {
+    credit: string
+    notes: string[]
+    listCount: number
+    levels: LevelPoint[]
+    aa: { t: number; earned: number }[]
+    earned: number
+    spent: number
+    unspent: number | null
+  }
+  itemNote: ItemNote | null
 }
 
 export type Command =
@@ -179,6 +217,7 @@ export type Command =
   | { type: "set-warn"; seconds: number }
   | { type: "set-history"; mode: HistoryMode }
   | { type: "set-update-check"; on: boolean }
+  | { type: "set-minimize-to-tray"; on: boolean }
   | { type: "check-update" }
   | { type: "update-later" }
   | { type: "update-now" }
@@ -191,6 +230,24 @@ export type Command =
   | { type: "overlays"; open: boolean }
   | { type: "pick-log" }
   | { type: "pick-dir" }
+  | { type: "create-alert-from-line"; line: string }
+  | { type: "set-alert-volume"; volume: number }
+  | { type: "set-speech"; voice: string; rate: number; pitch: number }
+  | { type: "open-logs" }
+  | { type: "open-crash-notes" }
+  | { type: "crash-note"; message: string }
+  | { type: "set-overlay-look"; look: OverlayLook }
+  | { type: "save-alert"; rule: AlertRule }
+  | { type: "delete-alert"; id: string }
+  | { type: "toggle-alert"; id: string; enabled: boolean }
+  | { type: "stage-alert"; rule: AlertRule }
+  | { type: "clear-alert-draft" }
+  | { type: "preview-alert-import"; text: string }
+  | { type: "import-alerts"; text: string }
+  | { type: "preview-setup-import"; text: string }
+  | { type: "import-setup"; text: string }
+  | { type: "restore-starter-alerts" }
+  | { type: "lookup-item"; name: string }
 
 export interface ProcRuleInput {
   name: string

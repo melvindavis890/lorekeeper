@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs"
-import { open } from "node:fs/promises"
+import { open, readFile as readTextFile } from "node:fs/promises"
 import path from "node:path"
 import {
   BuffTimerBook,
@@ -12,13 +12,19 @@ import {
   normalizeFade,
   type ObservedDuration
 } from "../shared/buffprocs"
+import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
+import { characterKey, cloneCharacter, defaultCharacter, type CharacterState } from "../shared/characterState"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
+import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
 import { historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
-import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
-import { annotateInventory, layoutInventory, type InventoryLayout } from "../shared/inventoryLayout"
+import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseInventoryAsync, parseSpellbook, type InventoryItem } from "../shared/inventory"
+import type { ItemNote } from "../shared/itemUses"
+import { takeCompleteLines } from "../shared/logRead"
+import { defaultSpeech, sanitizeSpeech, type SpeechPrefs } from "../shared/speech"
+import { annotateInventory, annotateInventoryAsync, layoutInventory, layoutInventoryAsync, type InventoryLayout } from "../shared/inventoryLayout"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
@@ -26,6 +32,8 @@ import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shar
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
 import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
+import { configureRaidNames, hitsFromTimeline, raidBoard, raidTargetsFromJson, type RaidTarget } from "../shared/raids"
+import { skyFileFromJson, skyViews as buildSkyViews, type SkyTestView } from "../shared/sky"
 import { KUNARK_GAP, zoneLabel } from "../shared/zones"
 import {
   DEFAULT_LOG_DIR,
@@ -42,7 +50,26 @@ import { PATCH_CREDIT, PATCH_TIME_NOTE } from "../shared/patchNotes"
 import { overlayStacking } from "../shared/dataSync"
 import { readWikiCache, refreshWikiCache, wikiCacheDir, type CatalogBundle } from "./dataRefresh"
 import { APP_VERSION } from "../shared/version"
+import {
+  applyRuleImport,
+  clampVolume,
+  coerceRule,
+  stageLineAlert,
+  defaultLook,
+  evaluateAlerts,
+  sanitizeLook,
+  sanitizeRules,
+  starterRules,
+  type AlertPlay,
+  type AlertRule,
+  type RulePreviewState,
+  type SetupPreviewState
+} from "../shared/alerts"
+import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSetup, previewRules, previewSetup, type SetupState } from "../shared/alertShare"
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
+import { writeCrash } from "./crashLog"
+import { ItemClient } from "./itemClient"
+import { readSettingsJson } from "./settingsFile"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
@@ -69,6 +96,12 @@ interface Persisted {
   updateCheck: boolean
   updateCheckedAt: number | null
   dismissedUpdate: string | null
+  minimizeToTray: boolean
+  alertRules: AlertRule[]
+  alertVolume: number
+  overlayLook: { opacity: number; compact: boolean }
+  speech: SpeechPrefs
+  characters: Record<string, CharacterState>
 }
 
 export interface HostOptions {
@@ -86,6 +119,22 @@ export class Host {
   onChange: (() => void) | null = null
   onQuit: (() => void) | null = null
   overlays = true
+
+  get minimizeToTray(): boolean {
+    return this.settings.minimizeToTray
+  }
+
+  /** The EverQuest Logs folder from Settings. */
+  logFolder(): string {
+    return this.settings.logDir
+  }
+
+  /** Start parsing item notes off the main thread before the first hover. */
+  preloadItems() {
+    if (this.itemClient) return
+    this.itemClient = new ItemClient(path.join(this.opts.dataDir, "item_uses.json"))
+    void this.itemClient.warmup()
+  }
   private settings: Persisted
   private spells!: SpellFile
   private ranks!: RankIndex
@@ -102,6 +151,10 @@ export class Host {
   private server: string | null = null
   private logPath: string | null = null
   private offset = 0
+  private pendingLine: Buffer = Buffer.alloc(0)
+  private skippingLine = false
+  private logKey = ""
+  private closed = false
   private truncated = false
   private reading = false
   private progress = 0
@@ -140,11 +193,38 @@ export class Host {
   private historyWait: (() => void)[] = []
   private gear: InventoryLayout | null = null
   private inventoryText: string | null = null
+  private inventoryBytes = 0
+  private invTornSize = -1
   private invWatch: ReturnType<typeof watch> | null = null
+  private invTimer: NodeJS.Timeout | null = null
   private updateStatus: UpdateStatus = "idle"
   private updateRelease: ReleaseInfo | null = null
   private updateDetail: string | null = null
   private booted = false
+  private alertDraft: AlertRule | null = null
+  private alertPreview: RulePreviewState | null = null
+  private setupPreview: SetupPreviewState | null = null
+  private alertCooldown = new Map<string, number>()
+  private alertTick: { id: number; plays: AlertPlay[] } = { id: 0, plays: [] }
+  private alertsArmed = false
+  private acceptingCharm = false
+  private stopCharmAlerts: (() => void) | null = null
+  private buffChoiceCache: string[] | null = null
+  private shareCache: { key: string; setShare: string; setupShare: string; alertShares: Record<string, string> } | null = null
+  private boundKey = ""
+  private raidTargets: RaidTarget[] = []
+  private raidCredit = ""
+  private raidNote = ""
+  private skyRaw: ReturnType<typeof skyFileFromJson>["tests"] = []
+  private skyCredit = ""
+  private skyNote = ""
+  private skyCacheKey = ""
+  private skyCache: SkyTestView[] = []
+  private aaCredit = ""
+  private aaNotes: string[] = []
+  private aaListCount = 0
+  private itemClient: ItemClient | null = null
+  private itemNote: ItemNote | null = null
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
@@ -160,7 +240,19 @@ export class Host {
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
+    this.loadLaneData()
     this.booted = true
+    this.stopCharmAlerts = onCharmBreak((ev) => {
+      if (!this.acceptingCharm || !this.alertsArmed) return
+      this.considerAlert(ev.raw, {
+        t: ev.t,
+        stamp: "",
+        raw: ev.raw,
+        kind: "charmBreak",
+        name: ev.name,
+        pet: ev.name || undefined
+      })
+    })
     const installed = installedExePath()
     if (installed) scheduleOldExeCleanup(installed)
   }
@@ -218,6 +310,9 @@ export class Host {
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
     const logs = listLogs(this.settings.logDir)
+    const levels = levelSeries(this.session.levelMarks)
+    const aa = aaSeries(this.session.aaMarks)
+    const raids = raidBoard(this.raidTargets, hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions), this.raidCredit, this.raidNote)
     return {
       theme: this.settings.theme,
       character: this.character,
@@ -234,6 +329,7 @@ export class Host {
       historyProgress: this.historyProgress,
       appVersion: APP_VERSION,
       updateCheck: this.settings.updateCheck,
+      minimizeToTray: this.settings.minimizeToTray,
       updateStatus: this.updateStatus,
       updateVersion: this.updateRelease?.version ?? null,
       updateNotes: this.updateRelease?.notes ?? null,
@@ -301,7 +397,22 @@ export class Host {
       },
       kunarkGap: KUNARK_GAP,
       disclaimer: DISCLAIMER,
-      procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"]
+      procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"],
+      zoneDetail: this.session.detail("zone"),
+      ...this.alertSnapshot(),
+      raids,
+      sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
+      charts: {
+        credit: this.aaCredit,
+        notes: this.aaNotes,
+        listCount: this.aaListCount,
+        levels,
+        aa: aa.points.map((point) => ({ t: point.t, earned: point.earned })),
+        earned: aa.earned,
+        spent: aa.spent,
+        unspent: aa.unspent
+      },
+      itemNote: this.itemNote
     }
   }
 
@@ -421,6 +532,66 @@ export class Host {
       case "overlays":
       case "snapshot":
         break
+      case "create-alert-from-line":
+        this.alertDraft = stageLineAlert(cmd.line)
+        break
+      case "set-minimize-to-tray":
+        this.settings.minimizeToTray = cmd.on
+        break
+      case "set-alert-volume":
+        this.settings.alertVolume = clampVolume(cmd.volume)
+        break
+      case "set-speech":
+        this.settings.speech = sanitizeSpeech({ voice: cmd.voice, rate: cmd.rate, pitch: cmd.pitch })
+        break
+      case "crash-note":
+        writeCrash(this.opts.userData, "renderer", String(cmd.message || "").slice(0, 8000))
+        break
+      case "open-logs":
+      case "open-crash-notes":
+        break
+      case "set-overlay-look":
+        this.settings.overlayLook = sanitizeLook(cmd.look)
+        break
+      case "save-alert":
+        this.writeRule(cmd.rule)
+        break
+      case "delete-alert":
+        this.settings.alertRules = this.settings.alertRules.filter((rule) => rule.id !== cmd.id)
+        if (this.alertDraft?.id === cmd.id) this.alertDraft = null
+        break
+      case "toggle-alert": {
+        const rule = this.settings.alertRules.find((row) => row.id === cmd.id)
+        if (rule) rule.enabled = cmd.enabled
+        break
+      }
+      case "stage-alert": {
+        const rule = coerceRule(cmd.rule)
+        if (rule) this.alertDraft = rule
+        break
+      }
+      case "clear-alert-draft":
+        this.alertDraft = null
+        break
+      case "preview-alert-import":
+        this.alertPreview = cmd.text.trim() ? previewRules(this.settings.alertRules, cmd.text) : null
+        break
+      case "import-alerts":
+        this.importAlerts(cmd.text)
+        break
+      case "preview-setup-import":
+        this.setupPreview = cmd.text.trim() ? previewSetup(this.setupState(), cmd.text) : null
+        break
+      case "import-setup":
+        await this.importSetup(cmd.text)
+        break
+      case "restore-starter-alerts":
+        this.settings.alertRules = applyRuleImport(this.settings.alertRules, starterRules())
+        break
+      case "lookup-item":
+        this.itemNote = await this.lookupItem(cmd.name)
+        this.publish()
+        return this.snapshot()
       default:
         break
     }
@@ -482,6 +653,7 @@ export class Host {
     this.links = links
     this.buffNames = buffNames
     this.buffKeys = new Set(buffNames.map((name) => spellKey(name)))
+    this.buffChoiceCache = null
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
     this.spellOwners = owners
     if (!this.booted) return
@@ -585,16 +757,20 @@ export class Host {
     this.logPath = next
     if (same && !force) return
     const parsed = next ? parseLogName(path.basename(next)) : null
+    this.swapCharacter(parsed)
     this.character = parsed?.character || "You"
     this.server = parsed?.server || null
+    this.itemNote = null
     this.historyGen++
     this.historyLoading = false
     this.historyProgress = 0
     this.finishHistory()
     this.offset = 0
+    this.pendingLine = Buffer.alloc(0)
+    this.skippingLine = false
+    this.logKey = ""
     this.truncated = false
     this.lastT = 0
-    this.settings.observed = this.book.all()
     this.book = new DurationBook()
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
@@ -626,6 +802,8 @@ export class Host {
     this.inventoryItems = []
     this.inventoryUpdated = null
     this.inventoryText = null
+    this.inventoryBytes = 0
+    this.invTornSize = -1
     this.gear = null
     this.spellbookFiles = []
     this.spellbookNames = new Set()
@@ -643,7 +821,9 @@ export class Host {
         this.inventoryPath = inv
         this.inventoryItems = parsed.items
         this.inventoryUpdated = st.mtimeMs
+        this.inventoryBytes = st.size
         this.inventoryText = text
+        this.invTornSize = -1
         this.rebuildGear()
       } catch (err) {
         this.readError = err instanceof Error ? err.message : "The inventory file could not be read."
@@ -678,18 +858,27 @@ export class Host {
     }
   }
 
+  private async rebuildGearAsync() {
+    const text = this.inventoryText
+    if (!text) {
+      this.gear = null
+      return
+    }
+    try {
+      const layout = await layoutInventoryAsync(text)
+      if (this.closed || this.inventoryText !== text) return
+      this.gear = await annotateInventoryAsync(layout, this.guides)
+    } catch {
+      this.gear = null
+    }
+  }
+
   private armInventoryWatch() {
     this.invWatch?.close()
     this.invWatch = null
     if (!this.inventoryPath) return
     try {
-      this.invWatch = watch(this.inventoryPath, () => {
-        if (!this.inventoryPath || !existsSync(this.inventoryPath)) return
-        const mtime = statSync(this.inventoryPath).mtimeMs
-        if (this.inventoryUpdated && mtime <= this.inventoryUpdated + 500) return
-        this.loadSideFiles()
-        this.publish()
-      })
+      this.invWatch = watch(this.inventoryPath, () => this.scheduleInventory())
       this.invWatch.unref()
     } catch {
       this.invWatch = null
@@ -707,7 +896,58 @@ export class Host {
     return null
   }
 
+  private scheduleInventory() {
+    if (this.closed || this.invTimer) return
+    this.invTimer = setTimeout(() => {
+      this.invTimer = null
+      void this.reloadInventory()
+    }, 300)
+    this.invTimer.unref?.()
+  }
+
+  private async reloadInventory() {
+    const file = this.inventoryPath
+    if (this.closed || !file || !existsSync(file)) return
+    let st: ReturnType<typeof statSync>
+    try {
+      st = statSync(file)
+    } catch {
+      return
+    }
+    if (this.inventoryUpdated && st.mtimeMs <= this.inventoryUpdated + 500 && st.size === this.inventoryBytes) return
+    let text: string
+    try {
+      text = await readTextFile(file, "utf8")
+    } catch {
+      return
+    }
+    const torn = text.length > 0 && !text.endsWith("\n") && !text.endsWith("\r")
+    if (torn && st.size !== this.invTornSize) {
+      this.invTornSize = st.size
+      this.scheduleInventory()
+      return
+    }
+    let parsed: ReturnType<typeof parseInventory>
+    try {
+      parsed = await parseInventoryAsync(text, st.mtimeMs)
+    } catch {
+      return
+    }
+    const incomplete = parsed.items.length === 0 && this.inventoryItems.length > 0 && !/\t[^\t]+\t/.test(text)
+    const shrunk = this.inventoryItems.length >= 10 && parsed.items.length < this.inventoryItems.length / 2 && torn
+    if (incomplete || shrunk) return
+    this.invTornSize = -1
+    this.inventoryBytes = st.size
+    this.inventoryItems = parsed.items
+    this.inventoryUpdated = st.mtimeMs
+    this.inventoryText = text
+    await this.rebuildGearAsync()
+    this.noteReady()
+    this.publish()
+  }
+
   private async readFile(reset: boolean) {
+    if (this.closed) return
     if (this.reading) {
       this.readQueued = reset ? "reset" : this.readQueued === "reset" ? "reset" : "tail"
       return
@@ -717,62 +957,96 @@ export class Host {
       this.publish()
       return
     }
-    if (reset) this.offset = 0
+    if (reset) {
+      this.offset = 0
+      this.pendingLine = Buffer.alloc(0)
+      this.skippingLine = false
+    }
     this.reading = true
     this.readError = null
     this.publish()
     let historyFrom = 0
+    let delegated = false
     const gen = this.historyGen
     try {
       const st = statSync(this.logPath)
-      this.fileIsLive = Date.now() - st.mtimeMs < 120_000
-      let start = this.offset
-      if (st.size < start) {
+      if (!st.isFile()) {
+        this.readError = "The log path is not a file."
+        return
+      }
+      const key = `${st.dev}:${st.ino}`
+      if (this.logKey && key !== this.logKey) {
+        this.logKey = ""
+        delegated = true
         this.reading = false
         this.bindLog(true)
         await this.readFile(true)
         return
       }
-      if (start === 0 && st.size > this.maxRead) {
-        start = st.size - this.maxRead
-        historyFrom = start
-      }
-      if (st.size <= start) {
-        this.offset = st.size
+      this.logKey = key
+      this.fileIsLive = Date.now() - st.mtimeMs < 120_000
+      let start = this.offset
+      if (st.size < start) {
+        this.logKey = ""
+        delegated = true
         this.reading = false
-        this.wallAtLast = Date.now()
-        this.finishIdle()
-        this.publish()
+        this.bindLog(true)
+        await this.readFile(true)
         return
       }
+      if (start === 0 && this.pendingLine.length === 0 && st.size > this.maxRead) {
+        start = st.size - this.maxRead
+        historyFrom = start
+        this.pendingLine = Buffer.alloc(0)
+        this.skippingLine = true
+      }
+      if (st.size <= start && this.pendingLine.length === 0) {
+        this.offset = st.size
+        this.wallAtLast = Date.now()
+        return
+      }
+      const alerting = !reset && this.alertsArmed
       const fh = await open(this.logPath, "r")
-      const length = st.size - start
-      const buf = Buffer.alloc(length)
-      await fh.read(buf, 0, length, start)
-      await fh.close()
-      let text = buf.toString("utf8")
-      if (start > 0 && reset) {
-        const nl = text.indexOf("\n")
-        if (nl >= 0) text = text.slice(nl + 1)
-      }
-      const lines = text.split(/\n/)
-      for (let i = 0; i < lines.length; i++) {
-        this.ingestLine(lines[i])
-        if (i > 0 && i % 5000 === 0) {
-          this.progress = Math.round((i / lines.length) * 100)
-          await new Promise((resolve) => setImmediate(resolve))
-          this.publish()
+      try {
+        let pos = start
+        const end = st.size
+        let count = 0
+        while (pos < end) {
+          const n = Math.min(2 * 1024 * 1024, end - pos)
+          const buf = Buffer.allocUnsafe(n)
+          const read = await fh.read(buf, 0, n, pos)
+          if (!read.bytesRead) break
+          pos += read.bytesRead
+          const split = takeCompleteLines(this.pendingLine, buf.subarray(0, read.bytesRead), this.skippingLine)
+          this.pendingLine = split.pending
+          this.skippingLine = split.skipping
+          for (const line of split.lines) {
+            this.ingestLine(line, alerting)
+            count++
+            if (count % 5000 === 0) {
+              this.progress = Math.round((pos / end) * 100)
+              await new Promise((resolve) => setImmediate(resolve))
+              this.publish()
+            }
+          }
         }
+        this.offset = pos
+      } finally {
+        await fh.close()
       }
-      this.offset = st.size
       this.wallAtLast = Date.now()
       this.settings.observed = this.book.all()
       this.saveSoon()
     } catch (err) {
       this.readError = err instanceof Error ? `Could not read the log. ${err.message}` : "Could not read the log."
     } finally {
+      if (delegated || this.closed) {
+        this.reading = false
+        return
+      }
       this.reading = false
       this.progress = 100
+      this.alertsArmed = true
       this.finishIdle()
       this.publish()
       const queued = this.readQueued
@@ -783,7 +1057,7 @@ export class Host {
   }
 
   private async runHistory(tailStart: number, gen: number) {
-    if (gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
+    if (this.closed || gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
     this.historyLoading = true
     this.historyProgress = 0
     this.publish()
@@ -875,7 +1149,7 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private ingestLine(line: string) {
+  private ingestLine(line: string, alert = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
@@ -887,13 +1161,17 @@ export class Host {
       this.timers.onLandLine(body, t)
       this.onBerserkLine(body, t)
       if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
+      if (alert) this.considerAlert(body, null)
       return
     }
     if (ev.t) this.lastT = ev.t
     if (ev.kind === "zone") this.berserk = null
+    this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
+    this.acceptingCharm = false
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
+    if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev)
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
@@ -961,6 +1239,12 @@ export class Host {
   private kickPoll() {
     this.armWatch()
     this.pollTimer = setInterval(() => {
+      if (this.closed) return
+      if (!this.logPath && this.settings.logPath && existsSync(this.settings.logPath)) {
+        this.bindLog(true)
+        void this.readFile(true)
+        return
+      }
       if (this.settings.followNewest && !this.opts.logPath) {
         const newest = listLogs(this.settings.logDir)[0]
         if (newest && newest.path !== this.logPath) {
@@ -968,6 +1252,12 @@ export class Host {
           this.bindLog(true)
           void this.readFile(true)
           return
+        }
+      }
+      if (this.logPath && !existsSync(this.logPath)) {
+        if (!this.readError) {
+          this.readError = "The log file is missing. Lorekeeper will read it when it comes back."
+          this.publish()
         }
       }
       const invDirs = new Set<string>()
@@ -981,19 +1271,24 @@ export class Host {
           this.publish()
         }
       } else {
-        const mtime = statSync(this.inventoryPath).mtimeMs
-        if (this.inventoryUpdated && mtime > this.inventoryUpdated + 500) {
-          this.loadSideFiles()
-          this.publish()
+        try {
+          const st = statSync(this.inventoryPath)
+          if (this.inventoryUpdated && (st.mtimeMs > this.inventoryUpdated + 500 || st.size !== this.inventoryBytes)) {
+            this.scheduleInventory()
+          }
+        } catch {
+          // The export can disappear between polls.
         }
       }
       if (!this.reading && this.logPath && existsSync(this.logPath)) {
-        const size = statSync(this.logPath).size
-        if (size > this.offset) void this.readFile(false)
-        else if (size < this.offset) {
+        const st = statSync(this.logPath)
+        const key = `${st.dev}:${st.ino}`
+        if (this.logKey && key !== this.logKey) void this.readFile(false)
+        else if (st.size > this.offset) void this.readFile(false)
+        else if (st.size < this.offset) {
           this.bindLog(true)
           void this.readFile(true)
-        }         else if (this.fileIsLive) this.publish()
+        } else if (this.fileIsLive) this.publish()
       }
     }, 1000)
     this.pollTimer.unref()
@@ -1192,7 +1487,7 @@ export class Host {
   }
 
   private publish() {
-    if (this.dirtyTimer) return
+    if (this.closed || this.dirtyTimer) return
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
       this.onChange?.()
@@ -1202,26 +1497,124 @@ export class Host {
 
   /** Stop timers and file watchers. Tests call this before deleting the temp directory. */
   close() {
+    this.closed = true
     this.historyGen++
+    this.stopCharmAlerts?.()
+    this.stopCharmAlerts = null
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
     this.dirtyTimer = null
+    if (this.invTimer) clearTimeout(this.invTimer)
+    this.invTimer = null
     if (this.pollTimer) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.watcher?.close()
     this.watcher = null
     this.invWatch?.close()
     this.invWatch = null
+    this.itemClient?.close()
+    this.itemClient = null
     this.settingsDirty = false
   }
 
+  private loadLaneData() {
+    const dir = this.opts.dataDir
+    try {
+      const raid = raidTargetsFromJson(JSON.parse(readFileSync(path.join(dir, "raid_targets.json"), "utf8")))
+      this.raidTargets = raid.targets
+      this.raidCredit = raid.credit
+      this.raidNote = raid.note
+      configureRaidNames(raid.targets.map((target) => target.logName))
+    } catch {
+      this.raidTargets = []
+    }
+    try {
+      const sky = skyFileFromJson(JSON.parse(readFileSync(path.join(dir, "sky_tests.json"), "utf8")))
+      this.skyRaw = sky.tests
+      this.skyCredit = sky.credit
+      this.skyNote = sky.note
+    } catch {
+      this.skyRaw = []
+    }
+    try {
+      const json = JSON.parse(readFileSync(path.join(dir, "aa.json"), "utf8")) as unknown
+      configureAaTemplates(aaTemplatesFromJson(json))
+      const meta = aaMetaFromJson(json)
+      this.aaCredit = meta.credit
+      this.aaNotes = meta.notes
+      this.aaListCount = meta.listCount
+    } catch {
+      configureAaTemplates([])
+    }
+  }
+
+  private skyViews(): SkyTestView[] {
+    const key = `${this.boundKey}:${this.inventoryUpdated ?? ""}:${this.inventoryItems.length}`
+    if (key === this.skyCacheKey) return this.skyCache
+    this.skyCacheKey = key
+    this.skyCache = buildSkyViews(this.skyRaw, this.inventoryItems)
+    return this.skyCache
+  }
+
+  private async lookupItem(name: string): Promise<ItemNote> {
+    const file = path.join(this.opts.dataDir, "item_uses.json")
+    if (!this.itemClient) this.itemClient = new ItemClient(file)
+    return this.itemClient.lookup(name)
+  }
+
+  private swapCharacter(parsed: { character: string; server: string } | null) {
+    if (!this.settings.characters) this.settings.characters = {}
+    const nextKey = parsed ? characterKey(parsed.character, parsed.server) : ""
+    if (this.boundKey && this.boundKey !== nextKey) this.settings.characters[this.boundKey] = this.captureCharacter()
+    if (nextKey && nextKey !== this.boundKey) {
+      const saved = this.settings.characters[nextKey]
+      if (saved) this.applyCharacter(saved)
+      else if (this.boundKey) this.applyCharacter(defaultCharacter())
+      else this.settings.characters[nextKey] = this.captureCharacter()
+    } else if (nextKey && nextKey === this.boundKey) {
+      this.settings.characters[nextKey] = this.captureCharacter()
+      this.settings.observed = this.settings.characters[nextKey].observed
+    }
+    this.boundKey = nextKey
+    this.skyCacheKey = ""
+  }
+
+  private captureCharacter(): CharacterState {
+    return cloneCharacter({
+      classes: this.settings.classes,
+      classSource: this.settings.classSource,
+      loadoutMode: this.settings.loadoutMode,
+      groupRecipient: this.settings.groupRecipient,
+      levelOverride: this.settings.levelOverride,
+      keepScribed: this.settings.keepScribed,
+      epicDone: this.settings.epicDone,
+      procRules: this.settings.procRules,
+      observed: this.book.all()
+    })
+  }
+
+  private applyCharacter(state: CharacterState) {
+    const next = cloneCharacter(state)
+    this.settings.classes = next.classes
+    this.settings.classSource = next.classSource
+    this.settings.loadoutMode = next.loadoutMode
+    this.settings.groupRecipient = next.groupRecipient
+    this.settings.levelOverride = next.levelOverride
+    this.settings.keepScribed = next.keepScribed
+    this.settings.epicDone = next.epicDone
+    this.settings.procRules = next.procRules
+    this.settings.observed = next.observed
+  }
+
   private saveSoon() {
+    if (this.closed) return
     this.settingsDirty = true
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
       if (!this.settingsDirty) return
+      if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
       this.settings.observed = this.book.all()
       this.settings.overlays = this.overlays
       try {
@@ -1237,6 +1630,135 @@ export class Host {
   private finishIdle() {
     const wait = this.idleWait.splice(0)
     for (const fn of wait) fn()
+  }
+
+  private considerAlert(body: string, ev: ReturnType<typeof parseLine>) {
+    if (!body) return
+    const now = Date.now()
+    const plays = evaluateAlerts(this.settings.alertRules, {
+      body,
+      event: ev,
+      fadedBuffs: this.links.fades.get(normalizeFade(body)) || [],
+      knownBuffs: this.buffKeys,
+      zoneKind: this.session.zone?.kind ?? null,
+      now,
+      lastFired: this.alertCooldown,
+      masterVolume: this.settings.alertVolume
+    })
+    if (!plays.length) return
+    for (const play of plays) this.alertCooldown.set(play.ruleId, now)
+    this.alertTick = { id: this.alertTick.id + 1, plays }
+    this.publish()
+  }
+
+  private writeRule(input: AlertRule) {
+    const rule = coerceRule(input)
+    if (!rule) return
+    const index = this.settings.alertRules.findIndex((row) => row.id === rule.id)
+    if (index >= 0) this.settings.alertRules[index] = rule
+    else this.settings.alertRules.push(rule)
+    if (this.alertDraft?.id === rule.id) this.alertDraft = null
+  }
+
+  private importAlerts(text: string) {
+    const decoded = decodeRules(text)
+    if (!decoded.ok) {
+      this.alertPreview = decoded
+      return
+    }
+    this.settings.alertRules = applyRuleImport(this.settings.alertRules, decoded.rules)
+    this.alertPreview = null
+  }
+
+  private async importSetup(text: string) {
+    const decoded = decodeSetup(text)
+    if (!decoded.ok) {
+      this.setupPreview = decoded
+      return
+    }
+    const next = applySetup(this.setupState(), decoded.state)
+    this.settings.theme = next.theme
+    this.settings.alertVolume = next.masterVolume
+    this.settings.overlayLook = next.overlayLook
+    this.settings.buffWarnSec = next.view.buffWarnSec
+    this.settings.loadoutMode = next.view.loadoutMode
+    this.settings.alertRules = next.rules
+    this.settings.speech = next.speech
+    const historyChanged = this.settings.history !== next.view.history
+    this.settings.history = next.view.history
+    this.setupPreview = null
+    if (historyChanged) {
+      this.bindLog(true)
+      await this.readFile(true)
+    }
+  }
+
+  private setupState(): SetupState {
+    return {
+      rules: this.settings.alertRules,
+      masterVolume: this.settings.alertVolume,
+      overlayLook: this.settings.overlayLook,
+      theme: this.settings.theme,
+      view: {
+        buffWarnSec: this.settings.buffWarnSec,
+        loadoutMode: this.settings.loadoutMode,
+        history: this.settings.history
+      },
+      speech: this.settings.speech
+    }
+  }
+
+  private alertSnapshot() {
+    const shares = this.shares()
+    return {
+      alertRules: this.settings.alertRules,
+      alertVolume: this.settings.alertVolume,
+      speech: this.settings.speech,
+      alertBuffs: this.buffChoices(),
+      alertDraft: this.alertDraft,
+      alertPreview: this.alertPreview,
+      setupPreview: this.setupPreview,
+      setShare: shares.setShare,
+      setupShare: shares.setupShare,
+      alertShares: shares.alertShares,
+      alertTick: this.alertTick,
+      overlayLook: this.settings.overlayLook
+    }
+  }
+
+  private buffChoices(): string[] {
+    if (this.buffChoiceCache) return this.buffChoiceCache
+    const seen = new Set<string>()
+    const names: string[] = []
+    for (const name of this.buffNames) {
+      const key = spellKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
+    }
+    names.sort((a, b) => a.localeCompare(b))
+    this.buffChoiceCache = names
+    return names
+  }
+
+  private shares() {
+    const state = this.setupState()
+    const key = JSON.stringify(state)
+    if (this.shareCache?.key === key) return this.shareCache
+    const alertShares: Record<string, string> = {}
+    try {
+      for (const rule of state.rules) alertShares[rule.id] = encodeRule(rule)
+      const packed = {
+        key,
+        setShare: encodeRules(state.rules),
+        setupShare: encodeSetup(state),
+        alertShares
+      }
+      this.shareCache = packed
+      return packed
+    } catch {
+      return { key, setShare: "", setupShare: "", alertShares }
+    }
   }
 }
 
@@ -1328,23 +1850,85 @@ function loadSettings(file: string): Persisted {
     history: "all",
     updateCheck: true,
     updateCheckedAt: null,
-    dismissedUpdate: null
+    dismissedUpdate: null,
+    minimizeToTray: false,
+    alertRules: starterRules(),
+    alertVolume: 80,
+    overlayLook: defaultLook(),
+    speech: defaultSpeech(),
+    characters: {}
   }
-  try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
-    return {
-      ...base,
-      ...raw,
-      classes: normalizeTrio(raw.classes) || base.classes,
-      classSource: raw.classSource === "manual" ? "manual" : "auto",
-      history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
-      updateCheck: raw.updateCheck === false ? false : true,
-      updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
-      dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null
+  const loaded = readSettingsJson(file)
+  const raw = loaded.raw as Partial<Persisted>
+  const settings: Persisted = {
+    ...base,
+    ...raw,
+    theme: raw.theme === "light" ? "light" : "dark",
+    classes: normalizeTrio(raw.classes) || base.classes,
+    classSource: raw.classSource === "manual" ? "manual" : "auto",
+    history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
+    updateCheck: raw.updateCheck === false ? false : true,
+    updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
+    dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
+    minimizeToTray: raw.minimizeToTray === true,
+    alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
+    alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
+    overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
+    speech: sanitizeSpeech(raw.speech ?? base.speech),
+    characters: readCharacters(raw.characters)
+  }
+  adoptSavedCharacter(settings)
+  if (loaded.reset) {
+    try {
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify(settings, null, 2))
+    } catch {
+      // Defaults stay in memory even if the reset cannot be written.
     }
-  } catch {
-    return base
   }
+  return settings
+}
+
+function readCharacters(value: unknown): Record<string, CharacterState> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  const out: Record<string, CharacterState> = {}
+  for (const [key, row] of Object.entries(value as Record<string, unknown>)) {
+    if (!row || typeof row !== "object") continue
+    const record = row as Partial<CharacterState>
+    const classes = normalizeTrio(record.classes)
+    if (!classes) continue
+    const base = defaultCharacter()
+    out[key] = cloneCharacter({
+      classes,
+      classSource: record.classSource === "manual" ? "manual" : "auto",
+      loadoutMode: record.loadoutMode === "group" ? "group" : "single",
+      groupRecipient: typeof record.groupRecipient === "string" ? record.groupRecipient : classes[0],
+      levelOverride: typeof record.levelOverride === "number" ? record.levelOverride : null,
+      keepScribed: record.keepScribed === "kept" || record.keepScribed === "rescribed" ? record.keepScribed : "unknown",
+      epicDone: record.epicDone && typeof record.epicDone === "object" ? record.epicDone : {},
+      procRules: Array.isArray(record.procRules) ? record.procRules : [],
+      observed: Array.isArray(record.observed) ? record.observed : base.observed
+    })
+  }
+  return out
+}
+
+function adoptSavedCharacter(settings: Persisted) {
+  const parsed = settings.logPath ? parseLogName(path.basename(settings.logPath)) : null
+  if (!parsed) return
+  const key = characterKey(parsed.character, parsed.server)
+  if (settings.characters[key]) return
+  settings.characters[key] = cloneCharacter({
+    classes: settings.classes,
+    classSource: settings.classSource,
+    loadoutMode: settings.loadoutMode,
+    groupRecipient: settings.groupRecipient,
+    levelOverride: settings.levelOverride,
+    keepScribed: settings.keepScribed,
+    epicDone: settings.epicDone,
+    procRules: settings.procRules,
+    observed: settings.observed
+  })
 }
 
 function normalizeTrio(value: unknown): [string, string, string] | null {

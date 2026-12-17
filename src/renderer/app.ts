@@ -1,28 +1,67 @@
+import { ALERT_FROM_LINE_EVENT, emitAlertFromLine } from "../shared/alertLine"
+import { hitRange, missPct, resistPct } from "../shared/breakdownStats"
+import { filterFightLines, type LineFilter } from "../shared/eventlog"
+import type { AbilityRow } from "../shared/fold"
 import { flattenGear, type ContainerView, type GearItem, type WornSlotView } from "../shared/inventoryLayout"
+import type { ItemNote } from "../shared/itemUses"
+import { filterSky, sortSky } from "../shared/sky"
 import { CLASSES } from "../shared/spells"
-import { formatDuration, formatNumber, formatXp } from "../shared/text"
+import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
-  characterSwitcherView,
   moveSectionId,
   navOrder,
+  setCharacterSwitcher,
   shortcutSectionId,
   type Section
 } from "./sections"
+import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
+import { mountVirtualList } from "./vlist"
+import { mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 
 let snap: Snapshot | null = null
 let tab = "meter"
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 let petsOpen = false
+let breakdownScope: "fight" | "zone" = "fight"
+let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
+let epicPane: "steps" | "sky" = "steps"
+let skyScope: "mine" | "all" = "mine"
+let skyOrder: "closest" | "class" = "closest"
+let switcherOpen = false
+let hoverName: string | null = null
+let tipX = 0
+let tipY = 0
+let rendering = false
+let tipLog = ""
+const tipCache = new Map<string, ItemNote>()
 
 const api = window.lorekeeper
+
+window.addEventListener("error", (event) => {
+  const message = event.error instanceof Error ? event.error.stack || event.error.message : event.message
+  void api?.command({ type: "crash-note", message: message || "renderer error" })
+})
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason
+  const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
+  void api?.command({ type: "crash-note", message })
+})
 api?.onSnapshot((next) => {
+  if (next.logPath !== tipLog) {
+    tipLog = next.logPath || ""
+    tipCache.clear()
+    hoverName = null
+  }
   snap = next
+  if (noteAlertDraft(next)) tab = "alerts"
+  playPending(next)
+  if (next.itemNote) rememberNote(next.itemNote)
   render()
 })
 void api?.command({ type: "snapshot" })
@@ -33,6 +72,30 @@ window.__showTab = (next: string) => {
 
 window.__sidebar = (mode: string) => {
   setSidebarCollapsed(mode === "collapsed")
+}
+
+window.__setBreakdown = (scope: string) => {
+  if (scope === "fight" || scope === "zone") {
+    breakdownScope = scope
+    render()
+  }
+}
+
+window.__queueAlertImport = (text: string) => {
+  setAlertImportText(text)
+  tab = "alerts"
+  return api?.command({ type: "preview-alert-import", text })
+}
+
+window.__dismissAlertImport = () => {
+  setAlertImportText("")
+  return api?.command({ type: "preview-alert-import", text: "" })
+}
+
+window.__queueSetupImport = (text: string) => {
+  setSetupImportText(text)
+  tab = "settings"
+  return api?.command({ type: "preview-setup-import", text })
 }
 
 window.addEventListener("keydown", (event) => {
@@ -49,6 +112,46 @@ window.addEventListener("keydown", (event) => {
     showSection(id)
   }
 })
+
+window.__showEpicPane = (next: string) => {
+  if (next === "sky" || next === "steps") {
+    epicPane = next
+    tab = "epics"
+    render()
+  }
+}
+
+window.__openSwitcher = (open = true) => {
+  switcherOpen = open
+  render()
+}
+
+window.__hoverItem = async (name: string) => {
+  hoverName = name
+  const anchor = document.querySelector(`[data-item="${CSS.escape(name)}"]`)
+  if (anchor instanceof HTMLElement) {
+    const rect = anchor.getBoundingClientRect()
+    tipX = rect.left
+    tipY = rect.bottom + 8
+  } else {
+    tipX = 48
+    tipY = 220
+  }
+  const next = await api?.command({ type: "lookup-item", name })
+  if (next) {
+    snap = next
+    if (next.itemNote) rememberNote(next.itemNote)
+  }
+  render()
+  return Boolean(snap?.itemNote && !snap.itemNote.missing)
+}
+
+window.__hideTip = () => {
+  hoverName = null
+  document.getElementById("item-tip")?.remove()
+}
+
+setCharacterSwitcher(characterSwitcher)
 
 window.__summary = () => {
   if (!snap) return { ready: false }
@@ -81,7 +184,9 @@ function render() {
   const scroll = main?.scrollTop ?? 0
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : ""
   document.documentElement.dataset.theme = snap?.theme || "dark"
+  rendering = true
   root.replaceChildren(shell())
+  rendering = false
   const next = document.getElementById("main")
   if (next) next.scrollTop = scroll
   if (focus) {
@@ -95,6 +200,7 @@ function render() {
       field.focus()
     }
   }
+  paintTip()
 }
 
 function shell(): HTMLElement {
@@ -144,11 +250,7 @@ function characterBlock(): HTMLElement {
   }
   const slot = el("div", "switcher-slot")
   slot.id = "character-switcher"
-  const switcher = snap ? characterSwitcherView() : null
-  if (switcher && snap) {
-    const node = switcher(snap)
-    if (node instanceof HTMLElement) slot.append(node)
-  }
+  if (snap) slot.append(characterSwitcher(snap))
   who.append(slot)
   return who
 }
@@ -259,8 +361,12 @@ function sectionBody(s: Snapshot): HTMLElement {
     leveling,
     epics,
     inventory,
+    raids,
     loot,
     patches,
+    alerts: (row) => mountAlerts(row, send, () => {
+      if (tab === "alerts") render()
+    }),
     settings
   }
   if (builtin[section.id]) return builtin[section.id](s)
@@ -308,7 +414,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
-    ? `${snap.disclaimer} Spell lists, ranks, and quest steps credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
+    ? `${snap.disclaimer} Spell lists, ranks, quest steps, raid targets, and item uses credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
     : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool."
   return foot
 }
@@ -373,21 +479,138 @@ function meter(s: Snapshot): HTMLElement {
 
 function breakdown(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
+  const detail = breakdownScope === "zone" ? s.zoneDetail : s.meter
+  syncTimelineKey(`${breakdownScope}:${s.selected}:${detail.label}:${detail.zone}`)
   const wrap = el("div", "stack")
+  const scopeRow = el("div", "row filters")
+  scopeRow.append(scopeButton("This fight", "fight"))
+  scopeRow.append(scopeButton("Zone overall", "zone"))
+  scopeRow.append(el("span", "muted", breakdownScope === "zone" ? detail.label : `${detail.label} · ${detail.zone}`))
+  wrap.append(scopeRow)
+  if (detail.shield > 0) {
+    wrap.append(el("p", "faint", `${formatNumber(detail.shield)} damage-shield damage in this view. Crits count only when the log tags the hit.`))
+  } else {
+    wrap.append(el("p", "faint", "Crits count only when the log tags the hit. Damage shields are the non-melee thorns, flames, and frost lines."))
+  }
+  const emptyTimeline = breakdownScope === "zone"
+    ? "No hits in this zone visit yet."
+    : s.selected === "session"
+      ? "Select a fight to draw its timeline. Active combat keeps the totals above."
+      : "No hits on this fight yet."
+  wrap.append(mountFightTimeline(detail.marks, emptyTimeline))
   const grid = el("div", "grid-2")
-  grid.append(damageTable(s))
-  grid.append(tableCard("Your abilities", ["Ability", "Damage", "Hits", "Max"], s.meter.abilities.map((a) => [
-    a.name,
-    formatNumber(a.damage || a.healing),
-    formatNumber(a.hits),
-    formatNumber(a.max)
-  ])))
-  const targets = tableCard("Targets", ["Name", "Your damage"], s.meter.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
-  const incoming = tableCard("Incoming", ["Source", "Damage"], s.meter.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
-  wrap.append(grid, el("div", "grid-2", ""))
-  const lower = wrap.lastElementChild as HTMLElement
+  grid.append(damageTable(detail))
+  grid.append(abilityCard(detail))
+  const targets = tableCard("Targets", ["Name", "Your damage"], detail.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
+  const incoming = tableCard("Incoming", ["Source", "Damage"], detail.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
+  wrap.append(grid)
+  const lower = el("div", "grid-2")
   lower.append(targets, incoming)
+  wrap.append(lower, eventLog(detail))
   return wrap
+}
+
+function scopeButton(label: string, scope: "fight" | "zone"): HTMLButtonElement {
+  const node = button(label, () => {
+    breakdownScope = scope
+    render()
+  }, "ghost")
+  node.setAttribute("aria-pressed", breakdownScope === scope ? "true" : "false")
+  return node
+}
+
+function abilityCard(detail: Snapshot["meter"]): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", "Your abilities"))
+  const rows = abilityRows(detail)
+  if (!rows.length) {
+    card.append(el("p", "muted", "Nothing in this view yet."))
+    return card
+  }
+  const scroll = el("div", "table-scroll")
+  const table = document.createElement("table")
+  const head = document.createElement("tr")
+  for (const [label, numeric] of [
+    ["Ability", false],
+    ["Damage", true],
+    ["Hits", true],
+    ["Miss%", true],
+    ["Resist%", true],
+    ["Min–max", true],
+    ["Crits", true],
+    ["Shield", true]
+  ] as const) {
+    const cell = document.createElement("th")
+    cell.textContent = label
+    if (numeric) cell.className = "num"
+    head.append(cell)
+  }
+  table.append(head)
+  for (const row of rows.slice(0, 24)) {
+    const tr = document.createElement("tr")
+    const values = [
+      row.name,
+      formatNumber(row.ability.damage || row.ability.healing),
+      formatNumber(row.ability.hits),
+      missPct(row.ability.hits, row.ability.misses),
+      resistPct(row.ability.hits, row.ability.resists),
+      hitRange(row.ability.min, row.ability.max, row.ability.hits),
+      formatNumber(row.ability.crits),
+      formatNumber(row.ability.shield)
+    ]
+    values.forEach((value, i) => {
+      const cell = document.createElement("td")
+      cell.textContent = value
+      if (i > 0) cell.className = "num"
+      tr.append(cell)
+    })
+    table.append(tr)
+  }
+  scroll.append(table)
+  card.append(scroll)
+  return card
+}
+
+function abilityRows(detail: Snapshot["meter"]): { name: string; ability: AbilityRow }[] {
+  const rows = detail.abilities.map((ability) => ({ name: ability.name, ability }))
+  const you = detail.actors.find((actor) => actor.you)
+  for (const pet of you?.pets || []) {
+    for (const ability of pet.abilities || []) rows.push({ name: `${pet.name} · ${ability.name}`, ability })
+  }
+  return rows
+}
+
+function eventLog(detail: Snapshot["meter"]): HTMLElement {
+  const card = el("section", "card")
+  card.id = "event-log"
+  card.append(el("p", "kicker", "Event log"))
+  const filters = el("div", "row filters")
+  for (const [id, label] of [["all", "All"], ["you", "You"], ["pet", "Pet"], ["incoming", "Incoming"]] as const) {
+    const node = button(label, () => {
+      lineFilter = id
+      render()
+    }, "ghost")
+    node.setAttribute("aria-pressed", lineFilter === id ? "true" : "false")
+    filters.append(node)
+  }
+  card.append(filters)
+  const lines = filterFightLines(detail.lines, lineFilter)
+  if (!lines.length) {
+    card.append(el("p", "muted", detail.lines.length ? "Nothing in this filter." : "No lines in this view yet."))
+    return card
+  }
+  card.append(el("p", "faint", `${formatNumber(lines.length)} lines. Right-click a line, or use Alert, to create an alert from it.`))
+  card.append(mountVirtualList(lines.map((line) => ({
+    text: line.raw,
+    tag: line.who
+  })), askAlert, 320))
+  return card
+}
+
+function askAlert(line: string) {
+  window.dispatchEvent(new CustomEvent(ALERT_FROM_LINE_EVENT, { detail: emitAlertFromLine(line) }))
+  if (api?.createAlertFromLine) void api.createAlertFromLine(line)
+  else send({ type: "create-alert-from-line", line })
 }
 
 function procs(s: Snapshot): HTMLElement {
@@ -453,6 +676,7 @@ function procEditor(name: string, source: string, trigger: string, note: string,
 
 function leveling(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
+  wrap.append(chartCard(s))
   if (s.leveling.missing.length) {
     wrap.append(note(`${s.leveling.missing.join(", ")} ${s.leveling.missing.length === 1 ? "is" : "are"} not in the spell file.`))
   }
@@ -562,6 +786,20 @@ function buffRow(buff: Snapshot["leveling"]["loadout"]["recommended"][number]): 
 
 function epics(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
+  const sub = el("div", "row")
+  sub.append(button("Epic steps", () => {
+    epicPane = "steps"
+    render()
+  }, epicPane === "steps" ? "primary" : "ghost"))
+  sub.append(button("Plane of Sky", () => {
+    epicPane = "sky"
+    render()
+  }, epicPane === "sky" ? "primary" : "ghost"))
+  wrap.append(sub)
+  if (epicPane === "sky") {
+    wrap.append(skyPane(s))
+    return wrap
+  }
   if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))
   else if (s.inventoryName) {
     const when = s.inventoryWhen ? `Inventory exported ${s.inventoryWhen}` : "Inventory export"
@@ -643,7 +881,7 @@ function inventory(s: Snapshot): HTMLElement {
   const head = el("section", "card stack")
   head.append(el("p", "kicker", "Inventory"))
   if (s.inventoryWhen) head.append(el("p", "", `Exported ${s.inventoryWhen}`))
-  head.append(el("p", "faint", "Run /output inventory in game to refresh."))
+  head.append(el("p", "faint", "Run /outputfile inventory in game to refresh."))
   if (!s.gear) {
     head.append(el("p", "", s.inventoryPrompt || "No inventory export found."))
     wrap.append(head)
@@ -808,6 +1046,7 @@ function itemMatches(item: GearItem, q: string): boolean {
 
 function gearName(item: GearItem, q: string): HTMLElement {
   const row = el("span", "gear-name")
+  attachItemTip(row, item.name)
   if (item.wiki) {
     const link = el("button", "texty") as HTMLButtonElement
     link.type = "button"
@@ -876,9 +1115,37 @@ function loot(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
   wrap.append(el("p", "", `Coin on corpses: ${s.coin}`))
-  if (!s.loot.length) wrap.append(el("p", "muted", "No loot lines in this log yet. Lorekeeper keeps drops, sales, depot moves, and collection turn-ins."))
-  const rows = s.loot.map((row) => [`${row.count} ${row.item}`, row.disposition, row.from, row.t ? new Date(row.t).toISOString().slice(11, 19) : ""])
-  wrap.append(tableCard("Loot", ["Item", "Where it went", "From", "Time"], rows))
+  if (!s.loot.length) {
+    wrap.append(el("p", "muted", "No loot lines in this log yet. Lorekeeper keeps drops, sales, depot moves, and collection turn-ins."))
+    return wrap
+  }
+  const card = el("section", "card")
+  card.append(el("p", "kicker", "Loot"))
+  const table = document.createElement("table")
+  const head = document.createElement("tr")
+  for (const label of ["Item", "Where it went", "From", "Time"]) {
+    const cell = document.createElement("th")
+    cell.textContent = label
+    head.append(cell)
+  }
+  table.append(head)
+  for (const row of s.loot.slice(0, 40)) {
+    const tr = document.createElement("tr")
+    const item = document.createElement("td")
+    const name = el("span", "item-name", `${row.count} ${row.item}`)
+    attachItemTip(name, row.item)
+    item.append(name)
+    const where = document.createElement("td")
+    where.textContent = row.disposition
+    const from = document.createElement("td")
+    from.textContent = row.from
+    const time = document.createElement("td")
+    time.textContent = row.t ? new Date(row.t).toISOString().slice(11, 19) : ""
+    tr.append(item, where, from, time)
+    table.append(tr)
+  }
+  card.append(table)
+  wrap.append(card)
   return wrap
 }
 
@@ -921,6 +1188,7 @@ function settings(s: Snapshot): HTMLElement {
   log.append(el("p", "faint", `The usual Windows folder is ${DEFAULT_LOG_DIR}`))
   const buttons = el("div", "row")
   buttons.append(button("Choose log folder", () => send({ type: "pick-dir" }), "primary"))
+  buttons.append(button("Open logs folder", () => send({ type: "open-logs" }), "ghost"))
   buttons.append(button("Choose a log file", () => send({ type: "pick-log" }), "ghost"))
   const follow = button(s.followNewest ? "Following the newest log" : "Follow the newest log", () => send({ type: "follow-newest", on: !s.followNewest }), "ghost")
   buttons.append(follow)
@@ -1009,8 +1277,10 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", s.epics.credit))
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
+  about.append(el("p", "faint", "If Lorekeeper hits a problem, a note is saved on this computer. Nothing is sent out."))
+  about.append(button("Open crash notes", () => send({ type: "open-crash-notes" }), "ghost"))
   wrap.append(log, play)
-  page.append(wrap, about)
+  page.append(wrap, mountShareSetup(s, send), about)
   return page
 }
 
@@ -1022,6 +1292,17 @@ function updateCard(s: Snapshot): HTMLElement {
   row.append(button(s.updateCheck ? "Auto-check is on" : "Auto-check is off", () => send({ type: "set-update-check", on: !s.updateCheck }), s.updateCheck ? "primary" : "ghost"))
   row.append(button(s.updateStatus === "checking" ? "Checking…" : "Check for updates", () => send({ type: "check-update" }), "ghost"))
   card.append(row)
+  const tray = document.createElement("label")
+  tray.className = "row"
+  const trayBox = document.createElement("input")
+  trayBox.type = "checkbox"
+  trayBox.checked = s.minimizeToTray
+  trayBox.addEventListener("change", () => send({ type: "set-minimize-to-tray", on: trayBox.checked }))
+  tray.append(trayBox, document.createTextNode(" Minimize to tray on close"))
+  card.append(tray)
+  card.append(el("p", "faint", s.minimizeToTray
+    ? "Closing the window hides Lorekeeper. The tray icon can show it again or quit."
+    : "Closing the window quits Lorekeeper and closes the overlays."))
   card.append(el("p", "faint", updateStatusLine(s)))
   if (s.updateDetail) card.append(el("p", "", s.updateDetail))
   return card
@@ -1068,15 +1349,16 @@ function emptyLog(s: Snapshot): HTMLElement {
   card.append(el("p", "faint", `Looking in ${s.logDir}`))
   const buttons = el("div", "row")
   buttons.append(button("Choose log folder", () => send({ type: "pick-dir" }), "primary"))
+  buttons.append(button("Open logs folder", () => send({ type: "open-logs" }), "ghost"))
   buttons.append(button("Choose a log file", () => send({ type: "pick-log" }), "ghost"))
   card.append(buttons)
   return card
 }
 
-function damageTable(s: Snapshot): HTMLElement {
+function damageTable(detail: Snapshot["meter"]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Damage by source"))
-  if (!s.meter.actors.length) {
+  if (!detail.actors.length) {
     card.append(el("p", "muted", "Nothing in this view yet."))
     return card
   }
@@ -1089,7 +1371,7 @@ function damageTable(s: Snapshot): HTMLElement {
     head.append(cell)
   }
   table.append(head)
-  for (const actor of s.meter.actors) {
+  for (const actor of detail.actors) {
     const tr = document.createElement("tr")
     const name = document.createElement("td")
     name.textContent = actor.you ? "You" : actor.name
@@ -1223,14 +1505,399 @@ function send(cmd: Command) {
   void api?.command(cmd)
 }
 
+function chartCard(s: Snapshot): HTMLElement {
+  const card = el("section", "card stack")
+  card.id = "level-charts"
+  card.append(el("p", "kicker", "Level and AA"))
+  const stats = el("div", "stats")
+  stats.append(statBox("AA earned", String(s.charts.earned)))
+  stats.append(statBox("AA spent", String(s.charts.spent)))
+  stats.append(statBox("AA unspent", s.charts.unspent == null ? "—" : String(s.charts.unspent)))
+  card.append(stats)
+  card.append(el("p", "kicker", "Level over time"))
+  card.append(seriesChart(s.charts.levels.map((point) => ({ t: point.t, value: point.level, dashed: point.dashed })), "Level over time"))
+  if (s.charts.levels.some((point) => point.dashed)) {
+    card.append(el("p", "faint", "A dashed break is a class or loadout swap. The level change is not drawn as a loss."))
+  }
+  if (s.charts.levels.length < 2) card.append(el("p", "muted", "Level lines draw a chart once the log has two different levels."))
+  card.append(el("p", "kicker", "AA over time"))
+  card.append(seriesChart(s.charts.aa.map((point) => ({ t: point.t, value: point.earned })), "Cumulative AA earned"))
+  if (s.charts.aa.length < 2) card.append(el("p", "muted", "Ability point lines draw a chart once two of them are in the log."))
+  if (s.charts.listCount) card.append(el("p", "faint", `The wiki lists ${formatNumber(s.charts.listCount)} abilities. The log records points gained and spent, not which abilities you own.`))
+  if (s.charts.notes.length) {
+    const notes = el("details", "fold")
+    notes.append(el("summary", "", "AA notes from the wiki"))
+    for (const line of s.charts.notes) notes.append(el("p", "faint", line))
+    card.append(notes)
+  }
+  if (s.charts.credit) card.append(el("p", "faint", s.charts.credit))
+  return card
+}
+
+function statBox(label: string, value: string): HTMLElement {
+  const box = el("div", "stat")
+  box.append(el("b", "", value))
+  box.append(el("span", "", label))
+  return box
+}
+
+function seriesChart(points: { t: number; value: number; dashed?: boolean }[], label: string): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+  svg.setAttribute("viewBox", "0 0 640 168")
+  svg.setAttribute("class", "chart")
+  svg.setAttribute("role", "img")
+  svg.setAttribute("aria-label", label)
+  if (!points.length) return svg
+  const minT = points[0].t
+  const maxT = points[points.length - 1].t
+  const maxV = Math.max(1, ...points.map((point) => point.value))
+  const xOf = (t: number) => (maxT === minT ? 32 : 32 + ((t - minT) / (maxT - minT)) * 580)
+  const yOf = (value: number) => 136 - (value / maxV) * 112
+  const axis = document.createElementNS("http://www.w3.org/2000/svg", "path")
+  axis.setAttribute("d", "M32 136 H612")
+  axis.setAttribute("class", "axis")
+  svg.append(axis)
+  const solid: string[] = []
+  const dashed: string[] = []
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1]
+    const point = points[i]
+    const d = `M${xOf(prev.t).toFixed(1)} ${yOf(prev.value).toFixed(1)} L${xOf(point.t).toFixed(1)} ${yOf(point.value).toFixed(1)}`
+    if (point.dashed) dashed.push(d)
+    else solid.push(d)
+  }
+  for (const [cls, parts] of [["solid", solid], ["dashed", dashed]] as const) {
+    if (!parts.length) continue
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", parts.join(" "))
+    path.setAttribute("class", cls)
+    svg.append(path)
+  }
+  for (const point of points) {
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle")
+    dot.setAttribute("cx", xOf(point.t).toFixed(1))
+    dot.setAttribute("cy", yOf(point.value).toFixed(1))
+    dot.setAttribute("r", "3")
+    dot.setAttribute("class", point.dashed ? "dot dash" : "dot")
+    svg.append(dot)
+  }
+  const top = document.createElementNS("http://www.w3.org/2000/svg", "text")
+  top.setAttribute("x", "8")
+  top.setAttribute("y", "18")
+  top.textContent = String(maxV)
+  svg.append(top)
+  const start = document.createElementNS("http://www.w3.org/2000/svg", "text")
+  start.setAttribute("x", "32")
+  start.setAttribute("y", "156")
+  start.textContent = chartDate(minT)
+  svg.append(start)
+  if (maxT !== minT) {
+    const end = document.createElementNS("http://www.w3.org/2000/svg", "text")
+    end.setAttribute("x", "560")
+    end.setAttribute("y", "156")
+    end.textContent = chartDate(maxT)
+    svg.append(end)
+  }
+  return svg
+}
+
+function chartDate(t: number): string {
+  const date = new Date(t)
+  if (Number.isNaN(date.getTime())) return ""
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0")
+  const day = String(date.getUTCDate()).padStart(2, "0")
+  return `${date.getUTCFullYear()}-${month}-${day}`
+}
+
+function skyPane(s: Snapshot): HTMLElement {
+  const wrap = el("div", "stack")
+  if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))
+  else if (s.inventoryName) wrap.append(el("p", "muted", `${s.inventoryName} · ${formatNumber(s.inventoryCount)} items`))
+  const controls = el("div", "row")
+  controls.append(button("Your classes", () => {
+    skyScope = "mine"
+    render()
+  }, skyScope === "mine" ? "primary" : "ghost"))
+  controls.append(button("All classes", () => {
+    skyScope = "all"
+    render()
+  }, skyScope === "all" ? "primary" : "ghost"))
+  controls.append(button("Closest to done", () => {
+    skyOrder = "closest"
+    render()
+  }, skyOrder === "closest" ? "primary" : "ghost"))
+  controls.append(button("By class", () => {
+    skyOrder = "class"
+    render()
+  }, skyOrder === "class" ? "primary" : "ghost"))
+  wrap.append(controls)
+  if (s.sky.note) wrap.append(el("p", "faint", s.sky.note))
+  const mine = s.classes.filter((name) => name.length > 0)
+  const tests = sortSky(filterSky(s.sky.tests, skyScope, mine), skyOrder)
+  if (!tests.length) {
+    wrap.append(el("p", "", skyScope === "mine" ? "None of your classes have a Plane of Sky test in the file, or classes are not set yet. Show all classes to see the full list." : "No Plane of Sky tests are loaded."))
+    return wrap
+  }
+  wrap.append(el("p", "muted", `${tests.length} test${tests.length === 1 ? "" : "s"}`))
+  let klass = ""
+  for (const test of tests) {
+    if (skyOrder === "class" && test.className !== klass) {
+      klass = test.className
+      wrap.append(el("h2", "", klass))
+    }
+    wrap.append(skyCard(test))
+  }
+  if (s.sky.credit) wrap.append(el("p", "faint", s.sky.credit))
+  return wrap
+}
+
+function skyCard(test: Snapshot["sky"]["tests"][number]): HTMLElement {
+  const card = el("article", "card sky-test")
+  const head = el("div", "spread")
+  head.append(el("h3", "", `${test.className} · ${test.quest}`))
+  head.append(el("b", "", `${test.have}/${test.total} · ${test.pct}%`))
+  card.append(head)
+  const bar = el("div", "bar")
+  const fill = document.createElement("i")
+  fill.style.width = `${test.pct}%`
+  bar.append(fill)
+  card.append(bar)
+  const where = [test.npc, test.trigger ? `say “${test.trigger}”` : ""].filter(Boolean).join(" · ")
+  if (where) card.append(el("p", "faint", where))
+  const chips = el("div", "chips")
+  for (const item of [...test.items, ...test.rewards]) chips.append(skyChip(item))
+  card.append(chips)
+  return card
+}
+
+function skyChip(item: Snapshot["sky"]["tests"][number]["items"][number]): HTMLElement {
+  const chip = el("span", item.role === "reward" ? "chip reward" : "chip")
+  chip.tabIndex = 0
+  const held = item.role === "turn-in" ? `${item.have}/${item.need} ` : ""
+  chip.append(el("b", "", `${held}${item.name}`))
+  const tip = el("span", "chip-tip")
+  tip.append(el("b", "", item.name))
+  if (item.role === "reward") tip.append(el("p", "faint", "Reward"))
+  if (item.drops) tip.append(el("p", "", `Drops: ${item.drops}`))
+  else tip.append(el("p", "faint", "The Plane of Sky table does not list a drop for this item."))
+  if (item.pages.length) tip.append(el("p", "faint", item.pages.join(", ")))
+  if (item.sourceCode) tip.append(el("p", "faint", `Table code: ${item.sourceCode}`))
+  if (item.stats.length) {
+    for (const line of item.stats) tip.append(el("p", "", line))
+  } else tip.append(el("p", "faint", "The Plane of Sky table does not list stats for this item."))
+  if (item.wikiUrl) {
+    const link = el("button", "texty", "Wiki page") as HTMLButtonElement
+    link.type = "button"
+    link.addEventListener("click", (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      send({ type: "open-external", url: item.wikiUrl || "" })
+    })
+    tip.append(link)
+  }
+  chip.append(tip)
+  return chip
+}
+
+function raids(s: Snapshot): HTMLElement {
+  const wrap = el("div", "stack")
+  const head = el("section", "card raid-head")
+  head.append(el("p", "kicker", "Raid targets"))
+  head.append(el("h2", "", `${s.raids.defeated} / ${s.raids.total} defeated`))
+  head.append(el("p", "faint", "Kunark zones come from the bundled zone list. Every other in-era target is grouped as Classic. Velious targets are not in this file."))
+  if (s.raids.note) head.append(el("p", "faint", s.raids.note))
+  if (s.raids.credit) head.append(el("p", "faint", s.raids.credit))
+  wrap.append(head)
+  if (!s.raids.groups.length) {
+    wrap.append(el("p", "", "No raid targets are loaded."))
+    return wrap
+  }
+  for (const era of s.raids.groups) {
+    const block = el("section", "stack")
+    block.append(el("h2", "", era.era))
+    for (const zone of era.zones) {
+      const card = el("article", "card")
+      const slain = zone.targets.filter((target) => target.kills > 0).length
+      card.append(el("p", "kicker", `${zone.zone} · ${slain} / ${zone.targets.length}`))
+      for (const target of zone.targets) card.append(raidRow(target))
+      block.append(card)
+    }
+    wrap.append(block)
+  }
+  return wrap
+}
+
+function raidRow(target: Snapshot["raids"]["groups"][number]["zones"][number]["targets"][number]): HTMLElement {
+  const row = el("div", "raid")
+  if (target.kills > 0) row.dataset.defeated = "true"
+  const head = el("div", "spread")
+  const title = el("div", "")
+  title.append(el("b", "", target.name))
+  if (target.level) title.append(el("p", "faint", `Wiki level ${target.level}`))
+  head.append(title)
+  const tags = el("span", "raid-tags")
+  if (target.tierBadge) tags.append(tag(target.tierBadge, "good"))
+  if (target.triggered) tags.append(tag("Triggered", ""))
+  tags.append(tag(target.logVerified ? "Log name verified" : "Log name inferred", target.logVerified ? "good" : ""))
+  head.append(tags)
+  row.append(head)
+  const bits = [`${target.kills} kill${target.kills === 1 ? "" : "s"}`]
+  if (target.first) bits.push(`first ${target.first}`)
+  if (target.last && target.last !== target.first) bits.push(`last ${target.last}`)
+  row.append(el("p", "faint", bits.join(" · ")))
+  if (target.kills > 0 && target.ambiguous) row.append(el("p", "faint", "The zone did not match this target, so every target with this log name is counted."))
+  else if (target.kills > 0 && target.shared) row.append(el("p", "faint", "This log name is shared, so the slain line is counted on each target that matches."))
+  if (target.wikiUrl) {
+    const link = el("button", "texty", "Wiki") as HTMLButtonElement
+    link.type = "button"
+    link.addEventListener("click", () => send({ type: "open-external", url: target.wikiUrl }))
+    row.append(link)
+  }
+  return row
+}
+
+function characterSwitcher(s: Snapshot): HTMLElement {
+  const wrap = el("div", "switcher")
+  const current = s.logs.find((log) => log.path === s.logPath)
+  const label = current ? `${current.character} · ${current.server}` : s.server ? `${s.character} · ${s.server}` : s.character || "Character"
+  const toggle = button(label, () => {
+    switcherOpen = !switcherOpen
+    render()
+  }, "ghost")
+  toggle.id = "character-switch"
+  toggle.setAttribute("aria-haspopup", "listbox")
+  toggle.setAttribute("aria-expanded", switcherOpen ? "true" : "false")
+  wrap.append(toggle)
+  if (!switcherOpen) return wrap
+  const back = el("button", "switcher-back") as HTMLButtonElement
+  back.type = "button"
+  back.setAttribute("aria-label", "Close the character list")
+  back.addEventListener("click", () => {
+    switcherOpen = false
+    render()
+  })
+  const menu = el("div", "switcher-menu")
+  menu.id = "character-menu"
+  menu.setAttribute("role", "listbox")
+  menu.setAttribute("aria-label", "Characters")
+  if (!s.logs.length) menu.append(el("p", "faint", "No eqlog_Name_server.txt files in the log folder."))
+  for (const log of s.logs) {
+    const opt = document.createElement("button")
+    opt.type = "button"
+    opt.className = "switcher-option"
+    opt.setAttribute("role", "option")
+    opt.setAttribute("aria-selected", log.path === s.logPath ? "true" : "false")
+    opt.textContent = `${log.character} · ${log.server}`
+    opt.addEventListener("click", () => {
+      switcherOpen = false
+      if (log.path !== s.logPath) send({ type: "select-log", path: log.path })
+      else render()
+    })
+    menu.append(opt)
+  }
+  wrap.append(back, menu)
+  return wrap
+}
+
+function attachItemTip(node: HTMLElement, name: string) {
+  node.dataset.item = name
+  node.tabIndex = 0
+  node.addEventListener("mouseenter", (event) => {
+    if (!(event instanceof MouseEvent)) return
+    openItemTip(name, event.clientX, event.clientY)
+  })
+  node.addEventListener("focus", () => {
+    const rect = node.getBoundingClientRect()
+    openItemTip(name, rect.left, rect.bottom + 6)
+  })
+  node.addEventListener("mouseleave", () => closeItemTip())
+  node.addEventListener("blur", () => closeItemTip())
+}
+
+function openItemTip(name: string, x: number, y: number) {
+  hoverName = name
+  tipX = x
+  tipY = y
+  if (tipCache.has(normalizeItemName(name))) {
+    paintTip()
+    return
+  }
+  void api?.command({ type: "lookup-item", name })
+}
+
+function closeItemTip() {
+  if (rendering) return
+  hoverName = null
+  document.getElementById("item-tip")?.remove()
+}
+
+function rememberNote(note: ItemNote) {
+  tipCache.set(normalizeItemName(note.query), note)
+  tipCache.set(normalizeItemName(note.name), note)
+}
+
+function paintTip() {
+  const existing = document.getElementById("item-tip")
+  if (!hoverName) {
+    existing?.remove()
+    return
+  }
+  const note = tipCache.get(normalizeItemName(hoverName))
+  if (!note) {
+    existing?.remove()
+    return
+  }
+  const tip = existing || el("div", "item-tip")
+  tip.id = "item-tip"
+  tip.setAttribute("role", "tooltip")
+  tip.replaceChildren()
+  tip.append(el("b", "", note.missing ? note.query : note.name))
+  if (note.missing) tip.append(el("p", "", "This name is not in the item file."))
+  else if (!note.quests.length && !note.recipes.length) tip.append(el("p", "", "The item file lists this name and no quest or recipe."))
+  for (const quest of note.quests) {
+    const line = el("p", "")
+    line.append(el("b", "", quest.quest))
+    const bits = [quest.role, quest.npc ? `NPC ${quest.npc}` : "", quest.zone, quest.velious ? "Velious" : "", quest.unimplemented ? "Unimplemented" : ""].filter(Boolean)
+    if (bits.length) line.append(el("span", "faint", ` · ${bits.join(" · ")}`))
+    tip.append(line)
+  }
+  if (note.moreQuests) tip.append(el("p", "faint", `${note.moreQuests} more quest mentions are on the wiki page.`))
+  for (const recipe of note.recipes) {
+    const trivial = recipe.trivial ? `, trivial ${recipe.trivial}` : ""
+    tip.append(el("p", "", `${recipe.skill}: ${recipe.product} (${recipe.role}${trivial})`))
+  }
+  if (note.moreRecipes) tip.append(el("p", "faint", `${note.moreRecipes} more recipes.`))
+  if (note.wikiUrl) {
+    const link = el("button", "texty", "Wiki page") as HTMLButtonElement
+    link.type = "button"
+    link.addEventListener("click", () => send({ type: "open-external", url: note.wikiUrl || "" }))
+    tip.append(link)
+  }
+  if (!existing) document.body.append(tip)
+  const width = 320
+  const left = Math.max(12, Math.min(tipX, window.innerWidth - width - 12))
+  const top = Math.min(tipY, window.innerHeight - 40)
+  tip.style.left = `${left}px`
+  tip.style.top = `${top}px`
+}
+
 declare global {
   interface Window {
     lorekeeper?: {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+      createAlertFromLine?: (line: string) => Promise<Snapshot>
     }
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void
+    __setBreakdown?: (scope: string) => void
+    __showEpicPane?: (pane: string) => void
+    __openSwitcher?: (open?: boolean) => void
+    __hoverItem?: (name: string) => Promise<boolean>
+    __hideTip?: () => void
     __summary?: () => unknown
+    __queueAlertImport?: (text: string) => Promise<Snapshot> | undefined
+    __dismissAlertImport?: () => Promise<Snapshot> | undefined
+    __queueSetupImport?: (text: string) => Promise<Snapshot> | undefined
   }
 }

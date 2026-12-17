@@ -92,18 +92,49 @@ export function matchItemName(need: string, have: string): "exact" | "fuzzy" | "
   return null
 }
 
+interface ItemGroup {
+  name: string
+  count: number
+  places: string[]
+}
+
+const groupCache = new WeakMap<InventoryItem[], ItemGroup[]>()
+
+/** One row per item name. Repeated slots must not make every quest scan every row. */
+function groupsFor(items: InventoryItem[]): ItemGroup[] {
+  const cached = groupCache.get(items)
+  if (cached) return cached
+  const map = new Map<string, ItemGroup>()
+  for (const item of items) {
+    const key = normalizeItemName(item.name)
+    let group = map.get(key)
+    if (!group) {
+      group = { name: item.name, count: 0, places: [] }
+      map.set(key, group)
+    }
+    group.count += item.count
+    const label = `${item.place}: ${item.name}`
+    if (group.places.length < 8 && !group.places.includes(label)) group.places.push(label)
+  }
+  const groups = [...map.values()]
+  groupCache.set(items, groups)
+  return groups
+}
+
 export function holdingsFor(need: EpicItem, items: InventoryItem[]): ItemHold {
   let have = 0
   const places: string[] = []
   let match: ItemHold["match"] = "none"
   const rank = { none: 0, fuzzy: 1, alias: 2, exact: 3 }
-  for (const item of items) {
+  for (const item of groupsFor(items)) {
     const how = matchItemName(need.name, item.name)
     if (!how) continue
     if (rank[how] > rank[match]) match = how
     have += item.count
-    const label = `${item.place}: ${item.name}`
-    if (!places.includes(label)) places.push(label)
+    for (const label of item.places) {
+      if (places.length >= 8) break
+      if (!places.includes(label)) places.push(label)
+    }
   }
   return {
     name: need.name,

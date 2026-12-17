@@ -32,7 +32,7 @@ Add a case or a field at the end of these, and leave the surrounding code alone.
 Open a pull request into `main`. Three lanes can move at the same time:
 
 - Fight timeline, a richer breakdown, charm pets, the event log, and overlay modes.
-- Sound alerts and the share-setup string.
+- Sound alerts and the share-setup string. A charm break is a `charmBreak` event on the log line. `createAlertFromLine(line)` in `src/shared/alerts.ts` and the `lorekeeper:alert-from-line` channel pre-fill a custom rule from an event-log line.
 - Raid targets, Plane of Sky tests, AA and level charts, loot item knowledge, and the character switcher.
 
 `/who`, the updater, full-log history, the Inventory tab, the installer, and the release workflow stay with the integrator, who reviews and merges those pull requests.

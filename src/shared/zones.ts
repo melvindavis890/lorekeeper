@@ -16,7 +16,7 @@ export interface ZoneDef {
 }
 
 export const ZONES: ZoneDef[] = [
-  { name: "Cabilis", aliases: ["East Cabilis", "West Cabilis", "Cabilis East", "Cabilis West"], kunark: true, kind: "city", source: "Log zone line and official Rulers of Kunark page. Who rows in the log use short name cabeast. Official copy says East and West Cabilis are one city under Vekin Palace.", note: "Vekin Palace is described as part of Cabilis. This log never zones into a place named Vekin Palace, so it is not listed as its own zone." },
+  { name: "Cabilis", aliases: ["East Cabilis", "West Cabilis", "Cabilis East", "Cabilis West", "cabeast"], kunark: true, kind: "city", source: "Log zone line and official Rulers of Kunark page. Who rows in the log use short name cabeast. Official copy says East and West Cabilis are one city under Vekin Palace.", note: "Vekin Palace is described as part of Cabilis. This log never zones into a place named Vekin Palace, so it is not listed as its own zone." },
   { name: "The Field of Bone", aliases: ["Field of Bone"], kunark: true, kind: "outdoor", source: "Log zone line. Official page names Field of Bone." },
   { name: "The Emerald Jungle", aliases: ["Emerald Jungle"], kunark: true, kind: "outdoor", source: "Log zone line. EverQuest Legends Wiki Kunark list." },
   { name: "The Dreadlands", aliases: ["Dreadlands"], kunark: true, kind: "outdoor", source: "Log zone line and official page." },
@@ -95,6 +95,51 @@ export function lookupZone(base: string): ZoneDef | null {
   return INDEX.get(keyOf(base)) ?? null
 }
 
+/**
+ * Short names and /who names for a display name. They usually match.
+ * Oasis of Marr does not: Zone short names lists "oasis", and the zone
+ * page "Name in /who:" field is "marr".
+ */
+const tokenToDisplay = new Map<string, string>()
+
+export function registerZoneNames(display: string, shortName: string | null, whoName: string | null): void {
+  const known = lookupZone(display)
+  const canonical = known?.name || tokenToDisplay.get(keyOf(display)) || display.trim()
+  if (!canonical) return
+  const remember = (token: string | null) => {
+    if (!token) return
+    const key = keyOf(token)
+    if (!key) return
+    const existing = tokenToDisplay.get(key)
+    if (existing && keyOf(existing) !== keyOf(canonical)) return
+    tokenToDisplay.set(key, canonical)
+  }
+  remember(shortName)
+  remember(whoName)
+  tokenToDisplay.set(keyOf(canonical), canonical)
+}
+
+export function canonicalZoneName(name: string): string {
+  const known = lookupZone(name)
+  if (known) return known.name
+  return tokenToDisplay.get(keyOf(name)) || name
+}
+
+export function zonesEquivalent(a: string, b: string): boolean {
+  return keyOf(canonicalZoneName(a)) === keyOf(canonicalZoneName(b))
+}
+
+/** Prefer a known long name. Otherwise take a short or /who token that resolves. */
+export function preferZone(longName: string | null, shortName: string | null): ZoneHit | null {
+  const longHit = longName ? describeZone(longName) : null
+  const shortHit = shortName ? describeZone(shortName) : null
+  if (longHit && lookupZone(longHit.base)) return longHit
+  if (shortHit && keyOf(shortHit.base) !== keyOf(shortName || "")) return shortHit
+  return longHit || shortHit
+}
+
+registerZoneNames("Oasis of Marr", "oasis", "marr")
+
 /** Split `Karnor's Castle 4 (Refined)` and `The Ruins of Sebilis - Solo 4 (Refined)`. */
 export function describeZone(raw: string): ZoneHit {
   let rest = raw.trim().replace(/\.$/, "")
@@ -124,10 +169,11 @@ export function describeZone(raw: string): ZoneHit {
     }
   }
 
-  const known = lookupZone(rest)
+  const token = tokenToDisplay.get(keyOf(rest))
+  const known = lookupZone(rest) ?? (token ? lookupZone(token) : null)
   return {
     raw,
-    base: known?.name ?? rest,
+    base: known?.name ?? token ?? rest,
     kunark: known?.kunark ?? false,
     kind: known?.kind ?? "unknown",
     tier,
