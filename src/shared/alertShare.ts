@@ -15,6 +15,7 @@ import {
   type ViewPrefs,
   ruleBlurb
 } from "./alerts"
+import { clampSpeechRate, defaultSpeech, sanitizeSpeech, sanitizeVoiceName, type SpeechPrefs } from "./speech"
 
 /**
  * Paste-safe share strings. Version 1 is `LK1.` plus deflate + base64url.
@@ -32,6 +33,7 @@ export interface SetupState {
   overlayLook: OverlayLook
   theme: "dark" | "light"
   view: ViewPrefs
+  speech: SpeechPrefs
 }
 
 export interface SetupInput extends SetupState {
@@ -87,6 +89,10 @@ export function encodeSetup(input: SetupInput): string {
     }
   }
   if (input.rules.length) body.r = input.rules.map(compactRule)
+  const speech = sanitizeSpeech(input.speech)
+  if (speech.voice || speech.rate !== 1 || speech.pitch !== 1) {
+    body.say = { v: speech.voice, r: speech.rate, p: speech.pitch }
+  }
   return pack(body)
 }
 
@@ -119,7 +125,8 @@ export function decodeSetup(text: string): { ok: true; state: SetupPatch; ignore
       theme,
       masterVolume: volume,
       overlayLook: look,
-      view
+      view,
+      speech: speechOf(raw.value.say)
     }
   }
 }
@@ -130,6 +137,7 @@ export interface SetupPatch {
   masterVolume: number | null
   overlayLook: OverlayLook | null
   view: Partial<ViewPrefs> | null
+  speech: SpeechPrefs | null
 }
 
 export function applySetup(current: SetupState, patch: SetupPatch): SetupState {
@@ -142,6 +150,7 @@ export function applySetup(current: SetupState, patch: SetupPatch): SetupState {
       loadoutMode: patch.view?.loadoutMode ?? current.view.loadoutMode,
       history: patch.view?.history ?? current.view.history
     },
+    speech: patch.speech ?? current.speech,
     rules: applyRuleImport(current.rules, patch.rules)
   }
 }
@@ -177,6 +186,10 @@ export function previewSetup(current: SetupState, text: string): SetupPreview | 
     changes.push(`Leveling view becomes ${next.view.loadoutMode === "group" ? "group" : "single"}.`)
   }
   if (next.view.history !== current.view.history) changes.push(`History to load becomes ${historyLabel(next.view.history)}. The log is read again.`)
+  if (next.speech.voice !== current.speech.voice || next.speech.rate !== current.speech.rate || next.speech.pitch !== current.speech.pitch) {
+    const who = next.speech.voice || "the system voice"
+    changes.push(`Speech becomes ${who} at ${next.speech.rate}×, pitch ${next.speech.pitch}.`)
+  }
   if (!changes.length && !add.length) changes.push("No settings change.")
   return {
     ok: true,
@@ -315,7 +328,9 @@ function expandRule(input: unknown): unknown {
     sound: row.s,
     speech: typeof row.say === "string" ? row.say : "",
     volume: row.u,
-    cooldownSec: row.c
+    cooldownSec: row.c,
+    voice: sanitizeVoiceName(row.vc),
+    rate: typeof row.rt === "number" && Number.isFinite(row.rt) ? clampSpeechRate(row.rt) : null
   }
 }
 
@@ -346,7 +361,7 @@ function expandTrigger(input: unknown): AlertTrigger | null {
 }
 
 function compactRule(rule: AlertRule): Record<string, unknown> {
-  return {
+  const out: Record<string, unknown> = {
     i: rule.id,
     n: rule.name,
     e: rule.enabled ? 1 : 0,
@@ -357,6 +372,10 @@ function compactRule(rule: AlertRule): Record<string, unknown> {
     u: rule.volume,
     c: rule.cooldownSec
   }
+  const voice = sanitizeVoiceName(rule.voice)
+  if (voice) out.vc = voice
+  if (typeof rule.rate === "number" && Number.isFinite(rule.rate)) out.rt = clampSpeechRate(rule.rate)
+  return out
 }
 
 function compactTrigger(trigger: AlertTrigger): Record<string, unknown> {
@@ -402,12 +421,24 @@ function historyOf(value: string): ViewPrefs["history"] {
   return "all"
 }
 
+function speechOf(input: unknown): SpeechPrefs | null {
+  if (input == null) return null
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null
+  const row = input as Record<string, unknown>
+  return sanitizeSpeech({
+    voice: row.v ?? row.voice,
+    rate: row.r ?? row.rate,
+    pitch: row.p ?? row.pitch
+  })
+}
+
 export function emptySetup(partial?: Partial<SetupState>): SetupState {
   return {
     rules: partial?.rules ?? [],
     masterVolume: partial?.masterVolume ?? 80,
     overlayLook: partial?.overlayLook ?? defaultLook(),
     theme: partial?.theme ?? "dark",
-    view: partial?.view ?? { buffWarnSec: 20, loadoutMode: "single", history: "all" }
+    view: partial?.view ?? { buffWarnSec: 20, loadoutMode: "single", history: "all" },
+    speech: partial?.speech ?? defaultSpeech()
   }
 }

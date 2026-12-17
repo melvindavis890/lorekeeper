@@ -10,7 +10,10 @@
     "counts": {
       "tests": 95,
       "classes": 16
-    }
+    },
+    "v2_notes": [
+      "No Sky test item has an item ID stated on an EQL wiki page; no new IDs added."
+    ]
   },
   "tests": [
     {

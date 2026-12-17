@@ -28,4 +28,15 @@ describe("Plane of Sky tests", () => {
     expect(mine.every((test) => ["Warrior", "Monk", "Rogue"].includes(test.className))).toBe(true)
     expect(filterSky(views, "all", []).length).toBe(95)
   })
+
+  it("counts a repeated item once per name instead of once per slot", () => {
+    const copies = Array.from({ length: 20000 }, () => item("Azure Ring"))
+    const started = Date.now()
+    const views = skyViews(file.tests, copies)
+    const elapsed = Date.now() - started
+    const skill = views.find((test) => test.quest === "Warrior Test of Skill")
+    const ring = skill?.items.find((chip) => chip.name === "Azure Ring")
+    expect(ring?.have).toBe(20000)
+    expect(elapsed).toBeLessThan(1500)
+  })
 })

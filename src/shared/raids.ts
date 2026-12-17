@@ -1,5 +1,5 @@
 import { normalizeItemName } from "./text"
-import { lookupZone } from "./zones"
+import { lookupZone, registerZoneNames, zonesEquivalent } from "./zones"
 
 export interface ZoneMark {
   t: number
@@ -35,6 +35,13 @@ export interface RaidTarget {
   triggered: boolean
   wikiUrl: string
   level: string
+  /** Zone short name from Zone short names, when that page lists one. */
+  zoneShortName: string | null
+  /** Name in /who, when the wiki zone page gives one. It can differ from the short name. */
+  zoneWhoName: string | null
+  wikiDisplayName: string | null
+  /** Log line counts from the research file. The board does not read this. */
+  logEvidence: unknown
 }
 
 export interface RaidRow {
@@ -112,15 +119,13 @@ export function tierBadge(rank: number, difficulty: string | null): string {
   return name ? `D${rank} ${name}` : `D${rank}`
 }
 
-function zoneKey(name: string): string {
-  const known = lookupZone(name)
-  const base = known?.name || name
-  return base.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "")
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
 export function zonesMatch(targetZone: string, zoneBase: string | null): boolean {
   if (!zoneBase) return false
-  return zoneKey(targetZone) === zoneKey(zoneBase)
+  return zonesEquivalent(targetZone, zoneBase)
 }
 
 export function formatKillDate(t: number): string {
@@ -178,6 +183,11 @@ export function raidTargetsFromJson(json: unknown): { targets: RaidTarget[]; cre
       log_name_status?: string
       notes?: string[]
       level_on_wiki?: string
+      zone_short_name?: string | null
+      zone_short_name_source?: string
+      zone_who_name?: string | null
+      wiki_display_name?: string
+      log_evidence?: unknown
     }[]
   }
   const targets: RaidTarget[] = []
@@ -185,6 +195,12 @@ export function raidTargetsFromJson(json: unknown): { targets: RaidTarget[]; cre
     if (!row || !row.log_name || !row.name || !row.zone) continue
     const notes = Array.isArray(row.notes) ? row.notes.join(" ") : ""
     const page = row.wiki_page || row.name
+    const source = typeof row.zone_short_name_source === "string" ? row.zone_short_name_source : ""
+    const token = textOrNull(row.zone_short_name)
+    const fromWho = /name in \/who/i.test(source)
+    const zoneWhoName = textOrNull(row.zone_who_name) || (fromWho ? token : null)
+    const zoneShortName = fromWho ? null : token
+    registerZoneNames(row.zone, zoneShortName, zoneWhoName)
     targets.push({
       id: page,
       name: row.name,
@@ -194,7 +210,11 @@ export function raidTargetsFromJson(json: unknown): { targets: RaidTarget[]; cre
       logVerified: /^verified\b/i.test(row.log_name_status || ""),
       triggered: /triggered/i.test(page) || /triggered/i.test(notes),
       wikiUrl: row.wiki_url || "",
-      level: row.level_on_wiki || ""
+      level: row.level_on_wiki || "",
+      zoneShortName,
+      zoneWhoName,
+      wikiDisplayName: typeof row.wiki_display_name === "string" ? row.wiki_display_name : null,
+      logEvidence: row.log_evidence ?? null
     })
   }
   return {

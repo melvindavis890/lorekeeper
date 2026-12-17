@@ -104,11 +104,57 @@ export function windowsInstallScript(pid: number, setup: string, relaunch: strin
   ].join("\r\n")
 }
 
+/** Write `dest` via a sibling `.part` file so a killed process cannot leave a half exe. */
+export function stageBytes(dest: string, bytes: Buffer) {
+  const part = `${dest}.part`
+  try {
+    writeFileSync(part, bytes)
+    renameSync(part, dest)
+  } catch (err) {
+    try {
+      if (existsSync(part)) unlinkSync(part)
+    } catch {
+      // The partial is removed on the next attempt.
+    }
+    throw err
+  }
+}
+
+export function abortPartial(dest: string) {
+  const part = `${dest}.part`
+  try {
+    if (existsSync(part)) unlinkSync(part)
+  } catch {
+    // Already gone.
+  }
+}
+
+/** A bad checksum never replaces `dest`. A leftover `.part` is removed. */
+export function acceptDownload(bytes: Buffer, shaText: string, dest: string): { ok: true } | { ok: false; reason: string } {
+  if (!checksumMatches(bytes, shaText)) {
+    abortPartial(dest)
+    return { ok: false, reason: "The download did not match its checksum." }
+  }
+  stageBytes(dest, bytes)
+  return { ok: true }
+}
+
+/** Put the previous exe back when the new process did not stay up. */
+export function rollbackSwap(exe: string): "restored" | "kept" | "missing" {
+  const old = `${exe}.old`
+  if (!existsSync(old)) return existsSync(exe) ? "kept" : "missing"
+  try {
+    if (existsSync(exe)) unlinkSync(exe)
+    renameSync(old, exe)
+  } catch {
+    return "kept"
+  }
+  return "restored"
+}
+
 export function stageAndSwap(exe: string, bytes: Buffer, pid = process.pid) {
   const fresh = `${exe}.new`
-  const part = `${exe}.new.part`
-  writeFileSync(part, bytes)
-  renameSync(part, fresh)
+  stageBytes(fresh, bytes)
   const script = path.join(path.dirname(exe), "lorekeeper-update.bat")
   writeFileSync(script, windowsSwapScript(pid, exe), "utf8")
   const child = spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true })
@@ -117,9 +163,7 @@ export function stageAndSwap(exe: string, bytes: Buffer, pid = process.pid) {
 
 export function stageInstaller(exe: string, bytes: Buffer, pid = process.pid) {
   const setup = path.join(path.dirname(exe), "Lorekeeper-Setup.exe")
-  const part = `${setup}.part`
-  writeFileSync(part, bytes)
-  renameSync(part, setup)
+  stageBytes(setup, bytes)
   const script = path.join(path.dirname(exe), "lorekeeper-update.bat")
   writeFileSync(script, windowsInstallScript(pid, setup, exe), "utf8")
   const child = spawn("cmd.exe", ["/c", script], { detached: true, stdio: "ignore", windowsHide: true })

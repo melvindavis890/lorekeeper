@@ -132,9 +132,16 @@
    "with_epic_or_sky_use": 627,
    "with_velious_quest_use": 1091,
    "with_tradeskill_use": 225,
-   "with_item_id": 217,
-   "epic_items_without_wiki_item_page": 56
-  }
+   "with_item_id": 222,
+   "epic_items_without_wiki_item_page": 56,
+   "with_item_id_from_wiki": 5
+  },
+  "v2_notes": [
+   "Item IDs added only where an EQL wiki page states an item ID in text (notes or quest page lists). The wiki infobox has only lucy_img_ID, which is an icon ID (it matched none of 232 inventory IDs compared) and was not used.",
+   "Four Allakhazam item links on wiki pages (Dragoon Dirk, Highkeep Royal Suite, Holy Partisan of Underfoot, Rile's Shattered Blade) carry classic item IDs; no source shows they match EQL, so they were not used.",
+   "No public official EQL item database found on everquestlegends.com (/items, /database, /itemdb return 404). The owner log contains no item links.",
+   "Sealed Letter page shows (\"ID 12270\") beside NPC names; ambiguous whether it is an item ID, so not used."
+  ]
  },
  "items": [
   {
@@ -1073,8 +1080,11 @@
   },
   {
    "name": "A Dusty Sealed Canopic",
-   "item_ids": null,
-   "item_id_source": null,
+   "item_ids": [
+    "12394",
+    "12395"
+   ],
+   "item_id_source": "EverQuest Legends Wiki: https://eqlwiki.com/Mirgon_Dower's_Head",
    "wiki_url": "https://eqlwiki.com/A_Dusty_Sealed_Canopic",
    "quest_uses": [
     {
@@ -1104,7 +1114,8 @@
    "quest_use_count": 1,
    "tradeskill_use_count": 0,
    "has_out_of_era_velious_quest_use": false,
-   "has_epic_or_sky_use": false
+   "has_epic_or_sky_use": false,
+   "item_id_note": "Quest page lists \"id#12394 A Dusty Sealed Canopic Lore:Right Eye of Torture\" and \"id#12395 A Dusty Sealed Canopic Lore:Left Eye of Torture\"."
   },
   {
    "name": "A Froglok Hex Doll",
@@ -1394,8 +1405,10 @@
   },
   {
    "name": "A Glowing Skull",
-   "item_ids": null,
-   "item_id_source": null,
+   "item_ids": [
+    "12401"
+   ],
+   "item_id_source": "EverQuest Legends Wiki: https://eqlwiki.com/Mirgon_Dower's_Head",
    "wiki_url": "https://eqlwiki.com/A_Glowing_Skull",
    "aliases_seen": [
     "Glowing Skull"
@@ -1453,7 +1466,8 @@
    "quest_use_count": 2,
    "tradeskill_use_count": 0,
    "has_out_of_era_velious_quest_use": false,
-   "has_epic_or_sky_use": false
+   "has_epic_or_sky_use": false,
+   "item_id_note": "Quest page lists \"id#12401 A glowing skull lore:Skull of Torture\"."
   },
   {
    "name": "A Jar of Liquid",
@@ -1723,8 +1737,11 @@
   },
   {
    "name": "A Metal Pipe",
-   "item_ids": null,
-   "item_id_source": null,
+   "item_ids": [
+    "12979",
+    "12980"
+   ],
+   "item_id_source": "EverQuest Legends Wiki: https://eqlwiki.com/A_Metal_Pipe",
    "wiki_url": "https://eqlwiki.com/A_Metal_Pipe",
    "aliases_seen": [
     "Metal Pipe"
@@ -1793,7 +1810,8 @@
    "quest_use_count": 3,
    "tradeskill_use_count": 0,
    "has_out_of_era_velious_quest_use": false,
-   "has_epic_or_sky_use": true
+   "has_epic_or_sky_use": true,
+   "item_id_note": "Item page notes: \"(Fi pipe = 12980, Zan pipe = 12979 via /outputfile inventory command)\"; two variants share the name."
   },
   {
    "name": "A Nicked Coin",
@@ -119504,8 +119522,11 @@
   },
   {
    "name": "Ornate Sea Shell",
-   "item_ids": null,
-   "item_id_source": null,
+   "item_ids": [
+    "28047",
+    "28056"
+   ],
+   "item_id_source": "EverQuest Legends Wiki: https://eqlwiki.com/Ornate_Sea_Shell",
    "wiki_url": "https://eqlwiki.com/Ornate_Sea_Shell",
    "quest_uses": [
     {
@@ -119567,7 +119588,8 @@
    "quest_use_count": 3,
    "tradeskill_use_count": 0,
    "has_out_of_era_velious_quest_use": false,
-   "has_epic_or_sky_use": true
+   "has_epic_or_sky_use": true,
+   "item_id_note": "Item page notes: inventory output IDs 28047 (Natasha Whitewater, Lake Rathe) and 28056 (Natasha Whitewater, Timorous Deep); two variants share the name."
   },
   {
    "name": "Ornate Velium Pendant",
@@ -126934,8 +126956,11 @@
   },
   {
    "name": "Preserved Eye",
-   "item_ids": null,
-   "item_id_source": null,
+   "item_ids": [
+    "12396",
+    "12397"
+   ],
+   "item_id_source": "EverQuest Legends Wiki: https://eqlwiki.com/Mirgon_Dower's_Head",
    "wiki_url": "https://eqlwiki.com/Preserved_Eye",
    "aliases_seen": [
     "Preserved Eye (Left)",
@@ -126967,7 +126992,8 @@
    "quest_use_count": 1,
    "tradeskill_use_count": 0,
    "has_out_of_era_velious_quest_use": false,
-   "has_epic_or_sky_use": false
+   "has_epic_or_sky_use": false,
+   "item_id_note": "Quest page lists \"id#12396 a preserved eye Lore:Right Eye of Torture\" and \"id#12397 a preserved eye Lore:Left Eye of Torture\"."
   },
   {
    "name": "Preserved Hops",

@@ -1,5 +1,6 @@
 import { emitAlertFromLine } from "./alertLine"
 import type { LogEvent } from "./parse"
+import { clampSpeechRate, sanitizeVoiceName } from "./speech"
 import { spellKey } from "./text"
 import { namedMatch } from "./zones"
 
@@ -55,6 +56,10 @@ export interface AlertRule {
   /** 0–100, multiplied by the master volume when the rule plays. */
   volume: number
   cooldownSec: number
+  /** Null uses the default voice. A missing installed voice falls back at playback. */
+  voice: string | null
+  /** Null uses the default rate. Otherwise 0.5–2. */
+  rate: number | null
 }
 
 export interface OverlayLook {
@@ -77,6 +82,10 @@ export interface AlertPlay {
   speech: string
   /** 0–1 after the rule volume and the master volume. */
   volume: number
+  /** Null uses the default voice. */
+  voice: string | null
+  /** Null uses the default rate. */
+  rate: number | null
 }
 
 export interface RulePreview {
@@ -324,7 +333,9 @@ export function evaluateAlerts(rules: AlertRule[], ctx: AlertContext): AlertPlay
       action: rule.action,
       sound: rule.sound,
       speech: fillTemplate(rule.speech, caps),
-      volume: effectiveVolume(rule.volume, ctx.masterVolume)
+      volume: effectiveVolume(rule.volume, ctx.masterVolume),
+      voice: rule.voice,
+      rate: rule.rate
     })
   }
   return plays
@@ -373,7 +384,9 @@ export function coerceRule(input: unknown): AlertRule | null {
     sound,
     speech,
     volume: Math.round(row.volume),
-    cooldownSec: Math.round(row.cooldownSec)
+    cooldownSec: Math.round(row.cooldownSec),
+    voice: sanitizeVoiceName(row.voice),
+    rate: typeof row.rate === "number" && Number.isFinite(row.rate) ? clampSpeechRate(row.rate) : null
   })
 }
 
@@ -566,8 +579,13 @@ function compile(pattern: string): RegExp | null {
   }
 }
 
-function rule(input: AlertRule): AlertRule {
-  return { ...input, trigger: { ...input.trigger } }
+function rule(input: Omit<AlertRule, "voice" | "rate"> & { voice?: string | null; rate?: number | null }): AlertRule {
+  return {
+    ...input,
+    voice: sanitizeVoiceName(input.voice),
+    rate: typeof input.rate === "number" && Number.isFinite(input.rate) ? clampSpeechRate(input.rate) : null,
+    trigger: { ...input.trigger }
+  }
 }
 
 function newId(): string {

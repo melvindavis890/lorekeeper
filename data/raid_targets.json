@@ -34,8 +34,16 @@
       "raid_targets": 45,
       "log_verified_log_names": 2,
       "excluded_out_of_era": 31,
-      "raid_encounters_category_total": 75
-    }
+      "raid_encounters_category_total": 75,
+      "zone_short_names_missing": 0
+    },
+    "v2_notes": [
+      "Zone short names for Kunark zones and Plane of Mischief filled from the \"Name in /who:\" field of each EQL wiki zone page. \"Burning Woods\" redirects to \"Burning Wood\".",
+      "The /who name matched the Zone_short_names short name for most classic zones checked, but not all (Oasis of Marr), so these values are the wiki /who name.",
+      "Plane of Mischief zone page is categorized Velious Era on the wiki; Bristlebane remains included as in v1.",
+      "log_name checked against the wiki infobox \"name\" field on every raid page; all matched v1 values.",
+      "log_evidence lists log line types containing the name. Only slain lines or lines where the NPC acts/is acted on (combat, spells, emotes, says) count as verification. Faction lines and player chat do not."
+    ]
   },
   "raid_targets": [
     {
@@ -52,7 +60,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Wanders"
-      ]
+      ],
+      "wiki_display_name": "a dracoliche",
+      "log_evidence": {}
     },
     {
       "name": "A very unpleasant hand",
@@ -68,7 +78,11 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 100% @ (-82, 295)"
-      ]
+      ],
+      "wiki_display_name": "A very unpleasant hand",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Bazzt Zzzt",
@@ -84,13 +98,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 6th Island"
-      ]
+      ],
+      "wiki_display_name": "Bazzt Zzzt",
+      "log_evidence": {}
     },
     {
       "name": "Bristlebane",
       "wiki_page": "Bristlebane (God)",
       "zone": "Plane of Mischief",
-      "zone_short_name": null,
+      "zone_short_name": "mischiefplane",
       "level_on_wiki": "64",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -100,7 +116,12 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 100% @ (552, 164)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Plane_of_Mischief (infobox \"Name in /who:\")",
+      "wiki_display_name": "Bristlebane",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Cazic Thule",
@@ -116,7 +137,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Top of the Temple"
-      ]
+      ],
+      "wiki_display_name": "Cazic Thule",
+      "log_evidence": {}
     },
     {
       "name": "Dartain the Lost",
@@ -132,7 +155,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (851, 514)"
-      ]
+      ],
+      "wiki_display_name": "Dartain the Lost",
+      "log_evidence": {}
     },
     {
       "name": "Dread",
@@ -148,13 +173,17 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-635, -1201)"
-      ]
+      ],
+      "wiki_display_name": "Dread",
+      "log_evidence": {
+        "player_chat_mentions": 22
+      }
     },
     {
       "name": "Druushk",
       "wiki_page": "Druushk",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -164,7 +193,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (1418, -206)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Druushk",
+      "log_evidence": {}
     },
     {
       "name": "Eye of Veeshan",
@@ -180,13 +212,17 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-267, -1370, 1250)"
-      ]
+      ],
+      "wiki_display_name": "Eye of Veeshan",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Faydedar",
       "wiki_page": "Faydedar",
       "zone": "Timorous Deep",
-      "zone_short_name": null,
+      "zone_short_name": "timorous",
       "level_on_wiki": "55",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -196,13 +232,18 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Wanders"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Timorous_Deep (infobox \"Name in /who:\")",
+      "wiki_display_name": "Faydedar",
+      "log_evidence": {
+        "player_chat_mentions": 4
+      }
     },
     {
       "name": "Faydedar",
       "wiki_page": "Faydedar (triggered)",
       "zone": "Timorous Deep",
-      "zone_short_name": null,
+      "zone_short_name": "timorous",
       "level_on_wiki": "55",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -213,7 +254,12 @@
       "notes": [
         "Wiki location field: (-11770, -2115)",
         "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Timorous_Deep (infobox \"Name in /who:\")",
+      "wiki_display_name": "Faydedar",
+      "log_evidence": {
+        "player_chat_mentions": 4
+      }
     },
     {
       "name": "Fright",
@@ -229,13 +275,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-636, -358)"
-      ]
+      ],
+      "wiki_display_name": "Fright",
+      "log_evidence": {}
     },
     {
       "name": "Gorenaire",
       "wiki_page": "Gorenaire",
       "zone": "Skyfire Mountains",
-      "zone_short_name": null,
+      "zone_short_name": "skyfire",
       "level_on_wiki": "60",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -245,7 +293,12 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Skyfire_Mountains (infobox \"Name in /who:\")",
+      "wiki_display_name": "Gorenaire",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Gorgalosk",
@@ -261,7 +314,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 3rd Island"
-      ]
+      ],
+      "wiki_display_name": "Gorgalosk",
+      "log_evidence": {}
     },
     {
       "name": "Hand of the Maestro",
@@ -277,13 +332,17 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 100% @ (-82, 295)"
-      ]
+      ],
+      "wiki_display_name": "Hand of the Maestro",
+      "log_evidence": {
+        "player_chat_mentions": 2
+      }
     },
     {
       "name": "Hoshkar",
       "wiki_page": "Hoshkar",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -293,7 +352,12 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (1432, -196, 444)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Hoshkar",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Innoruuk",
@@ -309,13 +373,17 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 230, 10, 150"
-      ]
+      ],
+      "wiki_display_name": "Innoruuk",
+      "log_evidence": {
+        "player_chat_mentions": 2
+      }
     },
     {
       "name": "Ixiblat Fer",
       "wiki_page": "Ixiblat Fer",
       "zone": "Burning Woods",
-      "zone_short_name": null,
+      "zone_short_name": "burningwood",
       "level_on_wiki": "62",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -325,7 +393,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-1800, 1940)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Burning_Wood (infobox \"Name in /who:\")",
+      "wiki_display_name": "Ixiblat Fer",
+      "log_evidence": {}
     },
     {
       "name": "Keeper of Souls",
@@ -341,7 +412,11 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 4th Island"
-      ]
+      ],
+      "wiki_display_name": "Keeper of Souls",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Lady Vox",
@@ -357,7 +432,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (857, -262)"
-      ]
+      ],
+      "wiki_display_name": "Lady Vox",
+      "log_evidence": {}
     },
     {
       "name": "Lord Nagafen",
@@ -373,7 +450,11 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-1395, -871)"
-      ]
+      ],
+      "wiki_display_name": "Lord Nagafen",
+      "log_evidence": {
+        "player_chat_mentions": 1
+      }
     },
     {
       "name": "Maestro of Rancor",
@@ -389,7 +470,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 100% @ (-82, 295)"
-      ]
+      ],
+      "wiki_display_name": "Maestro of Rancor",
+      "log_evidence": {}
     },
     {
       "name": "Master Yael",
@@ -405,13 +488,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (800, 200)"
-      ]
+      ],
+      "wiki_display_name": "Master Yael",
+      "log_evidence": {}
     },
     {
       "name": "Nexona",
       "wiki_page": "Nexona",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -421,7 +506,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (1170, -561)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Nexona",
+      "log_evidence": {}
     },
     {
       "name": "Noble Dojorn",
@@ -437,13 +525,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Island 1.5"
-      ]
+      ],
+      "wiki_display_name": "Noble Dojorn",
+      "log_evidence": {}
     },
     {
       "name": "Overking Bathezid",
       "wiki_page": "Overking Bathezid",
       "zone": "Chardok",
-      "zone_short_name": null,
+      "zone_short_name": "chardok",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -453,7 +543,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-839, 960)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Chardok (infobox \"Name in /who:\")",
+      "wiki_display_name": "Overking Bathezid",
+      "log_evidence": {}
     },
     {
       "name": "Overseer of Air",
@@ -469,13 +562,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 4th Island"
-      ]
+      ],
+      "wiki_display_name": "Overseer of Air",
+      "log_evidence": {}
     },
     {
       "name": "Phara Dar",
       "wiki_page": "Phara Dar",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -485,7 +580,12 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (1207, 1236)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Phara Dar",
+      "log_evidence": {
+        "player_chat_mentions": 9
+      }
     },
     {
       "name": "Phinigel Autropos",
@@ -498,16 +598,23 @@
       "wiki_url": "https://eqlwiki.com/Phinigel_Autropos",
       "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
       "log_name": "Phinigel Autropos",
-      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "log_name_status": "inferred (wiki infobox name; log shows only faction lines with this name, which name a faction, not necessarily the NPC)",
       "notes": [
         "Wiki location field: 100% @ (37, 111)"
-      ]
+      ],
+      "wiki_display_name": "Phinigel Autropos",
+      "log_evidence": {
+        "faction_line": {
+          "count": 33,
+          "example": "Your faction standing with Phinigel Autropos has been adjusted by -1."
+        }
+      }
     },
     {
       "name": "Prince Selrach Di`zok",
       "wiki_page": "Prince Selrach Di'zok",
       "zone": "Chardok",
-      "zone_short_name": null,
+      "zone_short_name": "chardok",
       "level_on_wiki": "61",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -517,7 +624,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-560, 1360)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Chardok (infobox \"Name in /who:\")",
+      "wiki_display_name": "Prince Selrach Di`zok",
+      "log_evidence": {}
     },
     {
       "name": "Protector of Sky",
@@ -533,13 +643,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 2nd Island"
-      ]
+      ],
+      "wiki_display_name": "Protector of Sky",
+      "log_evidence": {}
     },
     {
       "name": "Queen Velazul Di`zok",
       "wiki_page": "Queen Velazul Di`zok",
       "zone": "Chardok",
-      "zone_short_name": null,
+      "zone_short_name": "chardok",
       "level_on_wiki": "62",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -549,13 +661,16 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (-1081, 990)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Chardok (infobox \"Name in /who:\")",
+      "wiki_display_name": "Queen Velazul Di`zok",
+      "log_evidence": {}
     },
     {
       "name": "Severilous",
       "wiki_page": "Severilous",
       "zone": "Skyfire Mountains",
-      "zone_short_name": null,
+      "zone_short_name": "skyfire",
       "level_on_wiki": "60",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -565,13 +680,16 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Skyfire_Mountains (infobox \"Name in /who:\")",
+      "wiki_display_name": "Severilous",
+      "log_evidence": {}
     },
     {
       "name": "Silverwing",
       "wiki_page": "Silverwing",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -581,7 +699,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (319, -258)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Silverwing",
+      "log_evidence": {}
     },
     {
       "name": "Sister of the Spire",
@@ -597,13 +718,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 7th Island"
-      ]
+      ],
+      "wiki_display_name": "Sister of the Spire",
+      "log_evidence": {}
     },
     {
       "name": "Talendor",
       "wiki_page": "Talendor",
       "zone": "Skyfire Mountains",
-      "zone_short_name": null,
+      "zone_short_name": "skyfire",
       "level_on_wiki": "60",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -613,7 +736,10 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: Raid (Voidling at Veeshan's Peak entrance)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Skyfire_Mountains (infobox \"Name in /who:\")",
+      "wiki_display_name": "Talendor",
+      "log_evidence": {}
     },
     {
       "name": "Terror",
@@ -629,7 +755,11 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (200, -365)"
-      ]
+      ],
+      "wiki_display_name": "Terror",
+      "log_evidence": {
+        "player_chat_mentions": 2
+      }
     },
     {
       "name": "the Hand of Veeshan",
@@ -645,7 +775,9 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 8th Island"
-      ]
+      ],
+      "wiki_display_name": "the Hand of Veeshan",
+      "log_evidence": {}
     },
     {
       "name": "The Spiroc Lord",
@@ -661,13 +793,15 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: 5th Island"
-      ]
+      ],
+      "wiki_display_name": "The Spiroc Lord",
+      "log_evidence": {}
     },
     {
       "name": "Trakanon",
       "wiki_page": "Trakanon",
       "zone": "Old Sebilis",
-      "zone_short_name": null,
+      "zone_short_name": "sebilis",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -676,19 +810,35 @@
       "log_name": "Trakanon",
       "log_name_status": "verified from log",
       "log_evidence": {
-        "slain_by": {
-          "Trakanon": 1
-        }
+        "slain_line": {
+          "count": 1,
+          "example": "Trakanon has been slain by Vaser!"
+        },
+        "npc_combat_or_spell_line": {
+          "count": 186,
+          "example": "Trakanon begins casting Torbas' Venom Blast."
+        },
+        "npc_combat_target_line": {
+          "count": 347,
+          "example": "Vaser slices Trakanon for 4 points of damage."
+        },
+        "faction_line": {
+          "count": 260,
+          "example": "Your faction standing with Trakanon could not possibly get any worse."
+        },
+        "player_chat_mentions": 19
       },
       "notes": [
         "Wiki location field: (-2133, -679)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Old_Sebilis (infobox \"Name in /who:\")",
+      "wiki_display_name": "Trakanon"
     },
     {
       "name": "Trakanon",
       "wiki_page": "Trakanon (triggered)",
       "zone": "Old Sebilis",
-      "zone_short_name": null,
+      "zone_short_name": "sebilis",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -697,54 +847,88 @@
       "log_name": "Trakanon",
       "log_name_status": "verified from log",
       "log_evidence": {
-        "slain_by": {
-          "Trakanon": 1
-        }
+        "slain_line": {
+          "count": 1,
+          "example": "Trakanon has been slain by Vaser!"
+        },
+        "npc_combat_or_spell_line": {
+          "count": 186,
+          "example": "Trakanon begins casting Torbas' Venom Blast."
+        },
+        "npc_combat_target_line": {
+          "count": 347,
+          "example": "Vaser slices Trakanon for 4 points of damage."
+        },
+        "faction_line": {
+          "count": 260,
+          "example": "Your faction standing with Trakanon could not possibly get any worse."
+        },
+        "player_chat_mentions": 19
       },
       "notes": [
         "Wiki location field: (-2133, -679)",
         "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Old_Sebilis (infobox \"Name in /who:\")",
+      "wiki_display_name": "Trakanon"
     },
     {
       "name": "Venril Sathir",
       "wiki_page": "Venril Sathir",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
       "wiki_url": "https://eqlwiki.com/Venril_Sathir",
       "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
       "log_name": "Venril Sathir",
-      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "log_name_status": "inferred (wiki infobox name; log shows only faction lines with this name, which name a faction, not necessarily the NPC)",
       "notes": [
         "Wiki page carries a cleanup notice (may contain non-EQL details).",
         "Wiki location field: (320, -682, 470)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Venril Sathir",
+      "log_evidence": {
+        "faction_line": {
+          "count": 64,
+          "example": "Your faction standing with Venril Sathir has been adjusted by -1."
+        },
+        "player_chat_mentions": 2
+      }
     },
     {
       "name": "Venril Sathir",
       "wiki_page": "Venril Sathir (Triggered)",
       "zone": "Karnor's Castle",
-      "zone_short_name": null,
+      "zone_short_name": "karnor",
       "level_on_wiki": "55",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
       "wiki_url": "https://eqlwiki.com/Venril_Sathir_(Triggered)",
       "zone_short_name_note": "Not listed on the wiki Zone short names page (which covers classic-era zones); left null rather than guessed.",
       "log_name": "Venril Sathir",
-      "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
+      "log_name_status": "inferred (wiki infobox name; log shows only faction lines with this name, which name a faction, not necessarily the NPC)",
       "notes": [
         "Wiki location field: (-77, -553)",
         "Triggered/epic-spawned version page; shares the NPC name of the base raid target."
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Karnor%27s_Castle (infobox \"Name in /who:\")",
+      "wiki_display_name": "Venril Sathir",
+      "log_evidence": {
+        "faction_line": {
+          "count": 64,
+          "example": "Your faction standing with Venril Sathir has been adjusted by -1."
+        },
+        "player_chat_mentions": 2
+      }
     },
     {
       "name": "Xygoz",
       "wiki_page": "Xygoz",
       "zone": "Veeshan's Peak",
-      "zone_short_name": null,
+      "zone_short_name": "veeshan",
       "level_on_wiki": "65",
       "in_raid_encounters_category": true,
       "wiki_era_status": "in era",
@@ -754,13 +938,16 @@
       "log_name_status": "inferred (wiki NPC name; not seen in a slain line in the owner log)",
       "notes": [
         "Wiki location field: (1261, 1217, 762)"
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Veeshan%27s_Peak (infobox \"Name in /who:\")",
+      "wiki_display_name": "Xygoz",
+      "log_evidence": {}
     },
     {
       "name": "Drusella Sathir",
       "wiki_page": "Drusella Sathir",
       "zone": "Karnor's Castle",
-      "zone_short_name": null,
+      "zone_short_name": "karnor",
       "level_on_wiki": "55",
       "in_raid_encounters_category": false,
       "wiki_era_status": "in era",
@@ -771,7 +958,10 @@
       "notes": [
         "Wiki location field: (279, -534)",
         "Not in Category:Raid Encounters. Included because the official Rulers of Kunark launch post lists \"storm Karnor's Castle to face his undead wife, Drusella Sathir\" under New Raids. Raid status on the wiki itself is unverified."
-      ]
+      ],
+      "zone_short_name_source": "https://eqlwiki.com/Karnor%27s_Castle (infobox \"Name in /who:\")",
+      "wiki_display_name": "Drusella Sathir",
+      "log_evidence": {}
     }
   ],
   "excluded_out_of_era": [

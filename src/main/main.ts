@@ -1,13 +1,17 @@
 import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { crashLogDir, writeCrash } from "./crashLog"
+import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { focusTarget, planMainClose } from "./windowLife"
 import { delay } from "./net"
-import type { Command } from "../shared/view"
+import type { Command, Snapshot } from "../shared/view"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
 
+const frameBenchSeconds = Number(arg("--frame-bench") || "0")
+const benchOut = arg("--bench-out")
 const shots = arg("--shots")
 const laneShots = arg("--lane-shots")
 const alertShots = arg("--alert-shots")
@@ -20,6 +24,21 @@ else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeep
 
 let quitting = false
 let tray: Tray | null = null
+
+function noteCrash(kind: string, err: unknown) {
+  try {
+    writeCrash(app.getPath("userData"), kind, err)
+  } catch {
+    try {
+      writeCrash(path.join(process.cwd(), "lorekeeper-logs"), kind, err)
+    } catch {
+      // A failure while writing the note must not loop.
+    }
+  }
+}
+
+process.on("uncaughtException", (err) => noteCrash("uncaughtException", err))
+process.on("unhandledRejection", (reason) => noteCrash("unhandledRejection", reason))
 
 const singleInstance = app.requestSingleInstanceLock()
 if (!singleInstance) {
@@ -41,14 +60,22 @@ app.whenReady().then(async () => {
     inventoryPath: arg("--inventory"),
     network: arg("--offline") ? false : undefined
   })
+  host.preloadItems()
+  app.on("render-process-gone", (_event, _webContents, details) => noteCrash("render-process-gone", details.reason))
+  app.on("child-process-gone", (_event, details) => noteCrash("child-process-gone", `${details.type} ${details.reason}`))
   const main = createMain()
   const dps = createOverlay("dps", 360, 320)
   const buffs = createOverlay("buffs", 320, 420)
   const windows = [main, dps, buffs]
   const send = () => {
     const snapshot = host.snapshot()
-    for (const win of windows) {
-      if (!win.isDestroyed()) win.webContents.send("snapshot", snapshot)
+    const [mainWin, ...overlayWins] = windows
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("snapshot", snapshot)
+    // Overlays draw a few numbers and recent lines. The breakdown marks and a
+    // full fight log stay on the main window so a long fight does not hitch the overlay.
+    const thin = thinOverlaySnapshot(snapshot)
+    for (const win of overlayWins) {
+      if (!win.isDestroyed()) win.webContents.send("snapshot", thin)
     }
   }
   host.onChange = send
@@ -73,6 +100,16 @@ app.whenReady().then(async () => {
     }
     if (cmd.type === "open-external") {
       await openSafe(cmd.url)
+      return host.snapshot()
+    }
+    if (cmd.type === "open-logs") {
+      await shell.openPath(host.logFolder())
+      return host.snapshot()
+    }
+    if (cmd.type === "open-crash-notes") {
+      const dir = crashLogDir(app.getPath("userData"))
+      mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
       return host.snapshot()
     }
     if (cmd.type === "overlays") setOverlaysOpen(cmd.open)
@@ -110,6 +147,17 @@ app.whenReady().then(async () => {
     closeWindows(overlayWindows)
   })
   installTray(host, main, setOverlaysOpen)
+  if (frameBenchSeconds > 0 && benchOut) {
+    await loaded(main)
+    await loaded(dps)
+    await host.whenIdle()
+    const logPath = arg("--log")
+    if (logPath) {
+      await runFrameBench({ host, overlay: dps, seconds: frameBenchSeconds, out: benchOut, logPath })
+    }
+    app.quit()
+    return
+  }
   if (preview || shots || laneShots || alertShots || trayShot) {
     await loaded(main)
     await loaded(dps)
@@ -154,6 +202,22 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => {
   if (!quitting) app.quit()
 })
+
+const OVERLAY_LINE_CAP = 240
+
+function thinOverlaySnapshot(full: Snapshot): Snapshot {
+  const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
+    ...detail,
+    marks: [],
+    lines: detail.lines.length > OVERLAY_LINE_CAP ? detail.lines.slice(-OVERLAY_LINE_CAP) : detail.lines
+  })
+  return {
+    ...full,
+    gear: null,
+    meter: thinDetail(full.meter),
+    zoneDetail: thinDetail(full.zoneDetail)
+  }
+}
 
 function showMain(win: BrowserWindow) {
   if (win.isDestroyed()) return

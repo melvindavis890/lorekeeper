@@ -11,6 +11,7 @@ import type { RaidBoard } from "./raids"
 import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
 import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
+import type { SpeechPrefs } from "./speech"
 
 export const DEFAULT_LOG_DIR =
   "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
@@ -172,6 +173,7 @@ export interface Snapshot {
   zoneDetail: Detail
   alertRules: AlertRule[]
   alertVolume: number
+  speech: SpeechPrefs
   alertBuffs: string[]
   alertDraft: AlertRule | null
   alertPreview: RulePreviewState | null
@@ -230,6 +232,10 @@ export type Command =
   | { type: "pick-dir" }
   | { type: "create-alert-from-line"; line: string }
   | { type: "set-alert-volume"; volume: number }
+  | { type: "set-speech"; voice: string; rate: number; pitch: number }
+  | { type: "open-logs" }
+  | { type: "open-crash-notes" }
+  | { type: "crash-note"; message: string }
   | { type: "set-overlay-look"; look: OverlayLook }
   | { type: "save-alert"; rule: AlertRule }
   | { type: "delete-alert"; id: string }

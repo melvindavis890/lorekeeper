@@ -5,3 +5,5 @@ for (const file of ["index.html", "overlay.html", "styles.css"]) {
 }
 if (existsSync("assets/sounds")) cpSync("assets/sounds", "dist/renderer/sounds", { recursive: true })
 if (existsSync("assets/tray.png")) cpSync("assets/tray.png", "dist/tray.png")
+mkdirSync("dist/main", { recursive: true })
+if (existsSync("src/main/itemWorker.cjs")) cpSync("src/main/itemWorker.cjs", "dist/main/itemWorker.cjs")

@@ -9,6 +9,7 @@ import {
   type AlertTrigger,
   type CommonCode
 } from "../shared/alerts"
+import { clampPitch, clampSpeechRate, resolveVoice, type SpeechPrefs } from "../shared/speech"
 import type { Command, Snapshot } from "../shared/view"
 
 const ui = {
@@ -44,7 +45,24 @@ export function playPending(snap: Snapshot) {
   const fresh = ui.heard >= 0
   ui.heard = tick.id
   if (!fresh) return
-  for (const play of tick.plays) perform(play)
+  for (const play of tick.plays) perform(play, snap.speech)
+}
+
+let onVoices: (() => void) | null = null
+let voicesHooked = false
+
+export function watchVoices(refresh?: () => void) {
+  if (refresh) onVoices = refresh
+  const synth = window.speechSynthesis
+  if (!synth || voicesHooked) return
+  voicesHooked = true
+  synth.addEventListener("voiceschanged", () => onVoices?.())
+}
+
+function voiceNames(): string[] {
+  const synth = window.speechSynthesis
+  if (!synth) return []
+  return synth.getVoices().map((voice) => voice.name).filter((name) => name.length > 0)
 }
 
 export function setAlertImportText(text: string) {
@@ -55,7 +73,8 @@ export function setSetupImportText(text: string) {
   ui.setupText = text
 }
 
-export function mountAlerts(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
+export function mountAlerts(s: Snapshot, send: (cmd: Command) => void, onVoicesChanged?: () => void): HTMLElement {
+  watchVoices(onVoicesChanged)
   const page = el("div", "stack alerts")
   if (s.alertPreview && !s.alertPreview.ok) page.append(banner(s.alertPreview.error, "bad"))
   if (s.alertPreview && s.alertPreview.ok) page.append(rulePreview(s, send))
@@ -142,8 +161,65 @@ function intro(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   card.append(head)
   card.append(el("p", "", "Each rule listens to the log. Charm break and death start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
   card.append(slider("Master volume", s.alertVolume, 0, 100, (value) => send({ type: "set-alert-volume", volume: value })))
-  card.append(el("p", "faint", "The four tones were synthesized for Lorekeeper. Speech uses the Windows voice through the Web Speech API. Test plays this machine, and it ignores the cooldown."))
+  card.append(speechPicker(s, send))
+  card.append(el("p", "faint", "The four tones were synthesized for Lorekeeper. Speech uses a voice installed on this computer. Preview plays a sample and ignores the cooldown."))
   return card
+}
+
+function speechPicker(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
+  const grid = el("div", "speech-grid")
+  const names = voiceNames()
+  const saved = resolveVoice(null, s.speech.voice, names)
+  grid.append(field("Default voice", voiceSelect("alert-voice", s.speech.voice, names, (voice) => {
+    send({ type: "set-speech", voice, rate: s.speech.rate, pitch: s.speech.pitch })
+  })))
+  grid.append(speechSlider("Default rate", "alert-rate", s.speech.rate, (rate) => {
+    send({ type: "set-speech", voice: s.speech.voice, rate, pitch: s.speech.pitch })
+  }))
+  grid.append(speechSlider("Pitch", "alert-pitch", s.speech.pitch, (pitch) => {
+    send({ type: "set-speech", voice: s.speech.voice, rate: s.speech.rate, pitch })
+  }))
+  const preview = button("Preview", () => {
+    perform({
+      ruleId: "preview",
+      name: "Preview",
+      action: "speech",
+      sound: "chime",
+      speech: "Lorekeeper. Charm broke.",
+      volume: Math.max(0, Math.min(1, s.alertVolume / 100)),
+      voice: null,
+      rate: null
+    }, s.speech)
+  }, "ghost")
+  preview.id = "alert-preview"
+  grid.append(preview)
+  const wrap = el("div", "stack")
+  wrap.append(grid)
+  if (saved.missing && s.speech.voice) {
+    wrap.append(el("p", "faint", `${s.speech.voice} is not installed on this computer. Lorekeeper is using the system voice.`))
+  }
+  return wrap
+}
+
+function voiceSelect(id: string, value: string, names: string[], onChange: (voice: string) => void, blank = "System default"): HTMLSelectElement {
+  const select = document.createElement("select")
+  select.id = id
+  const options = [""]
+  for (const name of names) if (!options.includes(name)) options.push(name)
+  if (value && !options.includes(value)) options.push(value)
+  for (const name of options) {
+    const option = document.createElement("option")
+    option.value = name
+    option.textContent = name || blank
+    if (name === value) option.selected = true
+    select.append(option)
+  }
+  select.addEventListener("change", () => onChange(select.value))
+  return select
+}
+
+function speechSlider(label: string, id: string, value: number, onChange: (value: number) => void): HTMLElement {
+  return field(label, rangeInput(id, value, onChange, 0.5, 2, false, 0.1, (n) => `${n.toFixed(1)}×`))
 }
 
 function ruleRow(rule: AlertRule, s: Snapshot, send: (cmd: Command) => void): HTMLElement {
@@ -159,8 +235,11 @@ function ruleRow(rule: AlertRule, s: Snapshot, send: (cmd: Command) => void): HT
   const name = el("div", "")
   name.append(el("b", "", rule.name))
   name.append(el("p", "faint", ruleBlurb(rule)))
+  if (rule.voice && resolveVoice(rule.voice, "", voiceNames()).missing) {
+    name.append(el("p", "faint", `${rule.voice} is not installed. This rule uses the system voice.`))
+  }
   const buttons = el("div", "row")
-  buttons.append(button("Test", () => perform(playOf(rule, s.alertVolume)), "ghost"))
+  buttons.append(button("Test", () => perform(playOf(rule, s.alertVolume), s.speech), "ghost"))
   buttons.append(button("Share", () => {
     ui.shareId = ui.shareId === rule.id ? null : rule.id
     renderSoon()
@@ -205,11 +284,12 @@ function editorCard(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   grid.append(field("Rule volume", rangeInput("alert-volume", draft.volume, (value) => patch({ volume: value }), 0, 100, true)))
   card.append(grid)
   card.append(field("Say", textInput("alert-speech", draft.speech, (value) => patch({ speech: value }))))
+  card.append(ruleVoiceFields(draft))
   card.append(el("p", "faint", "Placeholders: {1}, {spell}, {from}, {message}, {victim}, {killer}, {pet}, and {0} for the whole line. A named group such as (?<spell>…) fills {spell}."))
   card.append(field("Cooldown seconds", numberInput("alert-cooldown", draft.cooldownSec, 0, 600, (value) => patch({ cooldownSec: value }))))
   if (ui.formError) card.append(banner(ui.formError, "bad"))
   const row = el("div", "row")
-  row.append(button("Test", () => perform(playOf(draft, s.alertVolume)), "ghost"))
+  row.append(button("Test", () => perform(playOf(draft, s.alertVolume), s.speech), "ghost"))
   row.append(button("Save alert", () => save(draft, send), "primary"))
   row.append(button("Cancel", () => {
     ui.editor = null
@@ -394,11 +474,13 @@ function playOf(rule: AlertRule, master: number): AlertPlay {
     action: rule.action,
     sound: rule.sound,
     speech: fillTemplate(rule.speech, sample),
-    volume: Math.max(0, Math.min(1, (rule.volume / 100) * (master / 100)))
+    volume: Math.max(0, Math.min(1, (rule.volume / 100) * (master / 100))),
+    voice: rule.voice,
+    rate: rule.rate
   }
 }
 
-function perform(play: AlertPlay) {
+function perform(play: AlertPlay, speech: SpeechPrefs) {
   const volume = Math.max(0, Math.min(1, play.volume))
   if (play.action === "sound" || play.action === "both") {
     const audio = new Audio(SOUND_URL[play.sound])
@@ -406,17 +488,54 @@ function perform(play: AlertPlay) {
     void audio.play().catch(() => undefined)
   }
   if ((play.action === "speech" || play.action === "both") && play.speech && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel()
+    const prefs = speech || { voice: "", rate: 1, pitch: 1 }
+    const synth = window.speechSynthesis
+    synth.cancel()
     const utter = new SpeechSynthesisUtterance(play.speech)
     utter.volume = volume
-    window.speechSynthesis.speak(utter)
+    utter.rate = clampSpeechRate(play.rate ?? prefs.rate)
+    utter.pitch = clampPitch(prefs.pitch)
+    const chosen = resolveVoice(play.voice, prefs.voice, voiceNames())
+    if (chosen.voice) {
+      const found = synth.getVoices().find((voice) => voice.name === chosen.voice)
+      if (found) utter.voice = found
+    }
+    synth.speak(utter)
   }
+}
+
+function ruleVoiceFields(draft: AlertRule): HTMLElement {
+  const grid = el("div", "alert-grid")
+  const names = voiceNames()
+  grid.append(field("Voice", voiceSelect("alert-rule-voice", draft.voice || "", names, (voice) => {
+    patch({ voice: voice || null })
+  }, "Use the default voice")))
+  const rateWrap = el("div", "stack")
+  const useDefault = el("label", "checks")
+  const box = document.createElement("input")
+  box.type = "checkbox"
+  box.id = "alert-rate-default"
+  box.checked = draft.rate == null
+  box.addEventListener("change", () => {
+    patch({ rate: box.checked ? null : clampSpeechRate(draft.rate ?? 1) }, true)
+  })
+  useDefault.append(box, document.createTextNode(" Use the default rate"))
+  rateWrap.append(useDefault)
+  if (draft.rate != null) {
+    rateWrap.append(speechSlider("Rule rate", "alert-rule-rate", draft.rate, (rate) => patch({ rate })))
+  }
+  if (draft.voice && resolveVoice(draft.voice, "", names).missing) {
+    rateWrap.append(el("p", "faint", `${draft.voice} is not installed. This rule uses the system voice.`))
+  }
+  grid.append(rateWrap)
+  return grid
 }
 
 function setupSummary(s: Snapshot): string {
   const history = s.history === "7d" ? "last 7 days" : s.history === "30d" ? "last 30 days" : s.history === "40mb" ? "last 40 MB" : "whole log"
   const look = `${Math.round(s.overlayLook.opacity * 100)}% opacity${s.overlayLook.compact ? ", compact" : ""}`
-  return `Included now: ${s.theme} theme, master ${s.alertVolume}%, overlay ${look}, buff warning ${s.buffWarnSec}s, ${s.loadoutMode} leveling, ${history}, ${s.alertRules.length} alerts.`
+  const voice = s.speech.voice ? s.speech.voice : "system voice"
+  return `Included now: ${s.theme} theme, master ${s.alertVolume}%, speech ${voice} at ${s.speech.rate}×, overlay ${look}, buff warning ${s.buffWarnSec}s, ${s.loadoutMode} leveling, ${history}, ${s.alertRules.length} alerts.`
 }
 
 function triggerHelp(trigger: AlertTrigger): string {
@@ -514,7 +633,9 @@ function blankish(): AlertRule {
     sound: "chime",
     speech: "Log match. {1}",
     volume: 80,
-    cooldownSec: 5
+    cooldownSec: 5,
+    voice: null,
+    rate: null
   }
 }
 
@@ -522,17 +643,27 @@ function slider(label: string, value: number, min: number, max: number, onChange
   return field(label, rangeInput(`vol-${label}`, value, onChange, min, max))
 }
 
-function rangeInput(id: string, value: number, onChange: (value: number) => void, min = 0, max = 100, live = false): HTMLElement {
+function rangeInput(
+  id: string,
+  value: number,
+  onChange: (value: number) => void,
+  min = 0,
+  max = 100,
+  live = false,
+  step = 1,
+  format: (value: number) => string = (n) => String(n)
+): HTMLElement {
   const wrap = el("div", "vol")
   const input = document.createElement("input")
   input.type = "range"
   input.min = String(min)
   input.max = String(max)
+  input.step = String(step)
   input.value = String(value)
   input.id = id
-  const num = el("span", "muted", String(value))
+  const num = el("span", "muted", format(value))
   input.addEventListener("input", () => {
-    num.textContent = input.value
+    num.textContent = format(Number(input.value))
     if (live) onChange(Number(input.value))
   })
   if (!live) input.addEventListener("change", () => onChange(Number(input.value)))

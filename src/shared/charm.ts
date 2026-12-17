@@ -93,6 +93,10 @@ export interface CharmBreakEvent {
 const breakHandlers = new Set<(ev: CharmBreakEvent) => void>()
 
 /** Other lanes subscribe here. Charm break is also a parsed log event. */
+export function charmBreakListenerCount(): number {
+  return breakHandlers.size
+}
+
 export function onCharmBreak(handler: (ev: CharmBreakEvent) => void): () => void {
   breakHandlers.add(handler)
   return () => breakHandlers.delete(handler)

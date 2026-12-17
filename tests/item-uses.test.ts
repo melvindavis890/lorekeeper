@@ -32,6 +32,10 @@ describe("item uses", () => {
     const book = new ItemUseBook()
     book.loadJson(JSON.parse(readFileSync("data/item_uses.json", "utf8")))
     expect(book.size).toBe(3668)
+    const raw = JSON.parse(readFileSync("data/item_uses.json", "utf8")) as { items: { name: string; item_ids?: string[] }[] }
+    const pipe = raw.items.find((item) => item.name === "A Metal Pipe")
+    expect(pipe?.item_ids).toEqual(["12979", "12980"])
+    expect(book.lookup("A Metal Pipe").missing).toBe(false)
     const mask = book.lookup("Light Woolen Mask")
     expect(mask.wikiUrl).toBe("https://eqlwiki.com/Light_Woolen_Mask")
     expect(mask.quests.some((quest) => quest.quest.includes("Bard"))).toBe(true)

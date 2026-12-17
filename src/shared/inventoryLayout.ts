@@ -97,7 +97,15 @@ export function wikiItemUrl(name: string): string | null {
 }
 
 export function layoutInventory(text: string): InventoryLayout {
-  const roots = parseTree(text)
+  return finishLayout(parseTree(text))
+}
+
+/** Layout a large export without holding the UI for the whole file. */
+export async function layoutInventoryAsync(text: string): Promise<InventoryLayout> {
+  return finishLayout(await parseTreeAsync(text))
+}
+
+function finishLayout(roots: Node[]): InventoryLayout {
   const worn = layoutWorn(roots)
   const used = new Set(roots.filter((node) => wornKey(node.location)))
   const bags = layoutBags(roots, used)
@@ -109,7 +117,36 @@ export function layoutInventory(text: string): InventoryLayout {
 }
 
 export function annotateInventory(layout: InventoryLayout, guides: EpicGuide[]): InventoryLayout {
+  markGear(layout, epicNeedIndex(guides))
+  return layout
+}
+
+/** Mark wiki links and epic needs, yielding so a large export does not freeze the UI. */
+export async function annotateInventoryAsync(layout: InventoryLayout, guides: EpicGuide[]): Promise<InventoryLayout> {
   const index = epicNeedIndex(guides)
+  let n = 0
+  const mark = async (item: GearItem | null) => {
+    if (!item) return
+    item.wiki = wikiItemUrl(item.name)
+    item.epic = matchesEpicNeed(item.name, index)
+    n++
+    if ((n & 2047) === 0) await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  for (const slot of layout.worn) {
+    await mark(slot.item)
+    for (const socket of slot.sockets) await mark(socket)
+  }
+  for (const box of [...layout.bags, ...layout.bank, ...layout.other]) {
+    await mark(box.container)
+    for (const item of box.items) {
+      await mark(item)
+      for (const socket of item.sockets) await mark(socket)
+    }
+  }
+  return layout
+}
+
+function markGear(layout: InventoryLayout, index: ReturnType<typeof epicNeedIndex>) {
   const mark = (item: GearItem | null) => {
     if (!item) return
     item.wiki = wikiItemUrl(item.name)
@@ -126,7 +163,6 @@ export function annotateInventory(layout: InventoryLayout, guides: EpicGuide[]):
       for (const socket of item.sockets) mark(socket)
     }
   }
-  return layout
 }
 
 export function flattenGear(layout: InventoryLayout): GearItem[] {
@@ -148,15 +184,30 @@ export function flattenGear(layout: InventoryLayout): GearItem[] {
 function parseTree(text: string): Node[] {
   const roots: Node[] = []
   const latest = new Map<string, Node>()
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) continue
-    const parts = line.split("\t")
-    if (parts.length < 3) continue
-    const location = parts[0].trim()
-    const name = (parts[1] || "").trim()
-    const idRaw = (parts[2] || "").trim()
-    if (!location || /^location$/i.test(location) || /^keyring$/i.test(location)) continue
-    if (/^name$/i.test(name) || /^id$/i.test(idRaw)) continue
+  for (const line of text.split(/\r?\n/)) pushTreeLine(roots, latest, line)
+  return roots
+}
+
+async function parseTreeAsync(text: string): Promise<Node[]> {
+  const roots: Node[] = []
+  const latest = new Map<string, Node>()
+  const lines = text.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    pushTreeLine(roots, latest, lines[i])
+    if ((i & 2047) === 2047) await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  return roots
+}
+
+function pushTreeLine(roots: Node[], latest: Map<string, Node>, line: string) {
+  if (!line.trim()) return
+  const parts = line.split("\t")
+  if (parts.length < 3) return
+  const location = parts[0].trim()
+  const name = (parts[1] || "").trim()
+  const idRaw = (parts[2] || "").trim()
+  if (!location || /^location$/i.test(location) || /^keyring$/i.test(location)) return
+  if (/^name$/i.test(name) || /^id$/i.test(idRaw)) return
     const countRaw = parts.length >= 4 ? (parts[3] || "").trim() : ""
     const emptyName = !name || /^empty$/i.test(name)
     const count = countRaw === "" ? (emptyName ? 0 : 1) : Number(countRaw)
@@ -179,7 +230,7 @@ function parseTree(text: string): Node[] {
       if (latest.has(slot[1])) {
         latest.get(slot[1])!.children.push(node)
         latest.set(location, node)
-        continue
+        return
       }
     }
     const ornament = location.match(/^Equipment-(.+)$/i)
@@ -196,13 +247,11 @@ function parseTree(text: string): Node[] {
       if (parent) {
         parent.children.push(node)
         latest.set(location, node)
-        continue
+        return
       }
     }
     roots.push(node)
     latest.set(location, node)
-  }
-  return roots
 }
 
 function isParentLocation(location: string): boolean {
@@ -240,27 +289,37 @@ function wornKey(location: string): string | null {
 }
 
 function layoutWorn(roots: Node[]): WornSlotView[] {
-  const wornRoots = roots.filter((node) => wornKey(node.location))
-  const used = new Set<Node>()
+  const byLabel = new Map<string, Node[]>()
+  for (const node of roots) {
+    const label = wornKey(node.location)
+    if (!label) continue
+    const list = byLabel.get(label)
+    if (list) list.push(node)
+    else byLabel.set(label, [node])
+  }
   const slots: WornSlotView[] = []
   const seen = new Map<string, number>()
+  const take = (label: string) => {
+    const list = byLabel.get(label)
+    if (!list?.length) return null
+    return list.shift() || null
+  }
   for (const plan of WORN_PLAN) {
-    const node = wornRoots.find((root) => !used.has(root) && wornKey(root.location) === plan.label)
+    const node = take(plan.label)
     const n = (seen.get(plan.label) || 0) + 1
     seen.set(plan.label, n)
     if (!node) {
       slots.push({ key: `${plan.label}#${n}`, label: plan.label, area: plan.area, empty: true, item: null, sockets: [] })
       continue
     }
-    used.add(node)
     slots.push(wornSlot(node, plan.label, plan.area, n))
   }
-  for (const node of wornRoots) {
-    if (used.has(node)) continue
-    const label = wornKey(node.location) || node.location
-    const n = (seen.get(label) || 0) + 1
-    seen.set(label, n)
-    slots.push(wornSlot(node, label, "", n))
+  for (const [label, list] of byLabel) {
+    for (const node of list) {
+      const n = (seen.get(label) || 0) + 1
+      seen.set(label, n)
+      slots.push(wornSlot(node, label, "", n))
+    }
   }
   return slots
 }

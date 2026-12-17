@@ -4,7 +4,7 @@ import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
-import { describeZone, namedMatch, zoneLabel, type ZoneHit } from "./zones"
+import { describeZone, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
 export interface HistorySlice {
   fights: FightSummary[]
@@ -270,6 +270,7 @@ export class Session {
   private fightId = 0
   private pendingXp: { pct: number; t: number } | null = null
   private recentEvents: { t: number; ev: LogEvent; inFight: boolean }[] = []
+  private recentStart = 0
   private rules: Map<string, ProcRule>
   private compact = false
   private prefixFights: FightSummary[] = []
@@ -277,8 +278,13 @@ export class Session {
   private extraHealing = 0
   private extraIncoming = 0
 
+  private youKey: string
+  private warderRe: RegExp
+
   constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
     this.character = character || "You"
+    this.youKey = this.character.toLowerCase()
+    this.warderRe = new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i")
     this.rules = new Map()
     for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
@@ -425,7 +431,8 @@ export class Session {
         if (ev.level) this.level = ev.level
         if (ev.race) this.race = ev.race
         this.whoClasses = ev.classes
-        if (ev.zone) this.zone = describeZone(ev.zone)
+        const nextZone = preferZone(ev.zone, ev.shortName)
+        if (nextZone) this.zone = nextZone
         if (ev.level) this.noteLevel(ev.t, ev.level, ev.classes)
       }
       return
@@ -582,7 +589,8 @@ export class Session {
     }
     mark(this.session)
     if (this.fight) mark(this.fight)
-    for (const row of this.recentEvents) {
+    for (let i = this.recentStart; i < this.recentEvents.length; i++) {
+      const row = this.recentEvents[i]
       if (row.t < t - PET_LOOKBACK_MS || row.inFight) continue
       if (row.ev.kind === "damage" && keyOf(row.ev.source) === k) {
         this.ensureFight(row.ev.t, row.ev.target, true)
@@ -598,7 +606,7 @@ export class Session {
   private isPetName(name: string): boolean {
     const k = keyOf(name)
     if (this.pets.has(k) || this.charmed.has(k)) return true
-    return new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i").test(name)
+    return this.warderRe.test(name)
   }
 
   /** While charmed, keep that NPC's hits on their own actor so a later break does not keep counting. */
@@ -663,12 +671,12 @@ export class Session {
 
   private isYou(name: string): boolean {
     const n = name.toLowerCase()
-    return n === "you" || n === "your" || n === this.character.toLowerCase()
+    return n === "you" || n === "your" || n === this.youKey
   }
 
   private isYouTarget(name: string): boolean {
     const n = name.toLowerCase()
-    return n === "you" || n === "your" || n === "yourself" || n === this.character.toLowerCase()
+    return n === "you" || n === "your" || n === "yourself" || n === this.youKey
   }
 
   private friendly(name: string): boolean {
@@ -678,10 +686,24 @@ export class Session {
   private closeFight() {
     if (this.compact && this.fight) {
       this.prefixFights.push(this.summarize(this.fight, this.prefixFights.length + 1))
+      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
       const idx = this.fights.lastIndexOf(this.fight)
       if (idx >= 0) this.fights.splice(idx, 1)
     }
     this.fight = null
+    if (!this.compact) this.pruneFights()
+  }
+
+  /** Keep a bounded set of full fights. Older ones stay as summaries. */
+  private pruneFights() {
+    const cap = 48
+    while (this.fights.length > cap) {
+      const old = this.fights[0]
+      if (!old || old === this.fight) break
+      this.fights.shift()
+      this.prefixFights.push(this.summarize(old, -(this.prefixFights.length + 1)))
+      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
+    }
   }
 
   private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
@@ -921,8 +943,10 @@ export class Session {
   private pushLine(tally: Tally | null, line: FightLine) {
     if (!tally || this.compact) return
     const cap = tally === this.session ? 800 : tally === this.zoneTally ? 20000 : 12000
-    tally.lines.push(line)
-    if (tally.lines.length > cap) tally.lines.splice(0, tally.lines.length - cap)
+    const lines = tally.lines
+    lines.push(line)
+    // Dropping one row at a time shifts the whole array. Trim in chunks.
+    if (lines.length >= cap + 256) lines.splice(0, lines.length - cap)
   }
 
   private considerProc(ev: Extract<LogEvent, { kind: "damage" }>, fight: Tally | null) {
@@ -1034,8 +1058,16 @@ export class Session {
   private noteRecent(t: number, ev: LogEvent, inFight: boolean) {
     this.recentEvents.push({ t, ev, inFight })
     const cutoff = t - PET_LOOKBACK_MS
-    if (this.recentEvents.length > 80) {
-      this.recentEvents = this.recentEvents.filter((r) => r.t >= cutoff)
+    let index = this.recentStart
+    const recent = this.recentEvents
+    while (index < recent.length && recent[index].t < cutoff) index++
+    // A stuck timestamp must not keep every line. 20k covers 5s at raid spam.
+    const live = recent.length - index
+    if (live > 20000) index = recent.length - 20000
+    this.recentStart = index
+    if (index > 512 && index * 2 > recent.length) {
+      this.recentEvents = recent.slice(index)
+      this.recentStart = 0
     }
     if (!this.compact && (ev.kind === "damage" || ev.kind === "heal" || ev.kind === "death")) {
       this.session.recent.push(ev.raw)

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from "node:fs"
-import { open } from "node:fs/promises"
+import { open, readFile as readTextFile } from "node:fs/promises"
 import path from "node:path"
 import {
   BuffTimerBook,
@@ -20,9 +20,11 @@ import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "..
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
 import { historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
-import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseSpellbook, type InventoryItem } from "../shared/inventory"
-import { ItemUseBook, type ItemNote } from "../shared/itemUses"
-import { annotateInventory, layoutInventory, type InventoryLayout } from "../shared/inventoryLayout"
+import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseInventoryAsync, parseSpellbook, type InventoryItem } from "../shared/inventory"
+import type { ItemNote } from "../shared/itemUses"
+import { takeCompleteLines } from "../shared/logRead"
+import { defaultSpeech, sanitizeSpeech, type SpeechPrefs } from "../shared/speech"
+import { annotateInventory, annotateInventoryAsync, layoutInventory, layoutInventoryAsync, type InventoryLayout } from "../shared/inventoryLayout"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
@@ -65,6 +67,9 @@ import {
 } from "../shared/alerts"
 import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSetup, previewRules, previewSetup, type SetupState } from "../shared/alertShare"
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
+import { writeCrash } from "./crashLog"
+import { ItemClient } from "./itemClient"
+import { readSettingsJson } from "./settingsFile"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
@@ -95,6 +100,7 @@ interface Persisted {
   alertRules: AlertRule[]
   alertVolume: number
   overlayLook: { opacity: number; compact: boolean }
+  speech: SpeechPrefs
   characters: Record<string, CharacterState>
 }
 
@@ -117,6 +123,18 @@ export class Host {
   get minimizeToTray(): boolean {
     return this.settings.minimizeToTray
   }
+
+  /** The EverQuest Logs folder from Settings. */
+  logFolder(): string {
+    return this.settings.logDir
+  }
+
+  /** Start parsing item notes off the main thread before the first hover. */
+  preloadItems() {
+    if (this.itemClient) return
+    this.itemClient = new ItemClient(path.join(this.opts.dataDir, "item_uses.json"))
+    void this.itemClient.warmup()
+  }
   private settings: Persisted
   private spells!: SpellFile
   private ranks!: RankIndex
@@ -133,6 +151,10 @@ export class Host {
   private server: string | null = null
   private logPath: string | null = null
   private offset = 0
+  private pendingLine: Buffer = Buffer.alloc(0)
+  private skippingLine = false
+  private logKey = ""
+  private closed = false
   private truncated = false
   private reading = false
   private progress = 0
@@ -171,7 +193,10 @@ export class Host {
   private historyWait: (() => void)[] = []
   private gear: InventoryLayout | null = null
   private inventoryText: string | null = null
+  private inventoryBytes = 0
+  private invTornSize = -1
   private invWatch: ReturnType<typeof watch> | null = null
+  private invTimer: NodeJS.Timeout | null = null
   private updateStatus: UpdateStatus = "idle"
   private updateRelease: ReleaseInfo | null = null
   private updateDetail: string | null = null
@@ -198,7 +223,7 @@ export class Host {
   private aaCredit = ""
   private aaNotes: string[] = []
   private aaListCount = 0
-  private itemBook = new ItemUseBook()
+  private itemClient: ItemClient | null = null
   private itemNote: ItemNote | null = null
 
   constructor(private opts: HostOptions) {
@@ -516,6 +541,15 @@ export class Host {
       case "set-alert-volume":
         this.settings.alertVolume = clampVolume(cmd.volume)
         break
+      case "set-speech":
+        this.settings.speech = sanitizeSpeech({ voice: cmd.voice, rate: cmd.rate, pitch: cmd.pitch })
+        break
+      case "crash-note":
+        writeCrash(this.opts.userData, "renderer", String(cmd.message || "").slice(0, 8000))
+        break
+      case "open-logs":
+      case "open-crash-notes":
+        break
       case "set-overlay-look":
         this.settings.overlayLook = sanitizeLook(cmd.look)
         break
@@ -555,7 +589,7 @@ export class Host {
         this.settings.alertRules = applyRuleImport(this.settings.alertRules, starterRules())
         break
       case "lookup-item":
-        this.itemNote = this.lookupItem(cmd.name)
+        this.itemNote = await this.lookupItem(cmd.name)
         this.publish()
         return this.snapshot()
       default:
@@ -732,6 +766,9 @@ export class Host {
     this.historyProgress = 0
     this.finishHistory()
     this.offset = 0
+    this.pendingLine = Buffer.alloc(0)
+    this.skippingLine = false
+    this.logKey = ""
     this.truncated = false
     this.lastT = 0
     this.book = new DurationBook()
@@ -765,6 +802,8 @@ export class Host {
     this.inventoryItems = []
     this.inventoryUpdated = null
     this.inventoryText = null
+    this.inventoryBytes = 0
+    this.invTornSize = -1
     this.gear = null
     this.spellbookFiles = []
     this.spellbookNames = new Set()
@@ -782,7 +821,9 @@ export class Host {
         this.inventoryPath = inv
         this.inventoryItems = parsed.items
         this.inventoryUpdated = st.mtimeMs
+        this.inventoryBytes = st.size
         this.inventoryText = text
+        this.invTornSize = -1
         this.rebuildGear()
       } catch (err) {
         this.readError = err instanceof Error ? err.message : "The inventory file could not be read."
@@ -817,18 +858,27 @@ export class Host {
     }
   }
 
+  private async rebuildGearAsync() {
+    const text = this.inventoryText
+    if (!text) {
+      this.gear = null
+      return
+    }
+    try {
+      const layout = await layoutInventoryAsync(text)
+      if (this.closed || this.inventoryText !== text) return
+      this.gear = await annotateInventoryAsync(layout, this.guides)
+    } catch {
+      this.gear = null
+    }
+  }
+
   private armInventoryWatch() {
     this.invWatch?.close()
     this.invWatch = null
     if (!this.inventoryPath) return
     try {
-      this.invWatch = watch(this.inventoryPath, () => {
-        if (!this.inventoryPath || !existsSync(this.inventoryPath)) return
-        const mtime = statSync(this.inventoryPath).mtimeMs
-        if (this.inventoryUpdated && mtime <= this.inventoryUpdated + 500) return
-        this.loadSideFiles()
-        this.publish()
-      })
+      this.invWatch = watch(this.inventoryPath, () => this.scheduleInventory())
       this.invWatch.unref()
     } catch {
       this.invWatch = null
@@ -846,7 +896,58 @@ export class Host {
     return null
   }
 
+  private scheduleInventory() {
+    if (this.closed || this.invTimer) return
+    this.invTimer = setTimeout(() => {
+      this.invTimer = null
+      void this.reloadInventory()
+    }, 300)
+    this.invTimer.unref?.()
+  }
+
+  private async reloadInventory() {
+    const file = this.inventoryPath
+    if (this.closed || !file || !existsSync(file)) return
+    let st: ReturnType<typeof statSync>
+    try {
+      st = statSync(file)
+    } catch {
+      return
+    }
+    if (this.inventoryUpdated && st.mtimeMs <= this.inventoryUpdated + 500 && st.size === this.inventoryBytes) return
+    let text: string
+    try {
+      text = await readTextFile(file, "utf8")
+    } catch {
+      return
+    }
+    const torn = text.length > 0 && !text.endsWith("\n") && !text.endsWith("\r")
+    if (torn && st.size !== this.invTornSize) {
+      this.invTornSize = st.size
+      this.scheduleInventory()
+      return
+    }
+    let parsed: ReturnType<typeof parseInventory>
+    try {
+      parsed = await parseInventoryAsync(text, st.mtimeMs)
+    } catch {
+      return
+    }
+    const incomplete = parsed.items.length === 0 && this.inventoryItems.length > 0 && !/\t[^\t]+\t/.test(text)
+    const shrunk = this.inventoryItems.length >= 10 && parsed.items.length < this.inventoryItems.length / 2 && torn
+    if (incomplete || shrunk) return
+    this.invTornSize = -1
+    this.inventoryBytes = st.size
+    this.inventoryItems = parsed.items
+    this.inventoryUpdated = st.mtimeMs
+    this.inventoryText = text
+    await this.rebuildGearAsync()
+    this.noteReady()
+    this.publish()
+  }
+
   private async readFile(reset: boolean) {
+    if (this.closed) return
     if (this.reading) {
       this.readQueued = reset ? "reset" : this.readQueued === "reset" ? "reset" : "tail"
       return
@@ -856,61 +957,93 @@ export class Host {
       this.publish()
       return
     }
-    if (reset) this.offset = 0
+    if (reset) {
+      this.offset = 0
+      this.pendingLine = Buffer.alloc(0)
+      this.skippingLine = false
+    }
     this.reading = true
     this.readError = null
     this.publish()
     let historyFrom = 0
+    let delegated = false
     const gen = this.historyGen
     try {
       const st = statSync(this.logPath)
-      this.fileIsLive = Date.now() - st.mtimeMs < 120_000
-      let start = this.offset
-      if (st.size < start) {
+      if (!st.isFile()) {
+        this.readError = "The log path is not a file."
+        return
+      }
+      const key = `${st.dev}:${st.ino}`
+      if (this.logKey && key !== this.logKey) {
+        this.logKey = ""
+        delegated = true
         this.reading = false
         this.bindLog(true)
         await this.readFile(true)
         return
       }
-      if (start === 0 && st.size > this.maxRead) {
-        start = st.size - this.maxRead
-        historyFrom = start
-      }
-      if (st.size <= start) {
-        this.offset = st.size
+      this.logKey = key
+      this.fileIsLive = Date.now() - st.mtimeMs < 120_000
+      let start = this.offset
+      if (st.size < start) {
+        this.logKey = ""
+        delegated = true
         this.reading = false
-        this.wallAtLast = Date.now()
-        this.finishIdle()
-        this.publish()
+        this.bindLog(true)
+        await this.readFile(true)
         return
       }
-      const fh = await open(this.logPath, "r")
-      const length = st.size - start
-      const buf = Buffer.alloc(length)
-      await fh.read(buf, 0, length, start)
-      await fh.close()
-      let text = buf.toString("utf8")
-      if (start > 0 && reset) {
-        const nl = text.indexOf("\n")
-        if (nl >= 0) text = text.slice(nl + 1)
+      if (start === 0 && this.pendingLine.length === 0 && st.size > this.maxRead) {
+        start = st.size - this.maxRead
+        historyFrom = start
+        this.pendingLine = Buffer.alloc(0)
+        this.skippingLine = true
+      }
+      if (st.size <= start && this.pendingLine.length === 0) {
+        this.offset = st.size
+        this.wallAtLast = Date.now()
+        return
       }
       const alerting = !reset && this.alertsArmed
-      const lines = text.split(/\n/)
-      for (let i = 0; i < lines.length; i++) {
-        this.ingestLine(lines[i], alerting)
-        if (i > 0 && i % 5000 === 0) {
-          this.progress = Math.round((i / lines.length) * 100)
-          await new Promise((resolve) => setImmediate(resolve))
-          this.publish()
+      const fh = await open(this.logPath, "r")
+      try {
+        let pos = start
+        const end = st.size
+        let count = 0
+        while (pos < end) {
+          const n = Math.min(2 * 1024 * 1024, end - pos)
+          const buf = Buffer.allocUnsafe(n)
+          const read = await fh.read(buf, 0, n, pos)
+          if (!read.bytesRead) break
+          pos += read.bytesRead
+          const split = takeCompleteLines(this.pendingLine, buf.subarray(0, read.bytesRead), this.skippingLine)
+          this.pendingLine = split.pending
+          this.skippingLine = split.skipping
+          for (const line of split.lines) {
+            this.ingestLine(line, alerting)
+            count++
+            if (count % 5000 === 0) {
+              this.progress = Math.round((pos / end) * 100)
+              await new Promise((resolve) => setImmediate(resolve))
+              this.publish()
+            }
+          }
         }
+        this.offset = pos
+      } finally {
+        await fh.close()
       }
-      this.offset = st.size
       this.wallAtLast = Date.now()
       this.settings.observed = this.book.all()
       this.saveSoon()
     } catch (err) {
       this.readError = err instanceof Error ? `Could not read the log. ${err.message}` : "Could not read the log."
     } finally {
+      if (delegated || this.closed) {
+        this.reading = false
+        return
+      }
       this.reading = false
       this.progress = 100
       this.alertsArmed = true
@@ -924,7 +1057,7 @@ export class Host {
   }
 
   private async runHistory(tailStart: number, gen: number) {
-    if (gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
+    if (this.closed || gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
     this.historyLoading = true
     this.historyProgress = 0
     this.publish()
@@ -1106,6 +1239,12 @@ export class Host {
   private kickPoll() {
     this.armWatch()
     this.pollTimer = setInterval(() => {
+      if (this.closed) return
+      if (!this.logPath && this.settings.logPath && existsSync(this.settings.logPath)) {
+        this.bindLog(true)
+        void this.readFile(true)
+        return
+      }
       if (this.settings.followNewest && !this.opts.logPath) {
         const newest = listLogs(this.settings.logDir)[0]
         if (newest && newest.path !== this.logPath) {
@@ -1113,6 +1252,12 @@ export class Host {
           this.bindLog(true)
           void this.readFile(true)
           return
+        }
+      }
+      if (this.logPath && !existsSync(this.logPath)) {
+        if (!this.readError) {
+          this.readError = "The log file is missing. Lorekeeper will read it when it comes back."
+          this.publish()
         }
       }
       const invDirs = new Set<string>()
@@ -1126,19 +1271,24 @@ export class Host {
           this.publish()
         }
       } else {
-        const mtime = statSync(this.inventoryPath).mtimeMs
-        if (this.inventoryUpdated && mtime > this.inventoryUpdated + 500) {
-          this.loadSideFiles()
-          this.publish()
+        try {
+          const st = statSync(this.inventoryPath)
+          if (this.inventoryUpdated && (st.mtimeMs > this.inventoryUpdated + 500 || st.size !== this.inventoryBytes)) {
+            this.scheduleInventory()
+          }
+        } catch {
+          // The export can disappear between polls.
         }
       }
       if (!this.reading && this.logPath && existsSync(this.logPath)) {
-        const size = statSync(this.logPath).size
-        if (size > this.offset) void this.readFile(false)
-        else if (size < this.offset) {
+        const st = statSync(this.logPath)
+        const key = `${st.dev}:${st.ino}`
+        if (this.logKey && key !== this.logKey) void this.readFile(false)
+        else if (st.size > this.offset) void this.readFile(false)
+        else if (st.size < this.offset) {
           this.bindLog(true)
           void this.readFile(true)
-        }         else if (this.fileIsLive) this.publish()
+        } else if (this.fileIsLive) this.publish()
       }
     }, 1000)
     this.pollTimer.unref()
@@ -1337,7 +1487,7 @@ export class Host {
   }
 
   private publish() {
-    if (this.dirtyTimer) return
+    if (this.closed || this.dirtyTimer) return
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
       this.onChange?.()
@@ -1347,6 +1497,7 @@ export class Host {
 
   /** Stop timers and file watchers. Tests call this before deleting the temp directory. */
   close() {
+    this.closed = true
     this.historyGen++
     this.stopCharmAlerts?.()
     this.stopCharmAlerts = null
@@ -1354,12 +1505,16 @@ export class Host {
     this.saveTimer = null
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
     this.dirtyTimer = null
+    if (this.invTimer) clearTimeout(this.invTimer)
+    this.invTimer = null
     if (this.pollTimer) clearInterval(this.pollTimer)
     this.pollTimer = null
     this.watcher?.close()
     this.watcher = null
     this.invWatch?.close()
     this.invWatch = null
+    this.itemClient?.close()
+    this.itemClient = null
     this.settingsDirty = false
   }
 
@@ -1402,15 +1557,10 @@ export class Host {
     return this.skyCache
   }
 
-  private lookupItem(name: string): ItemNote {
-    if (!this.itemBook.loaded) {
-      try {
-        this.itemBook.loadJson(JSON.parse(readFileSync(path.join(this.opts.dataDir, "item_uses.json"), "utf8")))
-      } catch {
-        this.itemBook.loadJson({ items: [] })
-      }
-    }
-    return this.itemBook.lookup(name)
+  private async lookupItem(name: string): Promise<ItemNote> {
+    const file = path.join(this.opts.dataDir, "item_uses.json")
+    if (!this.itemClient) this.itemClient = new ItemClient(file)
+    return this.itemClient.lookup(name)
   }
 
   private swapCharacter(parsed: { character: string; server: string } | null) {
@@ -1458,6 +1608,7 @@ export class Host {
   }
 
   private saveSoon() {
+    if (this.closed) return
     this.settingsDirty = true
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
@@ -1532,6 +1683,7 @@ export class Host {
     this.settings.buffWarnSec = next.view.buffWarnSec
     this.settings.loadoutMode = next.view.loadoutMode
     this.settings.alertRules = next.rules
+    this.settings.speech = next.speech
     const historyChanged = this.settings.history !== next.view.history
     this.settings.history = next.view.history
     this.setupPreview = null
@@ -1551,7 +1703,8 @@ export class Host {
         buffWarnSec: this.settings.buffWarnSec,
         loadoutMode: this.settings.loadoutMode,
         history: this.settings.history
-      }
+      },
+      speech: this.settings.speech
     }
   }
 
@@ -1560,6 +1713,7 @@ export class Host {
     return {
       alertRules: this.settings.alertRules,
       alertVolume: this.settings.alertVolume,
+      speech: this.settings.speech,
       alertBuffs: this.buffChoices(),
       alertDraft: this.alertDraft,
       alertPreview: this.alertPreview,
@@ -1701,30 +1855,38 @@ function loadSettings(file: string): Persisted {
     alertRules: starterRules(),
     alertVolume: 80,
     overlayLook: defaultLook(),
+    speech: defaultSpeech(),
     characters: {}
   }
-  try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
-    const settings: Persisted = {
-      ...base,
-      ...raw,
-      classes: normalizeTrio(raw.classes) || base.classes,
-      classSource: raw.classSource === "manual" ? "manual" : "auto",
-      history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
-      updateCheck: raw.updateCheck === false ? false : true,
-      updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
-      dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
-      minimizeToTray: raw.minimizeToTray === true,
-      alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
-      alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
-      overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
-      characters: readCharacters(raw.characters)
-    }
-    adoptSavedCharacter(settings)
-    return settings
-  } catch {
-    return base
+  const loaded = readSettingsJson(file)
+  const raw = loaded.raw as Partial<Persisted>
+  const settings: Persisted = {
+    ...base,
+    ...raw,
+    theme: raw.theme === "light" ? "light" : "dark",
+    classes: normalizeTrio(raw.classes) || base.classes,
+    classSource: raw.classSource === "manual" ? "manual" : "auto",
+    history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
+    updateCheck: raw.updateCheck === false ? false : true,
+    updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
+    dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
+    minimizeToTray: raw.minimizeToTray === true,
+    alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
+    alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
+    overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
+    speech: sanitizeSpeech(raw.speech ?? base.speech),
+    characters: readCharacters(raw.characters)
   }
+  adoptSavedCharacter(settings)
+  if (loaded.reset) {
+    try {
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, JSON.stringify(settings, null, 2))
+    } catch {
+      // Defaults stay in memory even if the reset cannot be written.
+    }
+  }
+  return settings
 }
 
 function readCharacters(value: unknown): Record<string, CharacterState> {

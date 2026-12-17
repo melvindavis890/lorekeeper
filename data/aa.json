@@ -18,7 +18,10 @@
         "Special": 34
       },
       "charm_related_templates": 6
-    }
+    },
+    "v2_notes": [
+      "Unchanged from v1; this follow-up did not target aa.json."
+    ]
   },
   "aa_log_templates": [
     {

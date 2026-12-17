@@ -1,4 +1,5 @@
 import { open } from "node:fs/promises"
+import { takeCompleteLines } from "./logRead"
 
 export type HistoryMode = "all" | "7d" | "30d" | "40mb"
 
@@ -33,7 +34,8 @@ export async function scanLogPrefix(opts: {
   const chunkBytes = opts.chunkBytes ?? 2 * 1024 * 1024
   const yieldEvery = opts.yieldEvery ?? 4000
   const fh = await open(opts.file, "r")
-  let pending = Buffer.alloc(0)
+  let pending: Buffer = Buffer.alloc(0)
+  let skipping = false
   let pos = 0
   let lines = 0
   try {
@@ -44,34 +46,16 @@ export async function scanLogPrefix(opts: {
       const read = await fh.read(buf, 0, n, pos)
       if (!read.bytesRead) break
       pos += read.bytesRead
-      pending = Buffer.concat([pending, buf.subarray(0, read.bytesRead)])
+      const split = takeCompleteLines(pending, buf.subarray(0, read.bytesRead), skipping)
       const atEnd = pos >= opts.end
-      const cut = lastNewline(pending)
-      let text = ""
-      if (!atEnd) {
-        if (cut < 0) {
-          opts.onProgress?.(Math.min(99, Math.round((pos / opts.end) * 100)))
+      pending = atEnd ? Buffer.alloc(0) : split.pending
+      skipping = atEnd ? false : split.skipping
+      for (const line of split.lines) {
+        opts.onLine(line)
+        lines++
+        if (yieldEvery > 0 && lines % yieldEvery === 0) {
           await yieldNow()
-          continue
-        }
-        text = pending.subarray(0, cut).toString("utf8")
-        pending = Buffer.from(pending.subarray(cut + 1))
-      } else if (pending.length && pending[pending.length - 1] !== 10 && cut >= 0) {
-        text = pending.subarray(0, cut).toString("utf8")
-        pending = Buffer.alloc(0)
-      } else {
-        text = pending.toString("utf8").replace(/\n$/, "")
-        pending = Buffer.alloc(0)
-      }
-      if (text) {
-        const parts = text.split("\n")
-        for (const line of parts) {
-          opts.onLine(line)
-          lines++
-          if (yieldEvery > 0 && lines % yieldEvery === 0) {
-            await yieldNow()
-            if (opts.cancelled?.()) return
-          }
+          if (opts.cancelled?.()) return
         }
       }
       opts.onProgress?.(Math.min(100, Math.round((pos / opts.end) * 100)))
@@ -80,13 +64,6 @@ export async function scanLogPrefix(opts: {
   } finally {
     await fh.close()
   }
-}
-
-function lastNewline(buf: Buffer): number {
-  for (let i = buf.length - 1; i >= 0; i--) {
-    if (buf[i] === 10) return i
-  }
-  return -1
 }
 
 function yieldNow(): Promise<void> {

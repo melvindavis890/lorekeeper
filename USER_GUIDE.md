@@ -1,0 +1,170 @@
+# Lorekeeper user guide
+
+Lorekeeper is an unofficial log tracker and DPS meter for EverQuest Legends. This guide walks you through setup and each part of the app.
+
+EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
+
+## 1. Setup
+
+### Install
+
+- **Installer:** run `Lorekeeper-Setup.exe`. It installs for your Windows user only, does not ask for an administrator password, and adds Start menu and desktop shortcuts.
+- **Portable:** put `Lorekeeper.exe` anywhere you like and double-click it.
+
+The Windows build is not code-signed. SmartScreen may say that Windows protected your PC. Choose **More info**, then **Run anyway**.
+
+### Turn on logging in game
+
+In EverQuest Legends, type `/log on` in chat. The game then writes a log file named `eqlog_Name_server.txt` in its `Logs` folder.
+
+### Point Lorekeeper at your logs
+
+On first start, Lorekeeper looks in:
+
+`C:\Users\Public\Daybreak Game Company\Installed Games\EverQuest Legends\Logs`
+
+It follows the log that was written last. If your game is installed somewhere else, open **Settings** and use **Choose log folder**, or **Choose a log file** to follow one specific log. **Follow the newest log** switches back to following the newest file. **Open logs folder** opens that game Logs folder in the file browser. The same button is on the empty "Choose a log" card.
+
+Lorekeeper shows the latest part of the log first, then reads older history in the background. A slim line such as "Reading older history... 62%" shows the progress. In Settings, **History to load** can be All (the default), Last 7 days, Last 30 days, or Last 40 MB.
+
+### Export your inventory
+
+In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. Epics, Plane of Sky, and the Inventory tab read the newest export and refresh when you export again. The Inventory tab says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
+
+Optionally, `/outputfile spellbook` writes a spellbook file (`Name_server-CLASS-Spellbook.txt`) that Lorekeeper reads if it is there.
+
+### Confirm your classes
+
+Type `/who` in game. Lorekeeper reads your own `/who` line to set your three classes and level. Until it sees one, it guesses from the spells you cast and shows "Type /who in game to confirm your classes." You can also choose your classes by hand in Settings.
+
+## 2. Getting around
+
+The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
+
+- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one.
+- Use the collapse toggle to shrink the sidebar to icons. Lorekeeper remembers this choice.
+- The character block at the top of the sidebar shows your name, server, classes, and level. Your invocation and stance are shown separately, because they are not classes.
+
+## 3. The sections
+
+### Meter
+The big number is the DPS of the fight that is open, or of the last fight. Below it are damage, healing, incoming damage, kills, XP gained this session, and coin, plus a DPS sparkline. The fight list is on the left and recent lines are on the right. Session DPS counts only time spent fighting. Fights shorter than 3 seconds are hidden.
+
+### Breakdown
+Damage by source, your abilities, targets, and incoming damage for the selected fight. Your pets are folded into your row; **Show pets** expands them. Charm pets count toward you while they are charmed.
+- **This fight / Zone overall:** switch between one fight and everything in the current zone visit.
+- **Fight timeline:** one lane per skill or spell, plus a pet lane. Filled marks are hits, and hollow marks are misses and resists. Scroll to zoom, drag to pan, and press **Fit** to see the whole fight. Hover a mark to see its log line.
+- The ability table adds miss %, resist %, min–max hit, crits, and damage-shield damage.
+- **Event log:** the fight's lines, which you can filter. From here you can create an alert from a line (see section 6).
+
+### Procs
+Procs from weapons, items, exaltations, invocations, and buffs, with counts, procs per minute, and damage or healing share, per fight or for the session. The log never says which item procced, so weapon procs list every possible item. You can map or edit a proc's source.
+
+### Leveling
+Your current and upcoming spells for your three classes and level, and a **Recommended loadout** of the best buffs that stack together, with a suggested quick-buff setup. **Upgrades coming** and **Stacking unknown** are collapsed below it. Charts show your level over time and AA over time. A class swap shows as a dashed break, not a level loss.
+
+### Epics
+Epic quest steps for your classes, with the next step at the top and a "You have X of Y items" summary. Each step shows which required items you have and where they are. Press **Mark done** when you finish a step. Optional and finished steps stay collapsed. **Refresh from the wiki** fetches newer guide text, and steps the wiki has not confirmed are marked **Unverified**.
+
+The **Plane of Sky** section lists every class's Sky tests and matches their required items against your inventory. Your classes are the default filter, and the list can be sorted by closest to done. Hover an item to see where it drops and its stats.
+
+### Inventory
+Your latest inventory export: worn slots (expand one to see its augments), bags, bank, and other groups. Search with **Find an item**, or filter by area. Click an item name to open its wiki page when one exists. Items used by an epic step carry a small badge.
+
+### Loot
+Drops, sales, depot moves, and collection turn-ins, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
+
+### Raids
+Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is counted from "has been slain" lines. Each target shows the highest instance tier cleared, the kill count, and the last kill date. A zone matches on its display name, its short name, or the name shown in `/who`. Those last two are often the same word. Oasis of Marr is one that is not: `/who` shows `marr`, and the short name is `oasis`.
+
+### Alerts
+See section 5.
+
+### Patch Notes
+Recent official EverQuest Legends patch notes, shown as a title, a date, and a short excerpt, with **Open on site** to read the full note. Use **Check for notes** to refresh. Notes are cached, so the last ones you fetched still show when you are offline. New notes are marked.
+
+### Settings
+- **Log:** the current log and folder, with **Choose log folder**, **Open logs folder**, **Choose a log file**, and **Follow the newest log**.
+- **Character:** detected classes, **Use detected classes** or **Choose classes myself**, a level override, and what to assume about scribed spells after Reincarnation.
+- **Buff warning:** seconds of warning before a buff timer ends (20 by default).
+- **History to load.**
+- **Updates:** see section 7, including **Minimize to tray on close**.
+- **Share setup:** alerts, volumes, overlay look, theme, and view choices. **Overlay opacity** (35–100) and **Compact overlay** sit on this card, not on the Alerts tab.
+- **About:** how the numbers are counted, data credits, and **Open crash notes**.
+
+## 4. Overlays
+
+Press **Overlays** to open two small always-on-top windows:
+
+- **DPS overlay:** the current fight's DPS, the target, and the fight time and damage. The mode buttons are **Damage**, **Healing**, and **Event log**. The scope buttons are **Fight** and **Zone**. On the event log, the filters are **All**, **You**, **Pet**, and **In**.
+- **Buffs overlay:** your active buffs with the time left on each. The heading is **Buffs**.
+
+You can resize the overlays, and both follow your theme. **Overlay opacity** (35–100) and **Compact overlay** are on the Settings **Share setup** card. They travel in the setup share string.
+
+EverQuest Legends must run in **borderless windowed** mode for overlays to appear on top of the game.
+
+**Closing the main window closes the overlays too.** Lorekeeper then quits, unless you turned on minimize to tray (section 8).
+
+## 5. Alerts
+
+Open **Alerts** to manage sound and speech alerts. Each rule listens to the log and can play a sound, speak, or both. The card at the top is **Sounds and speech**.
+
+- **Starter rules:** Charm break and You died start on. Tell received, Buff faded, Named or raid target slain, Low health, Out of mana, and Spell fizzle are included and stay off until you enable them.
+- **New alert** opens the editor: name, **When** (the trigger, including a custom log line pattern), **Do this** (Play a sound, Speak, or Sound and speech), the sound, the words to say, rule volume, and cooldown seconds. **Test** plays the rule, and **Save alert** keeps it.
+- **Master volume** scales every rule.
+- **Share:** copy one rule, the whole set, or a setup string (alerts, volumes, overlay look, theme, and view choices). To import, paste a string and preview it first. An import only adds rules and never removes any. Log paths, window positions, and progress are never included.
+
+### Voice picker
+Spoken alerts use the voices installed on this PC, such as **Microsoft David** and **Microsoft Zira** on Windows. They sit at the top of the Alerts tab, under **Sounds and speech**:
+
+- **Default voice.** The blank choice is **System default**. The list comes from the voices on this computer and refreshes when Windows reports a new one. If no voices have loaded yet, Lorekeeper does not claim that a saved voice is missing.
+- **Default rate.** 0.5× to 2.0×, in steps of 0.1×. The default is 1.0×.
+- **Pitch.** The same range, 0.5× to 2.0×, default 1.0×. Pitch is global. A single rule cannot override it.
+- **Preview** speaks "Lorekeeper. Charm broke."
+
+On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its own. **Use the default rate** keeps the global rate. Uncheck it to set **Rule rate**. If a saved voice is not installed, Lorekeeper uses the system voice and shows a short note. A share string keeps the voice name even on a PC that does not have it.
+
+## 6. Create alert from this line
+
+In the Breakdown **Event log**, right-click a line or use its **Alert** button to choose **Create alert from this line**. The Alerts tab opens with a new custom rule already filled in from that line: the text is escaped and numbers become placeholders. Adjust it if you like, then press **Save alert**.
+
+## 7. Updates
+
+Lorekeeper checks GitHub for a newer version when it starts (at most once every 6 hours) and when you press **Check for updates** in Settings or in the tray menu. Automatic checks can be switched off in Settings (**Auto-check is on / off**).
+
+When a newer version exists, a banner says "Lorekeeper vX.Y.Z is available", with the release notes and the buttons **Update now** and **Later**. **Update now** downloads the update and checks it against the published SHA256. A portable copy replaces its own exe, and an installed copy runs the new installer quietly. If the new version does not start, the previous one is restored. Your settings are kept.
+
+## 8. Tray icon and minimize to tray
+
+Lorekeeper puts an icon in the Windows system tray. Right-click it for **Show Lorekeeper**, **Overlays** (on or off), **Check for updates**, and **Quit**. Clicking the icon shows the main window.
+
+By default, closing the main window quits Lorekeeper and closes the overlays. To keep it running in the tray instead, turn on **Minimize to tray on close** in Settings, under Updates. Then use **Quit** in the tray menu to exit.
+
+Opening Lorekeeper a second time brings the window that is already open to the front.
+
+## 9. Character switcher
+
+The character block at the top of the sidebar lists every `eqlog_Name_server.txt` in your log folder. Pick one to switch to that character. Lorekeeper reads that character's log and inventory, and keeps classes, epic checkmarks, and the level override separately for each character.
+
+## 10. Themes
+
+Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bottom of the sidebar to switch. Your choice is remembered between launches, and the overlays follow it.
+
+## 11. Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| Nothing shows up, or "No log selected." | Make sure you typed `/log on` in game. In Settings, check the folder and use **Choose log folder** if the game is installed somewhere else. |
+| The meter stopped updating | Check that logging is still on (`/log on`) and that Lorekeeper is following the right character's log. |
+| Classes are wrong | Type `/who` in game, or set your classes by hand in Settings. |
+| Epics or Inventory say no export was found or it is old | Type `/outputfile inventory` in game. |
+| Overlays do not appear over the game | Set EverQuest Legends to borderless windowed mode, and check that **Overlays** is on. |
+| An alert does not speak | Check the master volume and the rule's volume, that the rule is enabled, and that Windows has a speech voice installed. Use **Preview** on the Alerts tab. |
+| Update check says GitHub didn't answer | You may be offline or GitHub may be limiting requests. Try again later. |
+| Something went wrong | Lorekeeper writes `crash.log` on this computer and sends nothing out. In Settings, under About, **Open crash notes** opens the folder that holds that file (on Windows, `%APPDATA%\Lorekeeper\logs`). **Open logs folder** is different: it opens the EverQuest Legends Logs folder. |
+
+## 12. Data credits
+
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
+- **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Lorekeeper shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
+- **Disclaimer.** Lorekeeper is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is not affiliated with or endorsed by Daybreak.

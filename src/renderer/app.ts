@@ -42,6 +42,16 @@ let tipLog = ""
 const tipCache = new Map<string, ItemNote>()
 
 const api = window.lorekeeper
+
+window.addEventListener("error", (event) => {
+  const message = event.error instanceof Error ? event.error.stack || event.error.message : event.message
+  void api?.command({ type: "crash-note", message: message || "renderer error" })
+})
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason
+  const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
+  void api?.command({ type: "crash-note", message })
+})
 api?.onSnapshot((next) => {
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
@@ -354,7 +364,9 @@ function sectionBody(s: Snapshot): HTMLElement {
     raids,
     loot,
     patches,
-    alerts: (row) => mountAlerts(row, send),
+    alerts: (row) => mountAlerts(row, send, () => {
+      if (tab === "alerts") render()
+    }),
     settings
   }
   if (builtin[section.id]) return builtin[section.id](s)
@@ -869,7 +881,7 @@ function inventory(s: Snapshot): HTMLElement {
   const head = el("section", "card stack")
   head.append(el("p", "kicker", "Inventory"))
   if (s.inventoryWhen) head.append(el("p", "", `Exported ${s.inventoryWhen}`))
-  head.append(el("p", "faint", "Run /output inventory in game to refresh."))
+  head.append(el("p", "faint", "Run /outputfile inventory in game to refresh."))
   if (!s.gear) {
     head.append(el("p", "", s.inventoryPrompt || "No inventory export found."))
     wrap.append(head)
@@ -1176,6 +1188,7 @@ function settings(s: Snapshot): HTMLElement {
   log.append(el("p", "faint", `The usual Windows folder is ${DEFAULT_LOG_DIR}`))
   const buttons = el("div", "row")
   buttons.append(button("Choose log folder", () => send({ type: "pick-dir" }), "primary"))
+  buttons.append(button("Open logs folder", () => send({ type: "open-logs" }), "ghost"))
   buttons.append(button("Choose a log file", () => send({ type: "pick-log" }), "ghost"))
   const follow = button(s.followNewest ? "Following the newest log" : "Follow the newest log", () => send({ type: "follow-newest", on: !s.followNewest }), "ghost")
   buttons.append(follow)
@@ -1264,6 +1277,8 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", s.epics.credit))
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
+  about.append(el("p", "faint", "If Lorekeeper hits a problem, a note is saved on this computer. Nothing is sent out."))
+  about.append(button("Open crash notes", () => send({ type: "open-crash-notes" }), "ghost"))
   wrap.append(log, play)
   page.append(wrap, mountShareSetup(s, send), about)
   return page
@@ -1334,6 +1349,7 @@ function emptyLog(s: Snapshot): HTMLElement {
   card.append(el("p", "faint", `Looking in ${s.logDir}`))
   const buttons = el("div", "row")
   buttons.append(button("Choose log folder", () => send({ type: "pick-dir" }), "primary"))
+  buttons.append(button("Open logs folder", () => send({ type: "open-logs" }), "ghost"))
   buttons.append(button("Choose a log file", () => send({ type: "pick-log" }), "ghost"))
   card.append(buttons)
   return card

@@ -51,6 +51,8 @@ function custom(partial: Partial<AlertRule> & Pick<AlertRule, "id" | "trigger">)
     speech: "{0}",
     volume: 100,
     cooldownSec: 0,
+    voice: null,
+    rate: null,
     ...partial
   }
 }
