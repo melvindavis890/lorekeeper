@@ -7,6 +7,10 @@ import type { ItemNote } from "./itemUses"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
+import type { ExaltationPlan } from "./exaltations"
+import type { TargetWeek } from "./lockouts"
+import type { QuestView } from "./quests"
+import type { RaceView } from "./races"
 import type { RaidBoard } from "./raids"
 import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
@@ -185,6 +189,30 @@ export interface Snapshot {
   alertTick: { id: number; plays: AlertPlay[] }
   overlayLook: OverlayLook
   raids: RaidBoard
+  raidWeek: {
+    resetAt: number
+    nextAt: number
+    day: number
+    hour: number
+    minute: number
+    byId: Record<string, TargetWeek>
+  }
+  kunarkKeys: EpicClassView[]
+  exaltations: ExaltationPlan
+  quests: {
+    credit: string
+    zone: string
+    tracked: QuestView[]
+    current: QuestView[]
+    results: QuestView[]
+    resultCount: number
+    query: { text: string; zone: string; giver: string; item: string; includeVelious: boolean }
+  }
+  races: {
+    credit: string
+    note: string
+    rows: RaceView[]
+  }
   sky: {
     credit: string
     note: string
@@ -250,6 +278,24 @@ export type Command =
   | { type: "restore-starter-alerts" }
   | { type: "lookup-item"; name: string }
   | { type: "dismiss-settings-notice" }
+  | { type: "search-quests"; text: string; zone: string; giver: string; item: string; includeVelious: boolean }
+  | { type: "toggle-quest-pin"; id: string }
+  | { type: "set-quest-done"; id: string; done: boolean }
+  | { type: "set-quest-item"; id: string; name: string; done: boolean }
+  | { type: "set-faction"; raceId: string; name: string; value: number }
+  | { type: "clear-faction"; raceId: string; name: string }
+  | { type: "set-race-unlocked"; raceId: string; unlocked: boolean }
+  | { type: "follow-race-log"; raceId: string }
+  | { type: "set-race-step"; raceId: string; stepId: string; done: boolean }
+  | { type: "set-raid-reset"; day: number; hour: number; minute: number }
+  | { type: "set-raid-mark"; id: string; tier: number; done: boolean }
+  | { type: "save-exalt-build"; name: string }
+  | { type: "delete-exalt-build"; name: string }
+  | { type: "use-exalt-build"; name: string }
+  | { type: "reset-exalt-plan" }
+  | { type: "set-exalt-pick"; slotKey: string; kind: "focus" | "click" | "worn" | "proc"; effectId: string; sourceItem: string }
+  | { type: "dismiss-chase"; item: string; kind: string; slot: string }
+  | { type: "add-chase"; item: string; url: string; effect: string }
 
 export interface ProcRuleInput {
   name: string

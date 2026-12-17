@@ -1,0 +1,411 @@
+{
+  "meta": {
+    "title": "Lorekeeper race unlocks",
+    "license": "Derived from the EverQuest Legends Wiki (https://eqlwiki.com), including Alanna's Race Unlock Guide, the Factions category, and the race pages, CC BY-SA 4.0. Credit the EverQuest Legends Wiki and link the source pages.",
+    "disclaimer": "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not affiliated with Daybreak.",
+    "sources": [
+      "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide",
+      "https://eqlwiki.com/Category:Factions",
+      "https://eqlwiki.com/Newbie_Guide"
+    ],
+    "built": "2026-12-17",
+    "notes": [
+      "Seventeen unlocks: the sixteen ancestry entries on Alanna's guide, with Human split into Freeport and Qeynos.",
+      "A race unlock achievement checks personal faction at +2000. Factions do not all have to be maxed at the same time. Kerran and Half Dark Elf are task lists. Half Elf requires Human or Wood Elf.",
+      "The bar is personal faction from -2000 to +2000. NPC consider text also adds race, class, and spell modifiers, so a consider line is not treated as +2000.",
+      "Minimum positive faction gain in EverQuest Legends is +5. Hand-in hits below are the guide's listed hits."
+    ]
+  },
+  "races": [
+    {
+      "id": "barbarian",
+      "name": "Barbarian",
+      "url": "https://eqlwiki.com/Barbarian",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Barbarian",
+      "summary": "Max Rogues of the White Rose, Wolves of the North, and Merchants of Halas. The guide's fastest path is Lion Meat Shipment, then Lion Delight to Iceberg.",
+      "factions": [
+        { "name": "Rogues of the White Rose", "url": "https://eqlwiki.com/Rogues_of_the_White_Rose" },
+        { "name": "Wolves of the North", "url": "https://eqlwiki.com/Wolves_of_the_North" },
+        { "name": "Merchants of Halas", "url": "https://eqlwiki.com/Merchants_of_Halas" }
+      ],
+      "handIns": [
+        { "quest": "Lion Meat Shipment", "npc": "Einhorst McMannus, then Teria O'Danos", "zone": "Western Plains of Karana / Halas", "item": "Lion Meat Shipment", "hits": "Merchants of Halas +10, Wolves of the North +7, Rogues of the White Rose +5", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Barbarian" },
+        { "quest": "Lion Delight", "npc": "Iceberg", "zone": "Everfrost Peaks", "item": "Lion Delight", "hits": "Wolves of the North +5, Merchants of Halas +5, Rogues of the White Rose +5. Turn the whole batch in at once; Iceberg despawns.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Barbarian" },
+        { "quest": "Gnoll Bounty", "npc": "Lysbith McNaff", "zone": "Halas", "item": "Gnoll Fang", "hits": "Wolves of the North +15 for 3 fangs", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Barbarian" },
+        { "quest": "Mammoth Calf Hides", "npc": "Cappi McTarnigal", "zone": "Halas", "item": "Mammoth Calf Hide", "hits": "Rogues of the White Rose +5 for 4 hides", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Barbarian" }
+      ],
+      "mobs": [
+        { "name": "Gnolls", "zone": "Blackburrow and nearby gnoll camps", "hits": "Gnoll Fangs for the bounty quest", "url": "https://eqlwiki.com/Blackburrow" },
+        { "name": "A mammoth calf", "zone": "Everfrost Peaks", "hits": "Mammoth Calf Hide", "url": "https://eqlwiki.com/Everfrost" }
+      ],
+      "steps": [
+        { "id": "shipments", "text": "Say delivery to Einhorst McMannus until you have a pack of Lion Meat Shipments, then turn them in to Teria O'Danos in Halas." },
+        { "id": "iceberg", "text": "Give every Lion Delight to Iceberg in one trade." }
+      ]
+    },
+    {
+      "id": "dark-elf",
+      "name": "Dark Elf",
+      "url": "https://eqlwiki.com/Dark_Elf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dark_Elf",
+      "summary": "Max Dreadguard Inner, Dreadguard Outer, and Dark Bargainers. Red Wine to Lokar To'Biath is the short path.",
+      "factions": [
+        { "name": "Dreadguard Inner", "url": "https://eqlwiki.com/Dreadguard_Inner" },
+        { "name": "Dreadguard Outer", "url": "https://eqlwiki.com/Dreadguard_Outer" },
+        { "name": "Dark Bargainers", "url": "https://eqlwiki.com/Dark_Bargainers" }
+      ],
+      "handIns": [
+        { "quest": "Bottle of Red Wine", "npc": "Lokar To'Biath", "zone": "Neriak Third Gate", "item": "Red Wine", "hits": "Dreadguard Inner +5, Dreadguard Outer +5, Dark Bargainers +10. About 400 bottles.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dark_Elf" },
+        { "quest": "Book of Turmoil", "npc": "Lokar To'Biath, then Rysva To'Biath", "zone": "Neriak", "item": "70 gold, then the note", "hits": "The same +5/+5/+10. Stop after Rysva or Dark Bargainers breaks even.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dark_Elf" }
+      ],
+      "mobs": [],
+      "steps": [
+        { "id": "wine", "text": "Buy Red Wine and give it to Lokar To'Biath. Indifferent is enough." }
+      ]
+    },
+    {
+      "id": "half-dark-elf",
+      "name": "Half Dark Elf",
+      "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Half_Dark_Elf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Half_Dark_Elf",
+      "summary": "A quest chain through Neriak and Freeport, not a faction max. Sneak or invis helps, and Alchemical Solution passes trolls whose faction cannot be raised.",
+      "factions": [],
+      "handIns": [
+        { "quest": "Something Fishy", "npc": "Quest log", "zone": "Neriak and Freeport", "item": "Quest items", "hits": "First step of the chain.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Half_Dark_Elf" },
+        { "quest": "Alchemical Solution", "npc": "Neriak Foreign Quarter", "zone": "Neriak Foreign Quarter", "item": "Imp Blood and Putrid Bile", "hits": "Check the loot filter. The trolls on the path cannot be factioned.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Half_Dark_Elf" }
+      ],
+      "mobs": [],
+      "steps": [
+        { "id": "fishy", "text": "Complete Something Fishy." },
+        { "id": "alchemical", "text": "Complete Alchemical Solution." },
+        { "id": "going-on", "text": "Complete What's going on here?" },
+        { "id": "call", "text": "Complete Call for Aid. The quest NPCs are on Knights of Truth, Dark Bargainers, and Temple of Solusek Ro." },
+        { "id": "news", "text": "Complete Unfortunate news." }
+      ]
+    },
+    {
+      "id": "dwarf",
+      "name": "Dwarf",
+      "url": "https://eqlwiki.com/Dwarf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dwarf",
+      "summary": "Max Storm Guard, Merchants of Kaladim, and Kazon Stormhammer. Tumpy Tonics to Trantor Everhot covers all three.",
+      "factions": [
+        { "name": "Storm Guard", "url": "https://eqlwiki.com/Storm_Guard" },
+        { "name": "Merchants of Kaladim", "url": "https://eqlwiki.com/Merchants_of_Kaladim" },
+        { "name": "Kazon Stormhammer", "url": "https://eqlwiki.com/Kazon_Stormhammer" }
+      ],
+      "handIns": [
+        { "quest": "Tumpy Tonics", "npc": "Tumpy Irontoe, then Trantor Everhot", "zone": "Butcherblock Mountains / Kaladim", "item": "Kiola Nut and Flask of Water", "hits": "Storm Guard +5, Kazon Stormhammer +5, Merchants of Kaladim +5 per tonic. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dwarf" },
+        { "quest": "Crushbone belts and pads", "npc": "Kaladim quest NPCs", "zone": "Kaladim", "item": "Crushbone Belt or Shoulderpads", "hits": "Standard dwarf turn-ins. The +5 floor makes them usable.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Dwarf" }
+      ],
+      "mobs": [
+        { "name": "Crushbone orcs", "zone": "Crushbone", "hits": "Belts and shoulderpads", "url": "https://eqlwiki.com/Crushbone" },
+        { "name": "Runnyeye goblins", "zone": "Runnyeye", "hits": "War beads for the Kaladim warrior turn-in", "url": "https://eqlwiki.com/Runnyeye" }
+      ],
+      "steps": [
+        { "id": "tonics", "text": "Buy Kiola Nuts from Cleonae Kalen in Ocean of Tears, brew or hand-combine Tumpy Tonics, and give them to Trantor Everhot." }
+      ]
+    },
+    {
+      "id": "erudite",
+      "name": "Erudite",
+      "url": "https://eqlwiki.com/Erudite",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Erudite",
+      "summary": "Max Deepwater Knights, High Council of Erudin, and Heretics. Kobolds raise Heretics. Do not turn molars in for Heretics; that hits Deepwater Knights.",
+      "factions": [
+        { "name": "Deepwater Knights", "url": "https://eqlwiki.com/Deepwater_Knights" },
+        { "name": "High Council of Erudin", "url": "https://eqlwiki.com/High_Council_of_Erudin" },
+        { "name": "Heretics", "url": "https://eqlwiki.com/Heretics" }
+      ],
+      "handIns": [
+        { "quest": "Kobold Molars (Good)", "npc": "Tiam Khonsir", "zone": "Erudin", "item": "Kobold Molar", "hits": "Deepwater Knights +7, High Council of Erudin +5, Heretics -1", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Erudite" },
+        { "quest": "The Painting", "npc": "Palatos Kynarn", "zone": "East Freeport", "item": "Capt. Orlin's Spiced Ale", "hits": "High Council of Erudin +5 per four ales", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Erudite" }
+      ],
+      "mobs": [
+        { "name": "Kobolds", "zone": "The Warrens and Stonebrunt Mountains", "hits": "Heretics +5, and molars", "url": "https://eqlwiki.com/The_Warrens" },
+        { "name": "Heretics and Paineel guards", "zone": "Paineel", "hits": "Deepwater Knights. Atdehim Sqonci is capped at +100. Most guards are +10, a few are +25.", "url": "https://eqlwiki.com/Paineel" }
+      ],
+      "steps": [
+        { "id": "kobolds", "text": "Kill kobolds until Heretics is maxed. Keep the molars." },
+        { "id": "paineel", "text": "Kill Heretics in Paineel to finish Deepwater Knights." },
+        { "id": "painting", "text": "Turn Capt. Orlin's Spiced Ale in to Palatos Kynarn for High Council of Erudin." }
+      ]
+    },
+    {
+      "id": "froglok",
+      "name": "Froglok",
+      "url": "https://eqlwiki.com/Froglok",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Froglok",
+      "summary": "Max Protectors of Gukta, Guktan Elders, and Guktan Suppliers. Phosphorous Powder to Zok Zribb raises all three.",
+      "factions": [
+        { "name": "Protectors of Gukta", "url": "https://eqlwiki.com/Protectors_of_Gukta" },
+        { "name": "Guktan Elders", "url": "https://eqlwiki.com/Guktan_Elders" },
+        { "name": "Guktan Suppliers", "url": "https://eqlwiki.com/Guktan_Suppliers" }
+      ],
+      "handIns": [
+        { "quest": "Phosphorous Powder", "npc": "Zok Zribb", "zone": "Rathe Mountains", "item": "Phosphorous Powder", "hits": "Guktan Suppliers +5, Protectors of Gukta +5, Guktan Elders +5 per two powders. About 800 powders.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Froglok" },
+        { "quest": "Bone Chips", "npc": "Dar Collector Reokar", "zone": "Rathe Mountains", "item": "Bone Chip", "hits": "Protectors of Gukta +5 and Guktan Elders +5 per four chips. Does not raise Guktan Suppliers.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Froglok" }
+      ],
+      "mobs": [
+        { "name": "A dar ghoul knight, a zol ghoul knight, a bok ghoul knight", "zone": "Ruins of Old Guk", "hits": "Phosphorous Powder, often two per kill", "url": "https://eqlwiki.com/Old_Guk" }
+      ],
+      "steps": [
+        { "id": "powder", "text": "Farm high-level ghouls in Old Guk and give the powder to Zok Zribb two at a time." }
+      ]
+    },
+    {
+      "id": "gnome",
+      "name": "Gnome",
+      "url": "https://eqlwiki.com/Gnome",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Gnome",
+      "summary": "Max King Ak'Anon, Gem Choppers, and Eldritch Collective. Series C black boxes need amiable Gem Choppers first.",
+      "factions": [
+        { "name": "King Ak'Anon", "url": "https://eqlwiki.com/King_Ak%27Anon" },
+        { "name": "Gem Choppers", "url": "https://eqlwiki.com/Gem_Choppers" },
+        { "name": "Eldritch Collective", "url": "https://eqlwiki.com/Eldritch_Collective" }
+      ],
+      "handIns": [
+        { "quest": "Series C Black Boxes", "npc": "Manik Compolten, then a Series C clockwork", "zone": "Ak'Anon", "item": "Shiny Card", "hits": "King Ak'Anon +5, Eldritch Collective +5, Gem Choppers +5. About 400 cards.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Gnome" },
+        { "quest": "Minotaur Horns", "npc": "Larkon Theardor", "zone": "Ak'Anon", "item": "Minotaur Horn", "hits": "Eldritch Collective +20, Gem Choppers +5, King Ak'Anon +5 per two horns", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Gnome" },
+        { "quest": "Vasty Deep Ale", "npc": "Shondo Billin", "zone": "Erudin Palace", "item": "Vasty Deep Ale", "hits": "Gem Choppers +10, King Ak'Anon +5", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Gnome" }
+      ],
+      "mobs": [
+        { "name": "Minotaurs", "zone": "Steamfont Mountains", "hits": "Gem Choppers and King Ak'Anon on the kill, horns for Larkon. Slavers +5/+5, sentries and guards +7/+10, the lord +15/+20.", "url": "https://eqlwiki.com/Steamfont" },
+        { "name": "The Dead and Dark Reflection", "zone": "Neriak and elsewhere", "hits": "Eldritch Collective on the kill", "url": "https://eqlwiki.com/Eldritch_Collective" }
+      ],
+      "steps": [
+        { "id": "boxes", "text": "Reach amiable with Gem Choppers, then turn Shiny Cards into Series C black boxes and destroy the boxes." }
+      ]
+    },
+    {
+      "id": "half-elf",
+      "name": "Half Elf",
+      "url": "https://eqlwiki.com/Half_Elf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Half_Elf",
+      "summary": "Unlock Human or Wood Elf first. There is no separate faction list.",
+      "factions": [],
+      "handIns": [],
+      "mobs": [],
+      "steps": [
+        { "id": "human-or-wood", "text": "Unlock Wood Elf, or Human (Qeynos), or Human (Freeport)." }
+      ]
+    },
+    {
+      "id": "halfling",
+      "name": "Halfling",
+      "url": "https://eqlwiki.com/Halfling",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Halfling",
+      "summary": "Max Guardians of the Vale, Merchants of Rivervale, and Priests of Mischief. Bandages cover the merchants and guardians. Goblins cover the priests.",
+      "factions": [
+        { "name": "Guardians of the Vale", "url": "https://eqlwiki.com/Guardians_of_the_Vale" },
+        { "name": "Merchants of Rivervale", "url": "https://eqlwiki.com/Merchants_of_Rivervale" },
+        { "name": "Priests of Mischief", "url": "https://eqlwiki.com/Priests_of_Mischief" }
+      ],
+      "handIns": [
+        { "quest": "Bandages for Honeybugger", "npc": "Joogl Honeybugger", "zone": "Misty Thicket", "item": "Bandage", "hits": "Merchants of Rivervale +5, Guardians of the Vale +5. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Halfling" },
+        { "quest": "Jillin's Stew", "npc": "Blinza Toepopal, then Deputy Lowmot", "zone": "Rivervale", "item": "Carrot Stew", "hits": "Guardians of the Vale +5, Merchants of Rivervale +5", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Halfling" },
+        { "quest": "Cleric Supplies", "npc": "Beek Guinders", "zone": "Rivervale", "item": "Black Wolf Skin, Ruined Wolf Pelt, Berries", "hits": "Priests of Mischief +5, Guardians of the Vale +5. Slower than goblins.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Halfling" }
+      ],
+      "mobs": [
+        { "name": "Pickclaw and Runnyeye goblins", "zone": "Runnyeye", "hits": "Guardians of the Vale +5 and Priests of Mischief +5 per kill. About 400 kills.", "url": "https://eqlwiki.com/Runnyeye" }
+      ],
+      "steps": [
+        { "id": "bandages", "text": "Turn bandages in to Joogl Honeybugger." },
+        { "id": "goblins", "text": "Kill goblins in Runnyeye until Priests of Mischief is maxed." }
+      ]
+    },
+    {
+      "id": "high-elf",
+      "name": "High Elf",
+      "url": "https://eqlwiki.com/High_Elf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#High_Elf",
+      "summary": "Max Keepers of the Art, Merchants of Felwithe, and Clerics of Tunare. Muffins, white wine, and bat wings split the three factions.",
+      "factions": [
+        { "name": "Keepers of the Art", "url": "https://eqlwiki.com/Keepers_of_the_Art" },
+        { "name": "Merchants of Felwithe", "url": "https://eqlwiki.com/Merchants_of_Felwithe" },
+        { "name": "Clerics of Tunare", "url": "https://eqlwiki.com/Clerics_of_Tunare" }
+      ],
+      "handIns": [
+        { "quest": "Muffin for Pandos", "npc": "Pandos Flintside", "zone": "West Freeport", "item": "Muffin", "hits": "Clerics of Tunare +5. About 400 muffins from Pincia Brownloe.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#High_Elf" },
+        { "quest": "Hogcaller's Inn", "npc": "Lady Shae", "zone": "West Freeport", "item": "White Wine", "hits": "Merchants of Felwithe +5. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#High_Elf" },
+        { "quest": "Bat Wings", "npc": "Niola Impholder", "zone": "South Felwithe", "item": "Bat Wing", "hits": "Keepers of the Art +5 per four wings. Needs indifferent. About 1600 wings.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#High_Elf" }
+      ],
+      "mobs": [
+        { "name": "The Dead", "zone": "Neriak and elsewhere", "hits": "Keepers of the Art on the kill. The guide prefers bat wings.", "url": "https://eqlwiki.com/The_Dead" }
+      ],
+      "steps": [
+        { "id": "muffins", "text": "Give muffins to Pandos Flintside for Clerics of Tunare." },
+        { "id": "wine", "text": "Give white wine to Lady Shae for Merchants of Felwithe." },
+        { "id": "wings", "text": "Give bat wings to Niola Impholder for Keepers of the Art." }
+      ]
+    },
+    {
+      "id": "human-freeport",
+      "name": "Human (Freeport)",
+      "url": "https://eqlwiki.com/Human",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Freeport)",
+      "summary": "Max Coalition of Tradefolk, Freeport Militia, and Knights of Truth. Tonics raise coalition and knights. Notes to Sir Lucan raise the militia and spend some knight faction.",
+      "factions": [
+        { "name": "Coalition of Tradefolk", "url": "https://eqlwiki.com/Coalition_of_Tradefolk" },
+        { "name": "The Freeport Militia", "url": "https://eqlwiki.com/Freeport_Militia" },
+        { "name": "Knights of Truth", "url": "https://eqlwiki.com/Knights_of_Truth" }
+      ],
+      "handIns": [
+        { "quest": "Tonics for Groflah", "npc": "Groflah Steadirt", "zone": "East Freeport", "item": "Tumpy Tonic", "hits": "Coalition of Tradefolk +10, Knights of Truth +10. He spawns at the dock bar at night. About 110 tonics.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Freeport)" },
+        { "quest": "Message Intercept", "npc": "Sir Lucan D'Lere", "zone": "West Freeport", "item": "A Note", "hits": "Freeport Militia +25, Knights of Truth -2. About 42 notes.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Freeport)" },
+        { "quest": "Note for Janam", "npc": "Harkin Duskfoot and Janam Rekish", "zone": "Freeport", "item": "Note to Janam", "hits": "Coalition of Tradefolk +20 on the return to Harkin", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Freeport)" }
+      ],
+      "mobs": [
+        { "name": "Duggin Scumber", "zone": "West Commonlands", "hits": "Spawned by giving Mojax Hikspin a Bottle of Milk. The kill drops A Note and hits Knights of Truth +5, Freeport Militia -2.", "url": "https://eqlwiki.com/West_Commonlands" }
+      ],
+      "steps": [
+        { "id": "groflah", "text": "Turn Tumpy Tonics in to Groflah Steadirt." },
+        { "id": "lucan", "text": "Spawn and kill Duggin Scumber, then give the notes to Sir Lucan D'Lere." }
+      ]
+    },
+    {
+      "id": "human-qeynos",
+      "name": "Human (Qeynos)",
+      "url": "https://eqlwiki.com/Human",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Qeynos)",
+      "summary": "Max Merchants of Qeynos, Guards of Qeynos, and Corrupt Qeynos Guards. Brandy and Honey Mead pull those three in opposite directions, so mix them.",
+      "factions": [
+        { "name": "Merchants of Qeynos", "url": "https://eqlwiki.com/Merchants_of_Qeynos" },
+        { "name": "Guards of Qeynos", "url": "https://eqlwiki.com/Guards_of_Qeynos" },
+        { "name": "Corrupt Qeynos Guards", "url": "https://eqlwiki.com/Corrupt_Qeynos_Guards" }
+      ],
+      "handIns": [
+        { "quest": "Rohand's Brandy", "npc": "Captain Rohand", "zone": "Ocean of Tears", "item": "Brandy", "hits": "Merchants of Qeynos +25, Guards of Qeynos +5. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Qeynos)" },
+        { "quest": "Honey Mead for Trumpy", "npc": "Trumpy Irontoe", "zone": "South Qeynos", "item": "Honey Mead", "hits": "Corrupt Qeynos Guards +5, Merchants of Qeynos -1, Guards of Qeynos -1 per four mead. About 1600.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Qeynos)" },
+        { "quest": "The Crate", "npc": "Guard Weleth, then Nesiff Tallaherd", "zone": "North Qeynos / South Qeynos", "item": "Crate of Defective Arrows", "hits": "Merchants of Qeynos +5. Needs guards above indifferent.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Human_(Qeynos)" }
+      ],
+      "mobs": [],
+      "steps": [
+        { "id": "brandy", "text": "Give brandy to Captain Rohand." },
+        { "id": "mead", "text": "Give honey mead to Trumpy Irontoe and top the merchants and guards back up with brandy." }
+      ]
+    },
+    {
+      "id": "iksar",
+      "name": "Iksar",
+      "url": "https://eqlwiki.com/Iksar",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Iksar",
+      "summary": "Max New Sebilisian Expedition only. Metal Bits stop working around amiable. High quality ore finishes it.",
+      "factions": [
+        { "name": "New Sebilisian Expedition", "url": "https://eqlwiki.com/New_Sebilisian_Expedition" }
+      ],
+      "handIns": [
+        { "quest": "Metal Bits", "npc": "Crusader Iktra", "zone": "Northern Desert of Ro", "item": "Metal Bits", "hits": "New Sebilisian Expedition +5 per four bits. Stops around amiable.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Iksar" },
+        { "quest": "High Quality Ore", "npc": "Crusader Iktra", "zone": "Northern Desert of Ro", "item": "Small Piece of High Quality Ore", "hits": "New Sebilisian Expedition +10. A small brick is +15 and costs more.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Iksar" }
+      ],
+      "mobs": [
+        { "name": "Goblins", "zone": "Solusek's Eye and Permafrost", "hits": "Bricks of ore and fine steel weapons to break down", "url": "https://eqlwiki.com/Solusek%27s_Eye" },
+        { "name": "Highpass and High Keep guards", "zone": "Highpass Hold", "hits": "A Fine Steel Short Sword each. Fix faction with the Inert Potion quest if needed.", "url": "https://eqlwiki.com/Highpass_Hold" }
+      ],
+      "steps": [
+        { "id": "bits", "text": "Trade Metal Bits to Crusader Iktra until the quest stops." },
+        { "id": "ore", "text": "Trade Small Pieces of High Quality Ore until New Sebilisian Expedition is +2000." }
+      ]
+    },
+    {
+      "id": "ogre",
+      "name": "Ogre",
+      "url": "https://eqlwiki.com/Ogre",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Ogre",
+      "summary": "Max Oggok Guards, Clurg, and Merchants of Oggok. The guide warns this is very slow: baked muffins, crated, then an innkeeper in Oggok or The Feerrott.",
+      "factions": [
+        { "name": "Oggok Guards", "url": "https://eqlwiki.com/Oggok_Guards" },
+        { "name": "Clurg", "url": "https://eqlwiki.com/Clurg" },
+        { "name": "Merchants of Oggok", "url": "https://eqlwiki.com/Merchants_of_Oggok" }
+      ],
+      "handIns": [
+        { "quest": "Oggok Fresh Baked Muffin", "npc": "Gretta Mottle, then an innkeeper", "zone": "South Kaladim / Oggok or The Feerrott", "item": "Muffin, then Muffin Crate", "hits": "Merchants of Oggok +5, Oggok Guards +5, Clurg +5 per crate. About 400 crates, baked muffins only.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Ogre" },
+        { "quest": "Stein of Moggok", "npc": "Clurg", "zone": "Oggok", "item": "Barkeep Compendium", "hits": "Clurg +50 and Oggok Guards +50. A long combine chain. Does not finish Merchants of Oggok.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Ogre" }
+      ],
+      "mobs": [
+        { "name": "Sporali", "zone": "RunnyEye", "hits": "Bag of the Bread Loaves, a rare extra for the same three factions", "url": "https://eqlwiki.com/Runnyeye" },
+        { "name": "Bixies", "zone": "Western Plains of Karana and nearby", "hits": "Honeycomb for the Stein of Moggok chain", "url": "https://eqlwiki.com/Western_Plains_of_Karana" }
+      ],
+      "steps": [
+        { "id": "muffins", "text": "Bake muffins, say bake muffins to Gretta Mottle, crate them, and turn the crates in to an Oggok or Feerrott innkeeper." }
+      ]
+    },
+    {
+      "id": "troll",
+      "name": "Troll",
+      "url": "https://eqlwiki.com/Troll",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Troll",
+      "summary": "Max Da Bashers, Grobb Merchants, and Dark Ones. Deathfist belts cover Dark Ones. Grub lockers cover the bashers and merchants.",
+      "factions": [
+        { "name": "Da Bashers", "url": "https://eqlwiki.com/Da_Bashers" },
+        { "name": "Grobb Merchants", "url": "https://eqlwiki.com/Grobb_Merchants" },
+        { "name": "Dark Ones", "url": "https://eqlwiki.com/Dark_Ones" }
+      ],
+      "handIns": [
+        { "quest": "More Help for Innoruuk", "npc": "Bregna", "zone": "Grobb", "item": "Deathfist Slashed Belt", "hits": "Dark Ones +5. About 400 belts.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Troll" },
+        { "quest": "Nerbilik's Grub Locker", "npc": "The Gobbler, then Nerbilik", "zone": "Neriak Foreign Quarter / Ocean of Tears", "item": "Grub Locker", "hits": "Da Bashers +10, Grobb Merchants +5", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Troll" },
+        { "quest": "Majik Power", "npc": "Kaglari", "zone": "Grobb", "item": "Bone Chip and Froglok Tadpole Flesh", "hits": "Dark Ones +5 for two of each. An alternative to belts.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Troll" }
+      ],
+      "mobs": [
+        { "name": "Deathfist orcs", "zone": "East Commonlands and West Commonlands", "hits": "Deathfist Slashed Belt. The guide expects about 2000 kills.", "url": "https://eqlwiki.com/East_Commonlands" }
+      ],
+      "steps": [
+        { "id": "belts", "text": "Turn Deathfist Slashed Belts in to Bregna." },
+        { "id": "grub", "text": "Say grub locker to The Gobbler, then give the lockers to Nerbilik." }
+      ]
+    },
+    {
+      "id": "kerran",
+      "name": "Kerran",
+      "url": "https://eqlwiki.com/Kerran",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Kerran",
+      "summary": "Complete Aid the Kerrans of Kerra Isle. The guide marks this page as still being filled in. Kerra Isle faction is not one of the +2000 unlock factions, but kobolds in The Warrens raise it so the quest NPCs will talk.",
+      "factions": [
+        { "name": "Kerra Isle", "url": "https://eqlwiki.com/Kerra_Isle", "optional": true }
+      ],
+      "handIns": [
+        { "quest": "Aid the Kerrans of Kerra Isle", "npc": "Any class guildmaster", "zone": "Kerra Isle", "item": "Task", "hits": "Hail a class guildmaster to take the task, then finish the sub-tasks on the island.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Kerran" }
+      ],
+      "mobs": [
+        { "name": "Kobolds", "zone": "The Warrens", "hits": "Kerra Isle faction was added to these kills.", "url": "https://eqlwiki.com/The_Warrens" }
+      ],
+      "steps": [
+        { "id": "hail", "text": "Hail any class guildmaster in Kerra Isle and take Aid the Kerrans of Kerra Isle." },
+        { "id": "feskr", "text": "Aid Feskr Drinkmaker (Feskr's Supplies)." },
+        { "id": "urkath", "text": "Aid Urkath Greyface (Skunk Scent Gland)." },
+        { "id": "tseq", "text": "Aid the Kerran tseq (Heretic's Toy)." },
+        { "id": "feren", "text": "Aid Feren (Razortooth)." },
+        { "id": "roary", "text": "Aid Roary Fishpouncer (Fish Dinner)." },
+        { "id": "ailix", "text": "Aid Ailix (The Luck of Ailix)." },
+        { "id": "shazda", "text": "Aid Shazda Asad (First and Second Test of Kejaar)." },
+        { "id": "thalith", "text": "Aid Thalith Mamluk (Fang Tooth)." },
+        { "id": "errrak", "text": "Aid Errrak Thickshank (Health Potion)." },
+        { "id": "sharr", "text": "Aid The Kerran Sha'rr (Something is Wrrrong and This Means Warrr)." }
+      ]
+    },
+    {
+      "id": "wood-elf",
+      "name": "Wood Elf",
+      "url": "https://eqlwiki.com/Wood_Elf",
+      "guideUrl": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Wood_Elf",
+      "summary": "Max Emerald Warriors, Soldiers of Tunare, and Kelethin Merchants. The same West Freeport muffins and white wine used for High Elf cover this.",
+      "factions": [
+        { "name": "Emerald Warriors", "url": "https://eqlwiki.com/Emerald_Warriors" },
+        { "name": "Soldiers of Tunare", "url": "https://eqlwiki.com/Soldiers_of_Tunare" },
+        { "name": "Merchants of Kelethin", "url": "https://eqlwiki.com/Merchants_of_Kelethin" }
+      ],
+      "handIns": [
+        { "quest": "Muffin for Pandos", "npc": "Pandos Flintside", "zone": "West Freeport", "item": "Muffin", "hits": "Soldiers of Tunare +5. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Wood_Elf" },
+        { "quest": "Hogcaller's Inn", "npc": "Lady Shae", "zone": "West Freeport", "item": "White Wine", "hits": "Emerald Warriors +5, Kelethin Merchants +5. About 400.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Wood_Elf" },
+        { "quest": "Shark Meat", "npc": "Kelethin merchants quest", "zone": "Kelethin", "item": "Shark Meat", "hits": "Emerald Warriors +40 and Kelethin Merchants +5 per four. The guide does not recommend the farm.", "url": "https://eqlwiki.com/User:Alanna/Alanna%27s_Race_Unlock_Guide#Wood_Elf" }
+      ],
+      "mobs": [
+        { "name": "Sharks", "zone": "Ocean of Tears and nearby water", "hits": "Shark Meat. About 6800 kills if you skip the wine.", "url": "https://eqlwiki.com/Ocean_of_Tears" }
+      ],
+      "steps": [
+        { "id": "muffins", "text": "Give muffins to Pandos Flintside for Soldiers of Tunare." },
+        { "id": "wine", "text": "Give white wine to Lady Shae for Emerald Warriors and Kelethin Merchants." }
+      ]
+    }
+  ]
+}

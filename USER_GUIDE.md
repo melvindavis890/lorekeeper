@@ -68,6 +68,14 @@ Epic quest steps for your classes, with the next step at the top and a "You have
 
 The **Plane of Sky** section lists every class's Sky tests and matches their required items against your inventory. Your classes are the default filter, and the list can be sorted by closest to done. Hover an item to see where it drops and its stats.
 
+**Kunark keys** lists the Old Sebilis key and the Veeshan's Peak key. Looting a required item ticks that step when the log line matches the item name. **Mark done** and **Mark not done** still work. Marking a step not done holds the automatic tick off.
+
+### Quests
+**Tracked** is the quests you pin. **Current zone** follows the zone in the log. **Browser** searches the wiki quest index by name, zone, quest giver, and item. Pin a quest to watch it. Looting a listed item ticks that item. Velious-era quests stay out of the idle list until you include them or search for them.
+
+### Exaltations
+Plans Focus, Click, Worn, and Proc exaltations for the three classes you are using. A suggestion is kept only when every class can still wear the item. Socketed exaltations, the augmentation keyring, and bags come from `/outputfile inventory`. Each pick is **Already socketed**, **Owned (socket now)**, or **Go get**, with a wiki link for the source. Save a named build, keep a chase list, or reset to current gear. Ornamentation is cosmetic and is not ranked.
+
 ### Inventory
 Your latest inventory export: worn slots (expand one to see its augments), bags, bank, and other groups. Search with **Find an item**, or filter by area. Click an item name to open its wiki page when one exists. Items used by an epic step carry a small badge.
 
@@ -76,6 +84,11 @@ Drops, sales, depot moves, and collection turn-ins, with where each item went an
 
 ### Raids
 Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is counted from "has been slain" lines. The heading counts main bosses, and a slain log name that two targets share counts once. Raid mini-bosses are listed under their zone with their own count. Each target shows the highest instance tier cleared, the kill count, and the last kill date. A zone matches on its display name, its short name, or the name shown in `/who`. Those last two are often the same word. Oasis of Marr is one that is not: `/who` shows `marr`, and the short name is `oasis`.
+
+**This week** locks a tier when you have a kill since the weekly reset. The reset defaults to Tuesday at 7:00 in your local time. Change the day and time on the raid page. **Open this week** and **Locked this week** filter the list. Press a tier to mark it done or to clear it. A manual mark lasts until the next reset.
+
+### Races
+Seventeen race unlocks. Each required faction has a bar from -2000 to +2000. Hand-ins and faction-raising mobs are listed with wiki links. Type a faction value, mark a step, or mark the race unlocked. A log line such as "Your faction standing with Merchants of Halas has been adjusted by 10." moves the bar unless you have typed a value for that faction. **Use log** clears that override. An achievement line that names the race marks it unlocked unless you have marked it yourself.
 
 ### Alerts
 See section 5.
@@ -165,6 +178,6 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 
 ## 12. Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Lorekeeper shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
 - **Disclaimer.** Lorekeeper is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is not affiliated with or endorsed by Daybreak.

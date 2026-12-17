@@ -1,3 +1,4 @@
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "../src/main/windowLife"
 
@@ -20,9 +21,15 @@ describe("window close", () => {
     expect(planOverlayClose({ quitting: false, closingForApp: true })).toEqual({ hide: false })
   })
 
-  it("resolves a relative user-data path and keeps an absolute one", () => {
-    expect(resolveUserDataPath("profiles/rah", "/tmp")).toBe("/tmp/profiles/rah")
-    expect(resolveUserDataPath("/abs/data", "/tmp")).toBe("/abs/data")
+  it("resolves a relative user-data path on Windows and on POSIX", () => {
+    expect(resolveUserDataPath("profiles/rah", "/tmp", path.posix.resolve)).toBe("/tmp/profiles/rah")
+    expect(resolveUserDataPath("/abs/data", "/tmp", path.posix.resolve)).toBe("/abs/data")
+    expect(resolveUserDataPath("profiles\\rah", "C:\\tmp", path.win32.resolve)).toBe("C:\\tmp\\profiles\\rah")
+    expect(resolveUserDataPath("D:\\abs\\data", "C:\\tmp", path.win32.resolve)).toBe("D:\\abs\\data")
+    const from = path.resolve("user-data-root")
+    expect(resolveUserDataPath("profiles/rah", from)).toBe(path.resolve(from, "profiles/rah"))
+    const absolute = path.resolve(from, "abs-data")
+    expect(resolveUserDataPath(absolute, from)).toBe(absolute)
   })
 
   it("focuses the main window when a second launch arrives", () => {
