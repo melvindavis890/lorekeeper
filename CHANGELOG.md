@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.1
+
+- An overlay closed with Alt+F4 can be opened again from the sidebar or the tray.
+- Creating an alert from a log line scrolls the draft into view and focuses it.
+- One raid kill counts once in the heading when two targets share a log name, and the same kill is not counted again when older history is merged.
+- Raid mini-bosses are listed under their raid. The heading counts main bosses.
+- An alert made from a log line keeps a thousands separator in one group, and an empty line is refused.
+- Alerts fire on the first lines of a log that was rotated, replaced, or truncated while Lorekeeper is running.
+- A settings field with the wrong type falls back to its default. A damaged settings file shows a one-time notice and keeps the old file as settings.json.bak.
+- Update checks name a GitHub rate limit, compare versions such as 1.1, and explain an offline or unreadable response.
+- Update downloads are limited to this repository's GitHub release files.
+- Patch Notes says it could not reach the site, instead of showing a resolver error.
+- Preview says so when no speech voice is installed, and a saved voice that is not installed is marked once the voice list is known.
+- A log named eqlog_Name_server.txt keeps the character before the first underscore when the server name has more.
+- A relative --user-data path is resolved before Electron sees it.
+- The Windows build does not publish a GitHub release by itself. Checksum files end with a newline.

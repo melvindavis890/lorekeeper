@@ -10,6 +10,8 @@ describe("voice fallback", () => {
     expect(resolveVoice(null, "Microsoft Zira", ["Microsoft Zira"])).toEqual({ voice: "Microsoft Zira", missing: false })
     expect(resolveVoice(null, "", ["Microsoft Zira"])).toEqual({ voice: null, missing: false })
     expect(resolveVoice("Microsoft David", "", []).missing).toBe(false)
+    expect(resolveVoice("Microsoft Zira Desktop", "", [], true)).toEqual({ voice: null, missing: true })
+    expect(resolveVoice(null, "", [], true)).toEqual({ voice: null, missing: false })
   })
 
   it("drops a voice name that cannot be stored", () => {

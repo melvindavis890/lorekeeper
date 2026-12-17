@@ -255,11 +255,11 @@ export function stageLineAlert(line: string): AlertRule {
 export function createAlertFromLine(line: string): AlertRule {
   const body = logBody(line)
   let groups = 0
-  const pattern = !body
+  const pattern = !body.trim()
     ? ""
-    : escapeRegExp(body).replace(/\d+/g, () => {
+    : escapeRegExp(body).replace(/\d{1,3}(?:,\d{3})+|\d+/g, () => {
         groups += 1
-        return "(\\d+)"
+        return "([\\d,]+)"
       })
   const speech = groups > 0 ? "Log match. {1}" : "Log match."
   const short = body.length > 42 ? `${body.slice(0, 42)}…` : body
@@ -405,12 +405,17 @@ export function sanitizeRules(input: unknown): AlertRule[] | null {
   if (!Array.isArray(input)) return null
   const out: AlertRule[] = []
   const ids = new Set<string>()
+  let invalid = 0
   for (const row of input) {
     const rule = coerceRule(row)
-    if (!rule || ids.has(rule.id)) continue
+    if (!rule || ids.has(rule.id)) {
+      invalid += 1
+      continue
+    }
     ids.add(rule.id)
     out.push(rule)
   }
+  if (!out.length && invalid > 0) return null
   return out
 }
 
@@ -493,6 +498,7 @@ function triggerCaps(trigger: AlertTrigger, ctx: AlertContext): Record<string, s
       return { text: ctx.body }
     }
     case "regex": {
+      if (!trigger.pattern.trim()) return null
       const re = compile(trigger.pattern)
       if (!re) return null
       const found = re.exec(ctx.body.slice(0, 500))
@@ -561,8 +567,8 @@ function coerceTrigger(input: unknown): AlertTrigger | null {
       if (!isCommonCode(row.code)) return null
       return { type: "common", code: row.code }
     case "regex": {
-      if (typeof row.pattern !== "string" || row.pattern.length > 240) return null
-      if (row.pattern && !compile(row.pattern)) return null
+      if (typeof row.pattern !== "string" || row.pattern.length > 240 || !row.pattern.trim()) return null
+      if (!compile(row.pattern)) return null
       return { type: "regex", pattern: row.pattern }
     }
     default:

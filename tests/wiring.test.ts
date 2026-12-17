@@ -21,7 +21,7 @@ describe("alert wiring", () => {
     expect(heard[0]).toMatch(/goblin hits YOU for 42/)
     expect(rule.enabled).toBe(true)
     expect(rule.trigger).toMatchObject({ type: "regex" })
-    if (rule.trigger.type === "regex") expect(rule.trigger.pattern).toContain("(\\d+)")
+    if (rule.trigger.type === "regex") expect(rule.trigger.pattern).toContain("([\\d,]+)")
     expect(rule.speech).toBe("Log match. {1}")
   })
 

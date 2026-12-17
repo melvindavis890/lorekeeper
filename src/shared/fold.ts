@@ -2,7 +2,7 @@ import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark }
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
-import { knownRaidName, type RaidMention, type ZoneMark } from "./raids"
+import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
 import { describeZone, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
@@ -249,6 +249,7 @@ export class Session {
   alerts: string[] = []
   zoneMarks: ZoneMark[] = []
   raidMentions: RaidMention[] = []
+  private raidSeen = new Set<string>()
   levelMarks: LevelMark[] = []
   aaMarks: AaMark[] = []
   casts = new Set<string>()
@@ -354,9 +355,31 @@ export class Session {
     if (!this.stance && slice.stance) this.stance = slice.stance
     if (!this.invocation && slice.invocation) this.invocation = slice.invocation
     if (slice.zoneMarks?.length) this.zoneMarks = [...slice.zoneMarks, ...this.zoneMarks]
-    if (slice.raidMentions?.length) this.raidMentions = [...slice.raidMentions, ...this.raidMentions]
+    if (slice.raidMentions?.length) {
+      const older: RaidMention[] = []
+      for (const mark of slice.raidMentions) {
+        if (this.takeRaidMention(mark)) older.push(mark)
+      }
+      if (older.length) {
+        this.raidMentions = [...older, ...this.raidMentions]
+        this.trimRaidMentions()
+      }
+    }
     if (slice.levelMarks?.length) this.levelMarks = [...slice.levelMarks, ...this.levelMarks]
     if (slice.aaMarks?.length) this.aaMarks = [...slice.aaMarks, ...this.aaMarks]
+  }
+
+  private takeRaidMention(mark: RaidMention): boolean {
+    const key = `${raidKey(mark.victim)}|${mark.t}`
+    if (this.raidSeen.has(key)) return false
+    this.raidSeen.add(key)
+    return true
+  }
+
+  private trimRaidMentions() {
+    if (this.raidMentions.length <= 8000) return
+    const dropped = this.raidMentions.splice(0, this.raidMentions.length - 8000)
+    for (const mark of dropped) this.raidSeen.delete(`${raidKey(mark.victim)}|${mark.t}`)
   }
 
   private notProcs: Set<string>
@@ -502,8 +525,11 @@ export class Session {
         this.pendingXp = null
       }
       if (ev.t && knownRaidName(ev.victim)) {
-        this.raidMentions.push({ t: ev.t, victim: ev.victim })
-        if (this.raidMentions.length > 8000) this.raidMentions.splice(0, this.raidMentions.length - 8000)
+        const mark = { t: ev.t, victim: ev.victim }
+        if (this.takeRaidMention(mark)) {
+          this.raidMentions.push(mark)
+          this.trimRaidMentions()
+        }
       }
       return
     }

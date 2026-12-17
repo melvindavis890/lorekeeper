@@ -42,6 +42,7 @@ export interface RaidTarget {
   wikiDisplayName: string | null
   /** Log line counts from the research file. The board does not read this. */
   logEvidence: unknown
+  role: "boss" | "mini"
 }
 
 export interface RaidRow {
@@ -59,6 +60,8 @@ export interface RaidRow {
   ambiguous: boolean
   wikiUrl: string
   level: string
+  logName: string
+  role: "boss" | "mini"
 }
 
 export interface RaidZoneGroup {
@@ -76,6 +79,8 @@ export interface RaidBoard {
   note: string
   defeated: number
   total: number
+  miniDefeated: number
+  miniTotal: number
   groups: RaidEraGroup[]
 }
 
@@ -128,6 +133,13 @@ export function zonesMatch(targetZone: string, zoneBase: string | null): boolean
   return zonesEquivalent(targetZone, zoneBase)
 }
 
+/** How many different slain log names have at least one kill. Shared names count once. */
+export function slainNameCount(rows: { logName: string; kills: number }[]): number {
+  const names = new Set<string>()
+  for (const row of rows) if (row.kills > 0) names.add(raidKey(row.logName))
+  return names.size
+}
+
 export function formatKillDate(t: number): string {
   if (!t) return ""
   const date = new Date(t)
@@ -144,7 +156,11 @@ export function hitsFromTimeline(zones: ZoneMark[], mentions: RaidMention[]): Ra
   let index = 0
   let current: ZoneMark | null = null
   const map = new Map<string, RaidKillHit>()
+  const seen = new Set<string>()
   for (const mention of ordered) {
+    const once = `${raidKey(mention.victim)}|${mention.t}`
+    if (seen.has(once)) continue
+    seen.add(once)
     while (index < orderedZones.length && orderedZones[index].t <= mention.t) {
       current = orderedZones[index]
       index++
@@ -188,6 +204,7 @@ export function raidTargetsFromJson(json: unknown): { targets: RaidTarget[]; cre
       zone_who_name?: string | null
       wiki_display_name?: string
       log_evidence?: unknown
+      raid_role?: string
     }[]
   }
   const targets: RaidTarget[] = []
@@ -214,7 +231,8 @@ export function raidTargetsFromJson(json: unknown): { targets: RaidTarget[]; cre
       zoneShortName,
       zoneWhoName,
       wikiDisplayName: typeof row.wiki_display_name === "string" ? row.wiki_display_name : null,
-      logEvidence: row.log_evidence ?? null
+      logEvidence: row.log_evidence ?? null,
+      role: row.raid_role === "raid mini-boss" ? "mini" : "boss"
     })
   }
   return {
@@ -270,7 +288,9 @@ export function raidBoard(targets: RaidTarget[], hits: RaidKillHit[], credit: st
       shared: (byName.get(raidKey(target.logName)) || []).length > 1,
       ambiguous: Boolean(row?.ambiguous),
       wikiUrl: target.wikiUrl,
-      level: target.level
+      level: target.level,
+      logName: target.logName,
+      role: target.role
     }
   })
   const eraOrder = ["Classic", "Rulers of Kunark"]
@@ -283,15 +303,22 @@ export function raidBoard(targets: RaidTarget[], hits: RaidKillHit[], credit: st
       era,
       zones: zoneNames.map((zone) => ({
         zone,
-        targets: inEra.filter((row) => row.zone === zone).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+        targets: inEra.filter((row) => row.zone === zone).sort((a, b) => {
+          if (a.role !== b.role) return a.role === "mini" ? 1 : -1
+          return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+        })
       }))
     })
   }
+  const bosses = rows.filter((row) => row.role !== "mini")
+  const minis = rows.filter((row) => row.role === "mini")
   return {
     credit,
     note,
-    defeated: rows.filter((row) => row.kills > 0).length,
-    total: rows.length,
+    defeated: slainNameCount(bosses),
+    total: bosses.length,
+    miniDefeated: slainNameCount(minis),
+    miniTotal: minis.length,
     groups
   }
 }

@@ -31,18 +31,20 @@
       ]
     },
     "counts": {
-      "raid_targets": 45,
+      "raid_targets": 58,
       "log_verified_log_names": 2,
       "excluded_out_of_era": 31,
       "raid_encounters_category_total": 75,
-      "zone_short_names_missing": 0
+      "zone_short_names_missing": 0,
+      "raid_mini_bosses_added": 13
     },
     "v2_notes": [
       "Zone short names for Kunark zones and Plane of Mischief filled from the \"Name in /who:\" field of each EQL wiki zone page. \"Burning Woods\" redirects to \"Burning Wood\".",
       "The /who name matched the Zone_short_names short name for most classic zones checked, but not all (Oasis of Marr), so these values are the wiki /who name.",
       "Plane of Mischief zone page is categorized Velious Era on the wiki; Bristlebane remains included as in v1.",
       "log_name checked against the wiki infobox \"name\" field on every raid page; all matched v1 values.",
-      "log_evidence lists log line types containing the name. Only slain lines or lines where the NPC acts/is acted on (combat, spells, emotes, says) count as verification. Faction lines and player chat do not."
+      "log_evidence lists log line types containing the name. Only slain lines or lines where the NPC acts/is acted on (combat, spells, emotes, says) count as verification. Faction lines and player chat do not.",
+      "Raid re-scan: zone \"Raid Instance\" sections on the EQL wiki list raid mini-bosses not in Category:Raid Encounters. Added 3 from Nagafen's Lair and 10 from Plane of Hate, marked raid_role = raid mini-boss. No other raid lists (Kunark raid page, Raids navigation) were found; \"Raids\" redirects to Category:Raid Encounters."
     ]
   },
   "raid_targets": [
@@ -962,6 +964,331 @@
       "zone_short_name_source": "https://eqlwiki.com/Karnor%27s_Castle (infobox \"Name in /who:\")",
       "wiki_display_name": "Drusella Sathir",
       "log_evidence": {}
+    },
+    {
+      "name": "King Tranix",
+      "wiki_page": "King Tranix",
+      "zone": "Nagafen's Lair",
+      "zone_short_name": "soldungb",
+      "level_on_wiki": "52",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/King_Tranix",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "King Tranix",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (-1552, -385)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Nagafen%27s_Lair (Raid Boss NPCs list and raid map of the Nagafen's Lair Raid Instance section; its drops are under \"Mini Boss Drops\"). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Nagafen%27s_Lair#Raid_Instance",
+        "https://eqlwiki.com/King_Tranix"
+      ],
+      "wiki_display_name": "King Tranix",
+      "log_evidence": {}
+    },
+    {
+      "name": "Magus Rokyl",
+      "wiki_page": "Magus Rokyl",
+      "zone": "Nagafen's Lair",
+      "zone_short_name": "soldungb",
+      "level_on_wiki": "51",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Magus_Rokyl",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Magus Rokyl",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (-1449, -825)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Nagafen%27s_Lair (Raid Boss NPCs list (as \"Magi Rokyl\") and raid map (\"Magus Rokyl\") of the Nagafen's Lair Raid Instance section; drops under \"Mini Boss Drops\"). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Nagafen%27s_Lair#Raid_Instance",
+        "https://eqlwiki.com/Magus_Rokyl"
+      ],
+      "wiki_display_name": "Magus Rokyl",
+      "log_evidence": {}
+    },
+    {
+      "name": "Warlord Skarlon",
+      "wiki_page": "Warlord Skarlon",
+      "zone": "Nagafen's Lair",
+      "zone_short_name": "soldungb",
+      "level_on_wiki": "53",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Warlord_Skarlon",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Warlord Skarlon",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 20% @ (-1451, -359)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Nagafen%27s_Lair (Raid Boss NPCs list and raid map of the Nagafen's Lair Raid Instance section; drops under \"Mini Boss Drops\"). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Nagafen%27s_Lair#Raid_Instance",
+        "https://eqlwiki.com/Warlord_Skarlon"
+      ],
+      "wiki_display_name": "Warlord Skarlon",
+      "log_evidence": {}
+    },
+    {
+      "name": "Ashenbone Broodmaster",
+      "wiki_page": "Ashenbone Broodmaster",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Ashenbone_Broodmaster",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Ashenbone Broodmaster",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: (-1, -263)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Ashenbone_Broodmaster"
+      ],
+      "wiki_display_name": "Ashenbone Broodmaster",
+      "log_evidence": {}
+    },
+    {
+      "name": "Avatar of Abhorrence",
+      "wiki_page": "Avatar of Abhorrence",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "58",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Avatar_of_Abhorrence",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Avatar of Abhorrence",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: (-117, -65, 50) - Upstairs of Cathedral on 1st level",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Avatar_of_Abhorrence"
+      ],
+      "wiki_display_name": "Avatar of Abhorrence",
+      "log_evidence": {}
+    },
+    {
+      "name": "Coercer T`vala",
+      "wiki_page": "Coercer T`vala",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Coercer_T`vala",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Coercer T`vala",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (-36, -328)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Coercer_T`vala"
+      ],
+      "wiki_display_name": "Coercer T`vala",
+      "log_evidence": {}
+    },
+    {
+      "name": "Grandmaster R`Tal",
+      "wiki_page": "Grandmaster R`Tal",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Grandmaster_R`Tal",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Grandmaster R`Tal",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: Always @ (-64, -452) 2nd Floor",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Grandmaster_R`Tal"
+      ],
+      "wiki_display_name": "Grandmaster R`Tal",
+      "log_evidence": {}
+    },
+    {
+      "name": "High Priest M`kari",
+      "wiki_page": "High Priest M`kari",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "58",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Hate Era)",
+      "wiki_url": "https://eqlwiki.com/High_Priest_M`kari",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "High Priest M`kari",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: (-72, 317, 4)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/High_Priest_M`kari"
+      ],
+      "wiki_display_name": "High Priest M`kari",
+      "log_evidence": {}
+    },
+    {
+      "name": "Lord of Ire",
+      "wiki_page": "Lord of Ire",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Lord_of_Ire",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Lord of Ire",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: -352, -165 1st floor",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Lord_of_Ire"
+      ],
+      "wiki_display_name": "Lord of Ire",
+      "log_evidence": {}
+    },
+    {
+      "name": "Lord of Loathing",
+      "wiki_page": "Lord of Loathing",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "55",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Hate Era)",
+      "wiki_url": "https://eqlwiki.com/Lord_of_Loathing",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Lord of Loathing",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (344, 227)",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Lord_of_Loathing"
+      ],
+      "wiki_display_name": "Lord of Loathing",
+      "log_evidence": {}
+    },
+    {
+      "name": "Magi P`Tasa",
+      "wiki_page": "Magi P`Tasa",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Magi_P`Tasa",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Magi P`Tasa",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: (-371, -164) Upstairs",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Magi_P`Tasa"
+      ],
+      "wiki_display_name": "Magi P`Tasa",
+      "log_evidence": {}
+    },
+    {
+      "name": "Master of Spite",
+      "wiki_page": "Master of Spite",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Master_of_Spite",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Master of Spite",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (199, -445) 2nd Floor",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Master_of_Spite"
+      ],
+      "wiki_display_name": "Master of Spite",
+      "log_evidence": {}
+    },
+    {
+      "name": "Mistress of Scorn",
+      "wiki_page": "Mistress of Scorn",
+      "zone": "Plane of Hate",
+      "zone_short_name": "hateplane",
+      "level_on_wiki": "56",
+      "in_raid_encounters_category": false,
+      "wiki_era_status": "in era (no Out of Era banner on rendered page; era categories: Classic Era)",
+      "wiki_url": "https://eqlwiki.com/Mistress_of_Scorn",
+      "zone_short_name_source": "https://eqlwiki.com/Zone_short_names",
+      "log_name": "Mistress of Scorn",
+      "log_name_status": "inferred (wiki infobox name; not seen in the owner log tail)",
+      "notes": [
+        "Wiki location field: 100% @ (-136, -181) 2nd Floor",
+        "Added in raid re-scan: listed as a raid mini-boss on https://eqlwiki.com/Plane_of_Hate (Mini Boss NPCs list and raid map of the Plane of Hate Raid Instance section). Not in Category:Raid Encounters.",
+        "Role: raid mini-boss (per zone raid section), not the zone's main raid boss."
+      ],
+      "raid_role": "raid mini-boss",
+      "added_source": [
+        "https://eqlwiki.com/Plane_of_Hate#Raid_Instance",
+        "https://eqlwiki.com/Mistress_of_Scorn"
+      ],
+      "wiki_display_name": "Mistress of Scorn",
+      "log_evidence": {}
     }
   ],
   "excluded_out_of_era": [
@@ -1461,5 +1788,623 @@
         "Wiki location field: 100% @ (1799, -1333)"
       ]
     }
-  ]
+  ],
+  "log_kill_rescan": {
+    "log_file": "/workspace/eql-logs/eqlog_Rahh_freeport_last20MB.txt (tail of the full log)",
+    "first_timestamp": "Sun Dec 13 18:34:11 2026 (line 1 is a partial line without timestamp; first complete line is line 2)",
+    "last_timestamp": "Wed Dec 16 15:50:36 2026",
+    "slain_lines_has_been_slain_by": 698,
+    "slain_lines_you_have_slain": 527,
+    "distinct_slain_npcs": 324,
+    "distinct_slain_npcs_that_are_raid_targets": 1,
+    "raid_targets_seen_slain": [
+      "Trakanon"
+    ],
+    "named_mob_candidates_not_raid_targets": [
+      {
+        "npc": "Froggy",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Froggy",
+        "wiki_level": "52",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Sebilite guardian",
+        "slain_lines": 1,
+        "zones_in_log": null,
+        "wiki_page": "Sebilite Guardian",
+        "wiki_level": "53",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Crypt caretaker",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Crypt Caretaker",
+        "wiki_level": "53",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Imperial Crypt Guardian",
+        "slain_lines": 6,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Imperial Crypt Guardian",
+        "wiki_level": "53",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 0
+      },
+      {
+        "npc": "Hierophant Prime Grekal",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Hierophant Prime Grekal",
+        "wiki_level": "55",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Baron Yosig",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Baron Yosig",
+        "wiki_level": "55",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Blood of chottal",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Blood of chottal",
+        "wiki_level": "55",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 5
+      },
+      {
+        "npc": "Emperor Chottal",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Emperor Chottal",
+        "wiki_level": "60",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 7
+      },
+      {
+        "npc": "Frenzied pox scarab",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Frenzied pox scarab",
+        "wiki_level": "50",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 5
+      },
+      {
+        "npc": "Gruplinort",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "The Ruins of Sebilis 4 (Refined)"
+        ],
+        "wiki_page": "Gruplinort",
+        "wiki_level": "53",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Brogg",
+        "slain_lines": 1,
+        "zones_in_log": null,
+        "wiki_page": "Brogg",
+        "wiki_level": "55",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Watch Sergeant Riz`oul",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Chardok 4 (Refined)"
+        ],
+        "wiki_page": "Watch Sergeant Riz`oul",
+        "wiki_level": "52",
+        "wiki_zone": "Chardok",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Observer Aq`touz",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Chardok 4 (Refined)"
+        ],
+        "wiki_page": "Observer Aq`touz",
+        "wiki_level": "52",
+        "wiki_zone": "Chardok",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Ravener",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "Kaesora 4 (Refined)"
+        ],
+        "wiki_page": "Ravener",
+        "wiki_level": "33",
+        "wiki_zone": "Kaesora",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Warder of Xalgoz",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kaesora 4 (Refined)"
+        ],
+        "wiki_page": "Warder of Xalgoz",
+        "wiki_level": "34-36",
+        "wiki_zone": "Kaesora",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Xalgoz",
+        "slain_lines": 3,
+        "zones_in_log": [
+          "Kaesora 4 (Refined)"
+        ],
+        "wiki_page": "Xalgoz",
+        "wiki_level": "40",
+        "wiki_zone": "Kaesora",
+        "wiki_named_mob": true,
+        "loot_lines": 10
+      },
+      {
+        "npc": "Enraged ravener",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kaesora 4 (Refined)"
+        ],
+        "wiki_page": "Enraged ravener",
+        "wiki_level": "36",
+        "wiki_zone": "Kaesora",
+        "wiki_named_mob": true,
+        "loot_lines": 7
+      },
+      {
+        "npc": "Overseer Dlubish",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "The Mines of Nurga 4 (Refined)",
+          "The Temple of Droga 4 (Refined)"
+        ],
+        "wiki_page": "Overseer Dlubish",
+        "wiki_level": "29",
+        "wiki_zone": "Mines of Nurga",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Chief RokGus",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The Temple of Droga 4 (Refined)"
+        ],
+        "wiki_page": "Chief RokGus",
+        "wiki_level": "38",
+        "wiki_zone": "Temple of Droga",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Soothsayer Dregzak",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The Temple of Droga 4 (Refined)"
+        ],
+        "wiki_page": "Soothsayer Dregzak",
+        "wiki_level": "35",
+        "wiki_zone": "Temple of Droga",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Erollisi bloodthorn",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The Emerald Jungle"
+        ],
+        "wiki_page": "Erollisi Bloodthorn",
+        "wiki_level": "40-41",
+        "wiki_zone": "Emerald Jungle",
+        "wiki_named_mob": true,
+        "loot_lines": 0
+      },
+      {
+        "npc": "Greater spurbone",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The Emerald Jungle"
+        ],
+        "wiki_page": "Greater Spurbone",
+        "wiki_level": "36-40",
+        "wiki_zone": "DreadlandsEmerald JungleCity of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 0
+      },
+      {
+        "npc": "Ravenous War Bone Skeleton",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Ravenous War Bone Skeleton",
+        "wiki_level": "49",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Plaguebone Warlord",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Plaguebone Warlord",
+        "wiki_level": "48",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Dread Wraith",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Dread Wraith",
+        "wiki_level": "49",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Captain of the Guard",
+        "slain_lines": 4,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Captain of the Guard",
+        "wiki_level": "33",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 32
+      },
+      {
+        "npc": "Terror Wraith",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Terror Wraith",
+        "wiki_level": "49",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Gyrating Green Slime",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Gyrating Green Slime",
+        "wiki_level": "49",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Mighty Golem",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Mighty Golem",
+        "wiki_level": "49",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Neh`Ashiir",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The City of Mist 4 (Refined)"
+        ],
+        "wiki_page": "Neh`Ashiir",
+        "wiki_level": "54",
+        "wiki_zone": "City of Mist",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Cauldronboil",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Cauldronboil",
+        "wiki_level": "49",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Shellara Ebbhunter",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Shellara Ebbhunter",
+        "wiki_level": "46",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 0
+      },
+      {
+        "npc": "Estrella of Gloomwater",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Estrella of Gloomwater",
+        "wiki_level": "51",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Coralyn Kelpmaiden",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Coralyn Kelpmaiden",
+        "wiki_level": "46",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Undertow",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Undertow",
+        "wiki_level": "49",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Cauldronbubble",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Kedge Keep 4 (Refined)"
+        ],
+        "wiki_page": "Cauldronbubble",
+        "wiki_level": "49",
+        "wiki_zone": "Kedge Keep",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Captain Rottgrime",
+        "slain_lines": 2,
+        "zones_in_log": [
+          "Karnor's Castle 2 (Adaptive)",
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Captain Rottgrime",
+        "wiki_level": "55",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 4
+      },
+      {
+        "npc": "Sabretooth tigress",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Trakanon's Teeth"
+        ],
+        "wiki_page": "Sabretooth Tigress",
+        "wiki_level": "30-34",
+        "wiki_zone": "The Overthere , Trakanon's Teeth",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Sebilite juggernaut",
+        "slain_lines": 6,
+        "zones_in_log": [
+          "The Ruins of Sebilis - Solo 4 (Refined)"
+        ],
+        "wiki_page": "Sebilite Juggernaut",
+        "wiki_level": "57",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 21
+      },
+      {
+        "npc": "Tolapumj",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "The Ruins of Sebilis - Solo 4 (Refined)"
+        ],
+        "wiki_page": "Tolapumj",
+        "wiki_level": "60",
+        "wiki_zone": "Old Sebilis",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      },
+      {
+        "npc": "Caller of Sathir",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Caller of Sathir",
+        "wiki_level": "47 - 48",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Construct of Sathir",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Construct of Sathir",
+        "wiki_level": "52",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 3
+      },
+      {
+        "npc": "Hangnail",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Hangnail",
+        "wiki_level": "50",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Sentry of Sathir",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Sentry of Sathir",
+        "wiki_level": "46",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Undead jailer",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Undead Jailer",
+        "wiki_level": "51",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 1
+      },
+      {
+        "npc": "Knight of Sathir",
+        "slain_lines": 1,
+        "zones_in_log": [
+          "Karnor's Castle 4 (Refined)"
+        ],
+        "wiki_page": "Knight of Sathir",
+        "wiki_level": "51",
+        "wiki_zone": "Karnor's Castle",
+        "wiki_named_mob": true,
+        "loot_lines": 2
+      }
+    ],
+    "slain_names_without_wiki_page": [
+      "froglok repairer",
+      "A fallen monk",
+      "an Iksar necromancer",
+      "skeletal crusader",
+      "A Di`Zok Underling",
+      "a Di`Zok Underling",
+      "a Chokidai Watchdog",
+      "a Di`Zok Soldier",
+      "a Di`Zok Revealer",
+      "A Di`Zok Soldier",
+      "frenzied strathbone",
+      "Rahh`s warder",
+      "a tome keeper",
+      "Hungered ravener",
+      "An iksar spectre",
+      "hungered ravener",
+      "A challenging goblin",
+      "A victorious goblin",
+      "A rebellious goblin",
+      "a greater spurbone",
+      "Veker",
+      "A greater spurbone",
+      "A plaguebone skeleton",
+      "a spurbone skeleton",
+      "A gyrating goo",
+      "a gyrating goo",
+      "Jabobtik",
+      "Jantik",
+      "Lantik",
+      "Jonn",
+      "Kabtik",
+      "Jasektik",
+      "Goneker",
+      "Garobn",
+      "Kiber",
+      "Kaber",
+      "Kasann",
+      "Lonartik",
+      "Garer",
+      "Vectron",
+      "Labobtik",
+      "Xober",
+      "Vaseker",
+      "Genann",
+      "strathbone runelord",
+      "An Iksar necromancer",
+      "Spectral curate",
+      "Skeletal berserker",
+      "Skeletal caretaker",
+      "spectral curate"
+    ],
+    "note": "Named mobs killed in instance zones (D2/D4 etc.) such as Emperor Chottal, Tolapumj, Xalgoz, Neh`Ashiir and Kedge/Karnor named are wiki Named Mobs, not wiki raid encounters, so they were not added. Capitalized one-word slain names in The City of Mist with no wiki page are group members/players.",
+    "candidates_file": "raw/log_kill_candidates.json"
+  }
 }

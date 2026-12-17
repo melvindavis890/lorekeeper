@@ -19,7 +19,8 @@ const ui = {
   shareId: null as string | null,
   heard: -1,
   seenDraft: null as string | null,
-  formError: ""
+  formError: "",
+  speechNote: ""
 }
 
 const SOUND_URL: Record<AlertSoundId, string> = {
@@ -50,13 +51,27 @@ export function playPending(snap: Snapshot) {
 
 let onVoices: (() => void) | null = null
 let voicesHooked = false
+let voiceCatalogReady = false
+
+export function editorScrollTop(current: number, editorTopInView: number, pad = 12): number {
+  return Math.max(0, Math.round(current + editorTopInView - pad))
+}
 
 export function watchVoices(refresh?: () => void) {
   if (refresh) onVoices = refresh
   const synth = window.speechSynthesis
   if (!synth || voicesHooked) return
   voicesHooked = true
-  synth.addEventListener("voiceschanged", () => onVoices?.())
+  const note = () => {
+    if (voiceNames().length > 0) voiceCatalogReady = true
+    onVoices?.()
+  }
+  synth.addEventListener("voiceschanged", note)
+  if (voiceNames().length > 0) voiceCatalogReady = true
+  else window.setTimeout(() => {
+    voiceCatalogReady = true
+    onVoices?.()
+  }, 600)
 }
 
 function voiceNames(): string[] {
@@ -169,7 +184,7 @@ function intro(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
 function speechPicker(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   const grid = el("div", "speech-grid")
   const names = voiceNames()
-  const saved = resolveVoice(null, s.speech.voice, names)
+  const saved = resolveVoice(null, s.speech.voice, names, voiceCatalogReady || names.length > 0)
   grid.append(field("Default voice", voiceSelect("alert-voice", s.speech.voice, names, (voice) => {
     send({ type: "set-speech", voice, rate: s.speech.rate, pitch: s.speech.pitch })
   })))
@@ -195,8 +210,16 @@ function speechPicker(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   grid.append(preview)
   const wrap = el("div", "stack")
   wrap.append(grid)
+  if (ui.speechNote) {
+    const note = el("p", "banner warn", ui.speechNote)
+    note.id = "speech-note"
+    wrap.append(note)
+  } else if (voiceCatalogReady && names.length === 0) {
+    wrap.append(el("p", "faint", "No speech voices are installed on this computer."))
+  }
   if (saved.missing && s.speech.voice) {
-    wrap.append(el("p", "faint", `${s.speech.voice} is not installed on this computer. Lorekeeper is using the system voice.`))
+    const extra = names.length === 0 ? " No speech voices are installed." : " Lorekeeper is using the system voice."
+    wrap.append(el("p", "faint", `${s.speech.voice} is not installed on this computer.${extra}`))
   }
   return wrap
 }
@@ -235,7 +258,7 @@ function ruleRow(rule: AlertRule, s: Snapshot, send: (cmd: Command) => void): HT
   const name = el("div", "")
   name.append(el("b", "", rule.name))
   name.append(el("p", "faint", ruleBlurb(rule)))
-  if (rule.voice && resolveVoice(rule.voice, "", voiceNames()).missing) {
+  if (rule.voice && resolveVoice(rule.voice, "", voiceNames(), voiceCatalogReady || voiceNames().length > 0).missing) {
     name.append(el("p", "faint", `${rule.voice} is not installed. This rule uses the system voice.`))
   }
   const buttons = el("div", "row")
@@ -432,7 +455,12 @@ function save(draft: AlertRule, send: (cmd: Command) => void) {
     renderSoon()
     return
   }
-  if (draft.trigger.type === "regex" && draft.trigger.pattern && !patternOk(draft.trigger.pattern)) {
+  if (draft.trigger.type === "regex" && !draft.trigger.pattern.trim()) {
+    ui.formError = "That line is empty. Use a log line with some text."
+    renderSoon()
+    return
+  }
+  if (draft.trigger.type === "regex" && !patternOk(draft.trigger.pattern)) {
     ui.formError = "That pattern is not a valid regular expression."
     renderSoon()
     return
@@ -487,15 +515,25 @@ function perform(play: AlertPlay, speech: SpeechPrefs) {
     audio.volume = volume
     void audio.play().catch(() => undefined)
   }
-  if ((play.action === "speech" || play.action === "both") && play.speech && "speechSynthesis" in window) {
+  if ((play.action === "speech" || play.action === "both") && play.speech) {
     const prefs = speech || { voice: "", rate: 1, pitch: 1 }
+    const names = voiceNames()
+    if (!("speechSynthesis" in window) || names.length === 0) {
+      ui.speechNote = "No speech voices are installed on this computer."
+      renderSoon()
+      return
+    }
     const synth = window.speechSynthesis
+    if (ui.speechNote) {
+      ui.speechNote = ""
+      renderSoon()
+    }
     synth.cancel()
     const utter = new SpeechSynthesisUtterance(play.speech)
     utter.volume = volume
     utter.rate = clampSpeechRate(play.rate ?? prefs.rate)
     utter.pitch = clampPitch(prefs.pitch)
-    const chosen = resolveVoice(play.voice, prefs.voice, voiceNames())
+    const chosen = resolveVoice(play.voice, prefs.voice, names, true)
     if (chosen.voice) {
       const found = synth.getVoices().find((voice) => voice.name === chosen.voice)
       if (found) utter.voice = found
@@ -524,7 +562,7 @@ function ruleVoiceFields(draft: AlertRule): HTMLElement {
   if (draft.rate != null) {
     rateWrap.append(speechSlider("Rule rate", "alert-rule-rate", draft.rate, (rate) => patch({ rate })))
   }
-  if (draft.voice && resolveVoice(draft.voice, "", names).missing) {
+  if (draft.voice && resolveVoice(draft.voice, "", names, voiceCatalogReady || names.length > 0).missing) {
     rateWrap.append(el("p", "faint", `${draft.voice} is not installed. This rule uses the system voice.`))
   }
   grid.append(rateWrap)

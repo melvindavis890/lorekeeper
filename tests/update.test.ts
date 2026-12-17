@@ -4,8 +4,9 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { overlayStacking, payloadOk, schemaAccepts } from "../src/shared/dataSync"
 import type { SpellFile } from "../src/shared/loadout"
+import { friendlySiteError } from "../src/main/patches"
 import { checksumMatches, interpretRelease, outcomeFromFailure, parseSha256File, shouldCheckForUpdate, allowedUpdateUrl, sha256Of } from "../src/shared/update"
-import { APP_VERSION, UPDATE_INTERVAL_MS } from "../src/shared/version"
+import { APP_VERSION, UPDATE_INTERVAL_MS, isNewerVersion } from "../src/shared/version"
 import { refreshWikiCache } from "../src/main/dataRefresh"
 import { updateTarget, windowsInstallScript, windowsSwapScript } from "../src/main/updater"
 
@@ -13,7 +14,9 @@ describe("versions", () => {
   it("matches package.json", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string }
     expect(pkg.version).toBe(APP_VERSION)
-    expect(APP_VERSION).toBe("1.0.0")
+    expect(APP_VERSION).toBe("1.0.1")
+    const pkgScripts = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: { "dist:win": string } }
+    expect(pkgScripts.scripts["dist:win"]).toContain("--publish never")
   })
 })
 
@@ -31,9 +34,16 @@ describe("update checks", () => {
 
   it("compares versions and stays quiet when nothing is newer", () => {
     expect(interpretRelease(404, "")).toEqual({ status: "none", release: null })
-    expect(interpretRelease(403, "").status).toBe("offline")
-    expect(interpretRelease(429, "").status).toBe("offline")
-    expect(interpretRelease(200, "not-json").status).toBe("offline")
+    expect(interpretRelease(403, "").status).toBe("limited")
+    expect(interpretRelease(429, "").detail).toMatch(/rate-limiting/)
+    expect(interpretRelease(200, "not-json").detail).toMatch(/could not be read/)
+    expect(interpretRelease(200, "null").detail).toMatch(/could not be read/)
+    expect(interpretRelease(200, JSON.stringify({ tag_name: "v9.0.0", assets: {} })).detail).toMatch(/release files/)
+    expect(isNewerVersion("1.1", "1.0.0")).toBe(true)
+    expect(isNewerVersion("v1.1", "1.0.0")).toBe(true)
+    expect(isNewerVersion("1.0.0", "1.1")).toBe(false)
+    expect(friendlySiteError("getaddrinfo EAI_AGAIN www.everquestlegends.com")).toBe("Couldn't reach everquestlegends.com.")
+    expect(friendlySiteError("notes.json is missing")).toBe("notes.json is missing")
     expect(interpretRelease(200, release("0.9.0")).status).toBe("current")
     expect(interpretRelease(200, release("1.0.0")).status).toBe("current")
     const newer = interpretRelease(200, release("1.2.0"))
@@ -78,6 +88,10 @@ describe("update checks", () => {
     expect(allowedUpdateUrl("https://evil.example/Lorekeeper.exe")).toBe(false)
     expect(allowedUpdateUrl("http://github.com/melvindavis890/lorekeeper/Lorekeeper.exe")).toBe(false)
     expect(allowedUpdateUrl("https://github.com/other/lorekeeper/Lorekeeper.exe")).toBe(false)
+    expect(allowedUpdateUrl("https://github.com/x/y/melvindavis890/lorekeeper/z")).toBe(false)
+    expect(allowedUpdateUrl("https://github.com/melvindavis890/lorekeeper/")).toBe(false)
+    expect(allowedUpdateUrl("https://api.github.com/repos/other/lorekeeper/releases/latest")).toBe(false)
+    expect(allowedUpdateUrl("https://raw.githubusercontent.com/melvindavis890/lorekeeper/main/data/spells.json")).toBe(true)
   })
 
   it("writes a helper that swaps the exe and can roll back", () => {
@@ -114,6 +128,8 @@ describe("update checks", () => {
     const workflow = readFileSync(".github/workflows/release.yml", "utf8")
     expect(workflow).toContain("Lorekeeper-Setup.exe")
     expect(workflow).toContain("Lorekeeper.exe.sha256")
+    expect(workflow).toContain("CC BY-SA 4.0")
+    expect(workflow).not.toContain("-NoNewline")
   })
 })
 

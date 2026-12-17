@@ -38,8 +38,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Lorekeeper-Setup.exe was not built." }
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
           $setupHash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
-          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
-          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper-Setup.exe.sha256" -Value "$setupHash  Lorekeeper-Setup.exe"
+          Set-Content -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
+          Set-Content -Encoding ascii -Path "release/Lorekeeper-Setup.exe.sha256" -Value "$setupHash  Lorekeeper-Setup.exe"
 
       - name: Publish the GitHub Release
         env:

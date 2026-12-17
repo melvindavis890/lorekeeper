@@ -50,13 +50,13 @@ export interface ResolvedVoice {
 
 /**
  * `wanted` is a rule override. `fallback` is the saved default ("" = system).
- * An empty installed list means the catalog has not arrived yet, so a saved
- * name is kept and not called missing.
+ * An empty installed list means the catalog has not arrived yet, unless
+ * `catalogReady` says the computer has finished reporting its voices.
  */
-export function resolveVoice(wanted: string | null, fallback: string, installed: readonly string[]): ResolvedVoice {
+export function resolveVoice(wanted: string | null, fallback: string, installed: readonly string[], catalogReady = false): ResolvedVoice {
   const name = (wanted && wanted.trim()) || fallback.trim()
   if (!name) return { voice: null, missing: false }
-  if (installed.length === 0) return { voice: name, missing: false }
   if (installed.some((row) => row === name)) return { voice: name, missing: false }
+  if (installed.length === 0 && !catalogReady) return { voice: name, missing: false }
   return { voice: null, missing: true }
 }

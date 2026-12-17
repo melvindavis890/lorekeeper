@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { performance } from "node:perf_hooks"
@@ -10,7 +10,8 @@ import { MAX_LOG_LINE, takeCompleteLines } from "../src/shared/logRead"
 import { parseLine } from "../src/shared/parse"
 import { interpretRelease, outcomeFromFailure, sha256Of } from "../src/shared/update"
 import { writeCrash, crashLogPath } from "../src/main/crashLog"
-import { Host } from "../src/main/host"
+import { Host, parseLogName } from "../src/main/host"
+import { DEFAULT_LOG_DIR } from "../src/shared/view"
 import { ItemClient } from "../src/main/itemClient"
 import { acceptDownload, abortPartial, rollbackSwap } from "../src/main/updater"
 
@@ -220,7 +221,7 @@ describe("settings and updates", () => {
   })
 
   it("treats offline, rate limits, a bad checksum, and a partial download as a kept install", () => {
-    expect(interpretRelease(429, "").status).toBe("offline")
+    expect(interpretRelease(429, "").status).toBe("limited")
     expect(interpretRelease(503, "").status).toBe("offline")
     expect(outcomeFromFailure(new Error("connect ETIMEDOUT")).status).toBe("offline")
     const dir = mkdtempSync(path.join(tmpdir(), "lk-upd-"))
@@ -312,5 +313,85 @@ describe("bounds", () => {
     expect(note.name).toBe("A Giant Blood Sac")
     expect(note.quests.length).toBeGreaterThan(0)
     expect(maxLag).toBeLessThan(200)
+  })
+
+  it("reads a log name when the server contains underscores", () => {
+    expect(parseLogName("eqlog_Rahh_freeport.txt")).toEqual({ character: "Rahh", server: "freeport" })
+    expect(parseLogName("eqlog_Rahh_freeport_last20MB.txt")).toEqual({ character: "Rahh", server: "freeport_last20MB" })
+    expect(parseLogName("eqlog__freeport.txt")).toBeNull()
+  })
+
+  it("fires an alert when a truncate or a replace arrives with new lines", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-rot-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    writeFileSync(log, stamp("You say, 'hello there friend this is a long opening line'"))
+    const { host } = tempHost(log)
+    await host.start()
+    await host.whenIdle()
+    await host.command({
+      type: "save-alert",
+      rule: {
+        id: "qa-rotate",
+        name: "Rotate",
+        enabled: true,
+        trigger: { type: "regex", pattern: "QA-ROTATE-(\\d+)" },
+        action: "sound",
+        sound: "chime",
+        speech: "rotated {1}",
+        volume: 80,
+        cooldownSec: 0,
+        voice: null,
+        rate: null
+      }
+    })
+    writeFileSync(log, stamp("QA-ROTATE-77"))
+    await until(() => host.snapshot().alertTick.plays.some((play) => play.speech === "rotated 77"), 5000)
+    const replaced = path.join(dir, "next.txt")
+    writeFileSync(replaced, stamp("QA-ROTATE-88"))
+    renameSync(replaced, log)
+    await until(() => host.snapshot().alertTick.plays.some((play) => play.speech === "rotated 88"), 5000)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("coerces bad settings and shows a one-time notice when the file was unreadable", async () => {
+    const { dir, user, host } = tempHost()
+    host.close()
+    writeFileSync(path.join(user, "settings.json"), JSON.stringify({
+      buffWarnSec: "abc",
+      logDir: 5,
+      theme: "purple",
+      alertVolume: "nope",
+      alertRules: [{ id: "bad" }]
+    }))
+    const coerced = new Host({ userData: user, dataDir, network: false })
+    const snap = coerced.snapshot()
+    expect(snap.buffWarnSec).toBe(20)
+    expect(snap.logDir).toBe(DEFAULT_LOG_DIR)
+    expect(snap.theme).toBe("dark")
+    expect(snap.alertVolume).toBe(80)
+    expect(snap.alertRules.some((rule) => rule.id === "starter-charm-break")).toBe(true)
+    expect(snap.settingsNotice).toBeNull()
+    coerced.close()
+    writeFileSync(path.join(user, "settings.json"), "{not json")
+    const reset = new Host({ userData: user, dataDir, network: false })
+    expect(reset.snapshot().settingsNotice).toMatch(/settings\.json\.bak/)
+    expect(existsSync(path.join(user, "settings.json.bak"))).toBe(true)
+    await reset.command({ type: "dismiss-settings-notice" })
+    expect(reset.snapshot().settingsNotice).toBeNull()
+    reset.close()
+    const again = new Host({ userData: user, dataDir, network: false })
+    expect(again.snapshot().settingsNotice).toBeNull()
+    again.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("explains an offline update check", async () => {
+    const { dir, host } = tempHost()
+    await host.command({ type: "check-update" })
+    expect(host.snapshot().updateStatus).toBe("offline")
+    expect(host.snapshot().updateDetail).toMatch(/offline/)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
   })
 })
