@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
+import { editorScrollTop } from "../src/renderer/alertsView"
 import {
   applyRuleImport,
   createAlertFromLine,
   evaluateAlerts,
   fillTemplate,
   previewRuleImport,
+  sanitizeRules,
   starterRules,
   type AlertContext,
   type AlertRule
@@ -184,12 +186,23 @@ describe("regex captures", () => {
 
   it("builds a custom rule from a log line with the numbers generalized", () => {
     const rule = createAlertFromLine(stamp("Goblin hits YOU for 42 points of damage."))
-    expect(rule.trigger).toEqual({ type: "regex", pattern: "Goblin hits YOU for (\\d+) points of damage\\." })
+    expect(rule.trigger).toEqual({ type: "regex", pattern: "Goblin hits YOU for ([\\d,]+) points of damage\\." })
     expect(rule.speech).toBe("Log match. {1}")
     const plays = evaluateAlerts([rule], ctx({ body: "Goblin hits YOU for 1500 points of damage." }))
     expect(plays[0].speech).toBe("Log match. 1500")
     const both = createAlertFromLine("for 12 points (3).")
-    expect(both.trigger).toEqual({ type: "regex", pattern: "for (\\d+) points \\((\\d+)\\)\\." })
+    expect(both.trigger).toEqual({ type: "regex", pattern: "for ([\\d,]+) points \\(([\\d,]+)\\)\\." })
+    const money = createAlertFromLine("You receive 1,234 platinum.")
+    expect(money.trigger).toEqual({ type: "regex", pattern: "You receive ([\\d,]+) platinum\\." })
+    expect(evaluateAlerts([money], ctx({ body: "You receive 1,234 platinum." }))[0].speech).toBe("Log match. 1,234")
+    const empty = createAlertFromLine("")
+    expect(empty.trigger).toEqual({ type: "regex", pattern: "" })
+    expect(evaluateAlerts([empty], ctx({ body: "anything at all" }))).toEqual([])
+    expect(evaluateAlerts([createAlertFromLine("   ")], ctx({ body: "anything at all" }))).toEqual([])
+    expect(sanitizeRules([{ id: "nope" }])).toBeNull()
+    expect(sanitizeRules([])).toEqual([])
+    expect(editorScrollTop(1388, -730)).toBe(646)
+    expect(editorScrollTop(0, -20)).toBe(0)
   })
 
   it("ignores a broken pattern instead of throwing", () => {

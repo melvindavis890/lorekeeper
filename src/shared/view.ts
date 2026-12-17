@@ -101,6 +101,7 @@ export interface Snapshot {
   updateNotes: string | null
   updateDetail: string | null
   updateDismissed: boolean
+  settingsNotice: string | null
   zone: string
   zoneNote: string
   kunark: boolean
@@ -248,6 +249,7 @@ export type Command =
   | { type: "import-setup"; text: string }
   | { type: "restore-starter-alerts" }
   | { type: "lookup-item"; name: string }
+  | { type: "dismiss-settings-notice" }
 
 export interface ProcRuleInput {
   name: string

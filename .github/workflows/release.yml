@@ -38,8 +38,8 @@ jobs:
           if (-not (Test-Path $setup)) { throw "Lorekeeper-Setup.exe was not built." }
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
           $setupHash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
-          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
-          Set-Content -NoNewline -Encoding ascii -Path "release/Lorekeeper-Setup.exe.sha256" -Value "$setupHash  Lorekeeper-Setup.exe"
+          Set-Content -Encoding ascii -Path "release/Lorekeeper.exe.sha256" -Value "$hash  Lorekeeper.exe"
+          Set-Content -Encoding ascii -Path "release/Lorekeeper-Setup.exe.sha256" -Value "$setupHash  Lorekeeper-Setup.exe"
 
       - name: Publish the GitHub Release
         env:
@@ -47,8 +47,31 @@ jobs:
         shell: pwsh
         run: |
           @"
-          Lorekeeper ${{ github.ref_name }}
+          Lorekeeper ${{ github.ref_name }} is an unofficial log tracker and DPS meter for EverQuest Legends.
 
-          Lorekeeper.exe is the portable build. Lorekeeper-Setup.exe installs for the current user, without an administrator prompt, and adds Start menu and desktop shortcuts. Each file has a SHA256 checksum next to it.
+          ## Features
+
+          - Live log reading, a DPS meter, and fight breakdowns with a timeline, zone view, and an event log
+          - Procs, leveling (spells, loadouts, level and AA charts), epics, and Plane of Sky tests
+          - Inventory, loot with item tips, and Classic and Kunark raid tracking
+          - Sound and speech alerts, including a voice picker and paste-safe sharing
+          - Always-on-top damage and buff overlays, a character switcher, dark and light themes, and a system tray icon
+
+          ## Install
+
+          - Lorekeeper-Setup.exe installs for the current Windows user. It does not ask for an administrator password, and it adds Start menu and desktop shortcuts.
+          - Lorekeeper.exe is the portable build. Copy it anywhere and double-click it.
+
+          Each file has a matching .sha256 checksum. The Windows build is not code-signed. SmartScreen may say that Windows protected your PC. Choose More info, then Run anyway.
+
+          In game, type /log on. Lorekeeper follows the newest log in the EverQuest Legends Logs folder. Type /outputfile inventory so Epics, Plane of Sky, and Inventory can read your gear, and /who so it can confirm your classes.
+
+          ## Data credits
+
+          Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the EverQuest Legends Wiki (https://eqlwiki.com). That text is licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep those data files under that license.
+
+          ## Disclaimer
+
+          EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
           "@ | Set-Content -Encoding utf8 release-notes.txt
           gh release create "${{ github.ref_name }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 release/Lorekeeper-Setup.exe release/Lorekeeper-Setup.exe.sha256 --title "Lorekeeper ${{ github.ref_name }}" --notes-file release-notes.txt

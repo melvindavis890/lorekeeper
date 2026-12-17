@@ -6,6 +6,15 @@ import { delay, getText } from "./net"
 
 const LIST = "https://www.everquestlegends.com/patch-notes"
 const WIKI = "https://eqlwiki.com/api.php?action=parse&page=Patch_Notes&prop=wikitext&format=json"
+const SITE = "everquestlegends.com"
+
+const NETWORK_ERROR = /EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ECONNRESET|EHOSTUNREACH|getaddrinfo|socket hang up|fetch failed|network/i
+
+/** A down site should read as a sentence, not a resolver code. */
+export function friendlySiteError(message: string, site = SITE): string {
+  if (NETWORK_ERROR.test(message)) return `Couldn't reach ${site}.`
+  return message
+}
 
 export class PatchBook {
   cards: PatchView[] = []
@@ -48,13 +57,13 @@ export class PatchBook {
             startDateEpoch: row.startDateEpoch,
             isNew: false
           })
-          this.error = err instanceof Error ? err.message : "A patch note could not be fetched."
+          this.error = friendlySiteError(err instanceof Error ? err.message : "A patch note could not be fetched.")
         }
       }
       this.cards.sort((a, b) => b.startDateEpoch - a.startDateEpoch)
       this.write()
     } catch (err) {
-      const message = err instanceof Error ? err.message : "The patch list could not be read."
+      const message = friendlySiteError(err instanceof Error ? err.message : "The patch list could not be read.")
       if (!this.cards.length) {
         try {
           const raw = await getText(WIKI)

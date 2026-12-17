@@ -75,7 +75,7 @@ Your latest inventory export: worn slots (expand one to see its augments), bags,
 Drops, sales, depot moves, and collection turn-ins, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
 
 ### Raids
-Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is counted from "has been slain" lines. Each target shows the highest instance tier cleared, the kill count, and the last kill date. A zone matches on its display name, its short name, or the name shown in `/who`. Those last two are often the same word. Oasis of Marr is one that is not: `/who` shows `marr`, and the short name is `oasis`.
+Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is counted from "has been slain" lines. The heading counts main bosses, and a slain log name that two targets share counts once. Raid mini-bosses are listed under their zone with their own count. Each target shows the highest instance tier cleared, the kill count, and the last kill date. A zone matches on its display name, its short name, or the name shown in `/who`. Those last two are often the same word. Oasis of Marr is one that is not: `/who` shows `marr`, and the short name is `oasis`.
 
 ### Alerts
 See section 5.
@@ -117,10 +117,10 @@ Open **Alerts** to manage sound and speech alerts. Each rule listens to the log 
 ### Voice picker
 Spoken alerts use the voices installed on this PC, such as **Microsoft David** and **Microsoft Zira** on Windows. They sit at the top of the Alerts tab, under **Sounds and speech**:
 
-- **Default voice.** The blank choice is **System default**. The list comes from the voices on this computer and refreshes when Windows reports a new one. If no voices have loaded yet, Lorekeeper does not claim that a saved voice is missing.
+- **Default voice.** The blank choice is **System default**. The list comes from the voices on this computer and refreshes when Windows reports a new one. If the list has not loaded yet, Lorekeeper does not claim that a saved voice is missing. When this computer has no speech voice, Preview says so, and a saved voice is marked as not installed.
 - **Default rate.** 0.5× to 2.0×, in steps of 0.1×. The default is 1.0×.
 - **Pitch.** The same range, 0.5× to 2.0×, default 1.0×. Pitch is global. A single rule cannot override it.
-- **Preview** speaks "Lorekeeper. Charm broke."
+- **Preview** speaks "Lorekeeper. Charm broke." If no voice is installed, it says so on the page instead of staying silent.
 
 On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its own. **Use the default rate** keeps the global rate. Uncheck it to set **Rule rate**. If a saved voice is not installed, Lorekeeper uses the system voice and shows a short note. A share string keeps the voice name even on a PC that does not have it.
 

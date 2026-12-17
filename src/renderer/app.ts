@@ -6,6 +6,7 @@ import { flattenGear, type ContainerView, type GearItem, type WornSlotView } fro
 import type { ItemNote } from "../shared/itemUses"
 import { filterSky, sortSky } from "../shared/sky"
 import { CLASSES } from "../shared/spells"
+import { slainNameCount } from "../shared/raids"
 import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 import {
@@ -19,9 +20,10 @@ import {
 } from "./sections"
 import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
-import { mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
+import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 
 let snap: Snapshot | null = null
+let pendingAlertReveal = false
 let tab = "meter"
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
@@ -59,7 +61,10 @@ api?.onSnapshot((next) => {
     hoverName = null
   }
   snap = next
-  if (noteAlertDraft(next)) tab = "alerts"
+  if (noteAlertDraft(next)) {
+    tab = "alerts"
+    pendingAlertReveal = true
+  }
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
   render()
@@ -187,9 +192,22 @@ function render() {
   rendering = true
   root.replaceChildren(shell())
   rendering = false
+  const reveal = pendingAlertReveal
+  pendingAlertReveal = false
   const next = document.getElementById("main")
-  if (next) next.scrollTop = scroll
-  if (focus) {
+  if (next) {
+    next.scrollTop = scroll
+    if (reveal) {
+      const editor = document.getElementById("alert-editor")
+      if (editor) {
+        const delta = editor.getBoundingClientRect().top - next.getBoundingClientRect().top
+        next.scrollTop = editorScrollTop(next.scrollTop, delta)
+      }
+      const field = document.getElementById("alert-pattern")
+      if (field instanceof HTMLElement) field.focus()
+    }
+  }
+  if (focus && !reveal) {
     const field = document.getElementById(focus)
     if (
       field instanceof HTMLInputElement ||
@@ -211,6 +229,13 @@ function shell(): HTMLElement {
 
 function stage(): HTMLElement {
   const column = el("div", "stage")
+  if (snap?.settingsNotice) {
+    const banner = el("div", "banner warn")
+    banner.id = "settings-notice"
+    banner.append(el("p", "", snap.settingsNotice))
+    banner.append(button("Dismiss", () => send({ type: "dismiss-settings-notice" }), "ghost"))
+    column.append(banner)
+  }
   column.append(panel(), footer())
   return column
 }
@@ -1303,8 +1328,9 @@ function updateCard(s: Snapshot): HTMLElement {
   card.append(el("p", "faint", s.minimizeToTray
     ? "Closing the window hides Lorekeeper. The tray icon can show it again or quit."
     : "Closing the window quits Lorekeeper and closes the overlays."))
-  card.append(el("p", "faint", updateStatusLine(s)))
-  if (s.updateDetail) card.append(el("p", "", s.updateDetail))
+  const statusLine = updateStatusLine(s)
+  card.append(el("p", "faint", statusLine))
+  if (s.updateDetail && s.updateDetail !== statusLine) card.append(el("p", "", s.updateDetail))
   return card
 }
 
@@ -1337,7 +1363,8 @@ function updateStatusLine(s: Snapshot): string {
   if (s.updateStatus === "available" && s.updateVersion) return `Lorekeeper ${s.updateVersion} is available.`
   if (s.updateStatus === "current") return "You're on the latest release."
   if (s.updateStatus === "none") return "No release has been published yet."
-  if (s.updateStatus === "offline") return "GitHub didn't answer. Lorekeeper will try again later."
+  if (s.updateStatus === "limited") return "GitHub is rate-limiting update checks. Try again in a few minutes."
+  if (s.updateStatus === "offline") return "Could not check for updates."
   return "Lorekeeper checks GitHub for a newer release."
 }
 
@@ -1704,6 +1731,8 @@ function raids(s: Snapshot): HTMLElement {
   const head = el("section", "card raid-head")
   head.append(el("p", "kicker", "Raid targets"))
   head.append(el("h2", "", `${s.raids.defeated} / ${s.raids.total} defeated`))
+  if (s.raids.miniTotal > 0) head.append(el("p", "", `${s.raids.miniDefeated} / ${s.raids.miniTotal} mini-bosses`))
+  head.append(el("p", "faint", "The count above is main bosses. A slain log name that two targets share counts once. Mini-bosses are listed under their raid."))
   head.append(el("p", "faint", "Kunark zones come from the bundled zone list. Every other in-era target is grouped as Classic. Velious targets are not in this file."))
   if (s.raids.note) head.append(el("p", "faint", s.raids.note))
   if (s.raids.credit) head.append(el("p", "faint", s.raids.credit))
@@ -1717,9 +1746,18 @@ function raids(s: Snapshot): HTMLElement {
     block.append(el("h2", "", era.era))
     for (const zone of era.zones) {
       const card = el("article", "card")
-      const slain = zone.targets.filter((target) => target.kills > 0).length
-      card.append(el("p", "kicker", `${zone.zone} · ${slain} / ${zone.targets.length}`))
-      for (const target of zone.targets) card.append(raidRow(target))
+      const bosses = zone.targets.filter((target) => target.role !== "mini")
+      const minis = zone.targets.filter((target) => target.role === "mini")
+      const slain = slainNameCount(bosses)
+      const marked = bosses.filter((target) => target.kills > 0).length
+      const kicker = marked === slain ? `${zone.zone} · ${slain} / ${bosses.length}` : `${zone.zone} · ${slain} slain · ${bosses.length} targets`
+      card.append(el("p", "kicker", kicker))
+      for (const target of bosses) card.append(raidRow(target))
+      if (minis.length) {
+        const miniSlain = slainNameCount(minis)
+        card.append(el("p", "kicker", `Mini-bosses · ${miniSlain} / ${minis.length}`))
+        for (const target of minis) card.append(raidRow(target))
+      }
       block.append(card)
     }
     wrap.append(block)

@@ -4,7 +4,7 @@ import path from "node:path"
 import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
-import { focusTarget, planMainClose } from "./windowLife"
+import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command, Snapshot } from "../shared/view"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
@@ -18,7 +18,7 @@ const alertShots = arg("--alert-shots")
 const preview = arg("--preview")
 const trayShot = arg("--tray-shot")
 const userData = arg("--user-data")
-if (userData) app.setPath("userData", userData)
+if (userData) app.setPath("userData", resolveUserDataPath(userData))
 else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-alert-shots"))
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
 
@@ -64,20 +64,34 @@ app.whenReady().then(async () => {
   app.on("render-process-gone", (_event, _webContents, details) => noteCrash("render-process-gone", details.reason))
   app.on("child-process-gone", (_event, details) => noteCrash("child-process-gone", `${details.type} ${details.reason}`))
   const main = createMain()
-  const dps = createOverlay("dps", 360, 320)
-  const buffs = createOverlay("buffs", 320, 420)
-  const windows = [main, dps, buffs]
+  let dps = createOverlay("dps", 360, 320)
+  let buffs = createOverlay("buffs", 320, 420)
+  let allowOverlayClose = false
+  const liveOverlays = () => [dps, buffs]
+  const watchOverlay = (win: BrowserWindow) => {
+    win.on("close", (event) => {
+      if (!planOverlayClose({ quitting, closingForApp: allowOverlayClose }).hide) return
+      event.preventDefault()
+      for (const overlay of liveOverlays()) {
+        if (!overlay.isDestroyed()) overlay.hide()
+      }
+      host.overlays = false
+      paintTray()
+      send()
+    })
+  }
   const send = () => {
     const snapshot = host.snapshot()
-    const [mainWin, ...overlayWins] = windows
-    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send("snapshot", snapshot)
+    if (!main.isDestroyed()) main.webContents.send("snapshot", snapshot)
     // Overlays draw a few numbers and recent lines. The breakdown marks and a
     // full fight log stay on the main window so a long fight does not hitch the overlay.
     const thin = thinOverlaySnapshot(snapshot)
-    for (const win of overlayWins) {
+    for (const win of liveOverlays()) {
       if (!win.isDestroyed()) win.webContents.send("snapshot", thin)
     }
   }
+  watchOverlay(dps)
+  watchOverlay(buffs)
   host.onChange = send
   host.onQuit = () => app.quit()
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
@@ -122,15 +136,35 @@ app.whenReady().then(async () => {
   void host.start().catch((err) => {
     console.error(err)
   })
-  const overlayWindows = [dps, buffs]
+  const reviveOverlay = (panel: "dps" | "buffs", current: BrowserWindow) => {
+    if (!current.isDestroyed()) return current
+    const next = createOverlay(panel, panel === "dps" ? 360 : 320, panel === "dps" ? 320 : 420)
+    watchOverlay(next)
+    next.webContents.once("did-finish-load", () => send())
+    if (panel === "dps") dps = next
+    else buffs = next
+    return next
+  }
   const setOverlaysOpen = (open: boolean) => {
     host.overlays = open
-    for (const win of overlayWindows) {
+    const nextDps = open ? reviveOverlay("dps", dps) : dps
+    const nextBuffs = open ? reviveOverlay("buffs", buffs) : buffs
+    for (const win of [nextDps, nextBuffs]) {
       if (win.isDestroyed()) continue
-      if (open) win.show()
-      else win.hide()
+      if (open) {
+        if (win.isMinimized()) win.restore()
+        win.show()
+      } else win.hide()
     }
     paintTray()
+  }
+  const closeOverlayWindows = () => {
+    allowOverlayClose = true
+    try {
+      closeWindows(liveOverlays())
+    } finally {
+      allowOverlayClose = false
+    }
   }
   if (!host.overlays) setOverlaysOpen(false)
   main.on("close", (event) => {
@@ -140,11 +174,11 @@ app.whenReady().then(async () => {
       main.hide()
       return
     }
-    if (plan.closeOverlays) closeWindows(overlayWindows)
+    if (plan.closeOverlays) closeOverlayWindows()
   })
   app.on("before-quit", () => {
     quitting = true
-    closeWindows(overlayWindows)
+    closeOverlayWindows()
   })
   installTray(host, main, setOverlaysOpen)
   if (frameBenchSeconds > 0 && benchOut) {

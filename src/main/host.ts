@@ -136,6 +136,7 @@ export class Host {
     void this.itemClient.warmup()
   }
   private settings: Persisted
+  private settingsNotice: string | null = null
   private spells!: SpellFile
   private ranks!: RankIndex
   private guides!: EpicGuide[]
@@ -177,7 +178,7 @@ export class Host {
   private saveTimer: NodeJS.Timeout | null = null
   private settingsDirty = false
   private idleWait: (() => void)[] = []
-  private readQueued: "reset" | "tail" | null = null
+  private readQueued: "reset" | "live" | "tail" | null = null
   private watcher: ReturnType<typeof watch> | null = null
   private overrideInventory: string | null
   private catalog!: ProcCatalog
@@ -228,7 +229,9 @@ export class Host {
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
-    this.settings = loadSettings(path.join(opts.userData, "settings.json"))
+    const loaded = loadSettings(path.join(opts.userData, "settings.json"))
+    this.settings = loaded.settings
+    this.settingsNotice = loaded.notice
     this.overlays = this.settings.overlays
     this.maxRead = opts.maxRead && opts.maxRead > 0 ? Math.floor(opts.maxRead) : MAX_READ
     this.network = opts.network !== false
@@ -335,6 +338,7 @@ export class Host {
       updateNotes: this.updateRelease?.notes ?? null,
       updateDetail: this.updateDetail,
       updateDismissed: Boolean(this.updateRelease && this.settings.dismissedUpdate === this.updateRelease.version),
+      settingsNotice: this.settingsNotice,
       zone: zone ? zoneLabel(zone) : "No zone yet",
       zoneNote: zone ? [zone.kind === "unknown" ? "This zone is not in the bundled list." : zone.source, zone.note].filter(Boolean).join(" ") : "",
       kunark: zone?.kunark ?? false,
@@ -420,6 +424,9 @@ export class Host {
     switch (cmd.type) {
       case "theme":
         this.settings.theme = cmd.theme
+        break
+      case "dismiss-settings-notice":
+        this.settingsNotice = null
         break
       case "select-fight":
         this.pin = cmd.id === "live" ? null : cmd.id
@@ -671,7 +678,14 @@ export class Host {
   }
 
   private async checkForUpdates(manual: boolean) {
-    if (!this.network) return
+    if (!this.network) {
+      if (manual) {
+        this.updateStatus = "offline"
+        this.updateDetail = "Lorekeeper is offline, so it did not check for updates."
+        this.publish()
+      }
+      return
+    }
     const now = Date.now()
     if (!shouldCheckForUpdate({ enabled: this.settings.updateCheck, manual, lastCheckedAt: this.settings.updateCheckedAt, now })) return
     this.updateStatus = "checking"
@@ -690,13 +704,16 @@ export class Host {
   }
 
   private applyOutcome(outcome: UpdateOutcome) {
-    if (outcome.status === "offline" && this.updateRelease) {
+    if ((outcome.status === "offline" || outcome.status === "limited") && this.updateRelease) {
       this.updateStatus = "available"
+      if (outcome.detail) this.updateDetail = outcome.detail
       return
     }
     this.updateStatus = outcome.status
+    if (outcome.detail) this.updateDetail = outcome.detail
+    else if (outcome.status === "current" || outcome.status === "available" || outcome.status === "none") this.updateDetail = null
     if (outcome.release) this.updateRelease = outcome.release
-    else if (outcome.status !== "offline") this.updateRelease = null
+    else if (outcome.status !== "offline" && outcome.status !== "limited") this.updateRelease = null
   }
 
   private async refreshWiki() {
@@ -946,10 +963,15 @@ export class Host {
     this.publish()
   }
 
-  private async readFile(reset: boolean) {
+  private queueRead(kind: "reset" | "live" | "tail") {
+    const rank = { tail: 0, live: 1, reset: 2 }
+    if (!this.readQueued || rank[kind] >= rank[this.readQueued]) this.readQueued = kind
+  }
+
+  private async readFile(reset: boolean, alertOnReset = false) {
     if (this.closed) return
     if (this.reading) {
-      this.readQueued = reset ? "reset" : this.readQueued === "reset" ? "reset" : "tail"
+      this.queueRead(reset ? (alertOnReset ? "live" : "reset") : "tail")
       return
     }
     if (!this.logPath) {
@@ -980,7 +1002,7 @@ export class Host {
         delegated = true
         this.reading = false
         this.bindLog(true)
-        await this.readFile(true)
+        await this.readFile(true, this.alertsArmed)
         return
       }
       this.logKey = key
@@ -991,7 +1013,7 @@ export class Host {
         delegated = true
         this.reading = false
         this.bindLog(true)
-        await this.readFile(true)
+        await this.readFile(true, this.alertsArmed)
         return
       }
       if (start === 0 && this.pendingLine.length === 0 && st.size > this.maxRead) {
@@ -1005,7 +1027,7 @@ export class Host {
         this.wallAtLast = Date.now()
         return
       }
-      const alerting = !reset && this.alertsArmed
+      const alerting = this.alertsArmed && (!reset || alertOnReset)
       const fh = await open(this.logPath, "r")
       try {
         let pos = start
@@ -1051,7 +1073,9 @@ export class Host {
       this.publish()
       const queued = this.readQueued
       this.readQueued = null
-      if (queued) void this.readFile(queued === "reset")
+      if (queued === "reset") void this.readFile(true, false)
+      else if (queued === "live") void this.readFile(true, true)
+      else if (queued === "tail") void this.readFile(false)
       else if (historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb") void this.runHistory(historyFrom, gen)
     }
   }
@@ -1287,7 +1311,7 @@ export class Host {
         else if (st.size > this.offset) void this.readFile(false)
         else if (st.size < this.offset) {
           this.bindLog(true)
-          void this.readFile(true)
+          void this.readFile(true, this.alertsArmed)
         } else if (this.fileIsLive) this.publish()
       }
     }, 1000)
@@ -1777,9 +1801,9 @@ function stampTime(line: string): number {
   return m ? parseTimestamp(m[1]) : 0
 }
 
-function parseLogName(base: string): { character: string; server: string } | null {
-  const m = base.match(/^eqlog_(.+)_([^_]+)\.txt$/i)
-  if (!m) return null
+export function parseLogName(base: string): { character: string; server: string } | null {
+  const m = path.basename(base).match(/^eqlog_([^_]+)_([^.]+)\.txt$/i)
+  if (!m?.[1] || !m[2]) return null
   return { character: m[1], server: m[2] }
 }
 
@@ -1829,7 +1853,21 @@ function normalizeClass(input: string): string | null {
   return classByCode(input)?.name || CLASSES.find((c) => c.name.toLowerCase() === input.toLowerCase())?.name || null
 }
 
-function loadSettings(file: string): Persisted {
+const SETTINGS_NOTICE = "Your settings file could not be read, so Lorekeeper restored the defaults. The previous file was saved as settings.json.bak."
+
+function finiteOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value)
+  return null
+}
+
+function clampWarn(value: unknown, fallback: number): number {
+  const n = finiteOrNull(value)
+  if (n == null) return fallback
+  return Math.min(120, Math.max(5, Math.round(n)))
+}
+
+function loadSettings(file: string): { settings: Persisted; notice: string | null } {
   const base: Persisted = {
     theme: "dark",
     logDir: DEFAULT_LOG_DIR,
@@ -1860,12 +1898,25 @@ function loadSettings(file: string): Persisted {
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
+  const epicDone = raw.epicDone && typeof raw.epicDone === "object" && !Array.isArray(raw.epicDone) ? raw.epicDone : {}
   const settings: Persisted = {
     ...base,
-    ...raw,
     theme: raw.theme === "light" ? "light" : "dark",
+    logDir: typeof raw.logDir === "string" && raw.logDir.trim() ? raw.logDir : base.logDir,
+    logPath: typeof raw.logPath === "string" && raw.logPath.trim() ? raw.logPath : null,
+    followNewest: typeof raw.followNewest === "boolean" ? raw.followNewest : base.followNewest,
     classes: normalizeTrio(raw.classes) || base.classes,
     classSource: raw.classSource === "manual" ? "manual" : "auto",
+    loadoutMode: raw.loadoutMode === "group" ? "group" : "single",
+    groupRecipient: typeof raw.groupRecipient === "string" && raw.groupRecipient.trim() ? raw.groupRecipient : base.groupRecipient,
+    levelOverride: typeof raw.levelOverride === "number" && Number.isFinite(raw.levelOverride) ? raw.levelOverride : null,
+    keepScribed: raw.keepScribed === "kept" || raw.keepScribed === "rescribed" ? raw.keepScribed : "unknown",
+    buffWarnSec: clampWarn(raw.buffWarnSec, base.buffWarnSec),
+    lastSeenPatchEpoch: typeof raw.lastSeenPatchEpoch === "number" && Number.isFinite(raw.lastSeenPatchEpoch) ? raw.lastSeenPatchEpoch : null,
+    epicDone,
+    procRules: Array.isArray(raw.procRules) ? raw.procRules : [],
+    observed: Array.isArray(raw.observed) ? raw.observed : [],
+    overlays: typeof raw.overlays === "boolean" ? raw.overlays : base.overlays,
     history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
     updateCheck: raw.updateCheck === false ? false : true,
     updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
@@ -1886,7 +1937,7 @@ function loadSettings(file: string): Persisted {
       // Defaults stay in memory even if the reset cannot be written.
     }
   }
-  return settings
+  return { settings, notice: loaded.reset ? SETTINGS_NOTICE : null }
 }
 
 function readCharacters(value: unknown): Record<string, CharacterState> {

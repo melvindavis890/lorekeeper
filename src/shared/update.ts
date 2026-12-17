@@ -4,7 +4,7 @@ import { APP_VERSION, UPDATE_INTERVAL_MS, UPDATE_REPO, isNewerVersion } from "./
 export const RELEASES_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`
 export const DATA_RAW = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/data`
 
-export type UpdateStatus = "idle" | "checking" | "available" | "current" | "none" | "offline"
+export type UpdateStatus = "idle" | "checking" | "available" | "current" | "none" | "offline" | "limited"
 
 export interface ReleaseAsset {
   name?: string
@@ -30,6 +30,7 @@ export interface ReleaseInfo {
 export interface UpdateOutcome {
   status: Exclude<UpdateStatus, "idle" | "checking">
   release: ReleaseInfo | null
+  detail?: string
 }
 
 export function shouldCheckForUpdate(input: {
@@ -46,23 +47,33 @@ export function shouldCheckForUpdate(input: {
 
 export function interpretRelease(status: number, body: string, current = APP_VERSION): UpdateOutcome {
   if (status === 404) return { status: "none", release: null }
-  if (status === 403 || status === 429 || status < 200 || status >= 300) return { status: "offline", release: null }
-  let payload: ReleasePayload
-  try {
-    payload = JSON.parse(body) as ReleasePayload
-  } catch {
-    return { status: "offline", release: null }
+  if (status === 403 || status === 429) {
+    return { status: "limited", release: null, detail: "GitHub is rate-limiting update checks. Try again in a few minutes." }
   }
-  const tag = payload.tag_name || ""
-  const exe = payload.assets?.find((asset) => asset.name === "Lorekeeper.exe")
-  const sha = payload.assets?.find((asset) => asset.name === "Lorekeeper.exe.sha256")
-  const setup = payload.assets?.find((asset) => asset.name === "Lorekeeper-Setup.exe")
-  const setupSha = payload.assets?.find((asset) => asset.name === "Lorekeeper-Setup.exe.sha256")
+  if (status < 200 || status >= 300) {
+    return { status: "offline", release: null, detail: "GitHub didn't answer, so Lorekeeper could not check for an update." }
+  }
+  let payload: ReleasePayload | null
+  try {
+    payload = JSON.parse(body) as ReleasePayload | null
+  } catch {
+    return { status: "offline", release: null, detail: "GitHub's answer could not be read." }
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { status: "offline", release: null, detail: "GitHub's answer could not be read." }
+  }
+  const tag = typeof payload.tag_name === "string" ? payload.tag_name : ""
+  const assets = Array.isArray(payload.assets) ? payload.assets : null
+  if (!assets) return { status: "offline", release: null, detail: "GitHub's answer did not include release files." }
+  const exe = assets.find((asset) => asset.name === "Lorekeeper.exe")
+  const sha = assets.find((asset) => asset.name === "Lorekeeper.exe.sha256")
+  const setup = assets.find((asset) => asset.name === "Lorekeeper-Setup.exe")
+  const setupSha = assets.find((asset) => asset.name === "Lorekeeper-Setup.exe.sha256")
   if (!tag || !exe?.browser_download_url || !sha?.browser_download_url) return { status: "none", release: null }
   const release: ReleaseInfo = {
     tag,
     version: tag.replace(/^v/i, ""),
-    notes: (payload.body || "").trim(),
+    notes: typeof payload.body === "string" ? payload.body.trim() : "",
     exeUrl: exe.browser_download_url,
     shaUrl: sha.browser_download_url,
     setupUrl: setup?.browser_download_url || null,
@@ -75,7 +86,10 @@ export function interpretRelease(status: number, body: string, current = APP_VER
 export function outcomeFromFailure(err: unknown): UpdateOutcome {
   const message = err instanceof Error ? err.message : String(err)
   if (/\b404\b/.test(message)) return { status: "none", release: null }
-  return { status: "offline", release: null }
+  if (/EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ECONNRESET|getaddrinfo|offline/i.test(message)) {
+    return { status: "offline", release: null, detail: "Lorekeeper could not reach GitHub, so it did not check for updates." }
+  }
+  return { status: "offline", release: null, detail: "GitHub didn't answer, so Lorekeeper could not check for an update." }
 }
 
 export function parseSha256File(text: string): string | null {
@@ -107,9 +121,9 @@ export function allowedUpdateUrl(url: string): boolean {
     const parsed = new URL(url)
     if (parsed.protocol !== "https:") return false
     if (!ALLOWED_HOSTS.has(parsed.hostname)) return false
-    if (parsed.hostname === "github.com" || parsed.hostname === "api.github.com" || parsed.hostname === "raw.githubusercontent.com") {
-      return parsed.pathname.includes(`/${UPDATE_REPO}/`)
-    }
+    if (parsed.hostname === "github.com") return parsed.pathname.startsWith(`/${UPDATE_REPO}/releases/download/`)
+    if (parsed.hostname === "api.github.com") return parsed.pathname.startsWith(`/repos/${UPDATE_REPO}/`)
+    if (parsed.hostname === "raw.githubusercontent.com") return parsed.pathname.startsWith(`/${UPDATE_REPO}/`)
     return true
   } catch {
     return false

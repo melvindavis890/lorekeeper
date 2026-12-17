@@ -1,7 +1,8 @@
 import https from "node:https"
 import { allowedUpdateUrl } from "../shared/update"
+import { APP_VERSION } from "../shared/version"
 
-const AGENT = "Lorekeeper/1.0 (unofficial fan log tracker; low-frequency check)"
+const AGENT = `Lorekeeper/${APP_VERSION} (unofficial fan log tracker; low-frequency check)`
 
 export interface HttpResult {
   status: number
