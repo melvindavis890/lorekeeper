@@ -14,6 +14,7 @@ import {
 } from "../shared/buffprocs"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
 import { emitAlertFromLine } from "../shared/alertLine"
+import { onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
@@ -43,6 +44,22 @@ import { PATCH_CREDIT, PATCH_TIME_NOTE } from "../shared/patchNotes"
 import { overlayStacking } from "../shared/dataSync"
 import { readWikiCache, refreshWikiCache, wikiCacheDir, type CatalogBundle } from "./dataRefresh"
 import { APP_VERSION } from "../shared/version"
+import {
+  applyRuleImport,
+  clampVolume,
+  coerceRule,
+  createAlertFromLine,
+  defaultLook,
+  evaluateAlerts,
+  sanitizeLook,
+  sanitizeRules,
+  starterRules,
+  type AlertPlay,
+  type AlertRule,
+  type RulePreviewState,
+  type SetupPreviewState
+} from "../shared/alerts"
+import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSetup, previewRules, previewSetup, type SetupState } from "../shared/alertShare"
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
@@ -70,6 +87,9 @@ interface Persisted {
   updateCheck: boolean
   updateCheckedAt: number | null
   dismissedUpdate: string | null
+  alertRules: AlertRule[]
+  alertVolume: number
+  overlayLook: { opacity: number; compact: boolean }
 }
 
 export interface HostOptions {
@@ -146,6 +166,16 @@ export class Host {
   private updateRelease: ReleaseInfo | null = null
   private updateDetail: string | null = null
   private booted = false
+  private alertDraft: AlertRule | null = null
+  private alertPreview: RulePreviewState | null = null
+  private setupPreview: SetupPreviewState | null = null
+  private alertCooldown = new Map<string, number>()
+  private alertTick: { id: number; plays: AlertPlay[] } = { id: 0, plays: [] }
+  private alertsArmed = false
+  private acceptingCharm = false
+  private stopCharmAlerts: (() => void) | null = null
+  private buffChoiceCache: string[] | null = null
+  private shareCache: { key: string; setShare: string; setupShare: string; alertShares: Record<string, string> } | null = null
 
   constructor(private opts: HostOptions) {
     mkdirSync(opts.userData, { recursive: true })
@@ -162,6 +192,17 @@ export class Host {
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
     this.booted = true
+    this.stopCharmAlerts = onCharmBreak((ev) => {
+      if (!this.acceptingCharm || !this.alertsArmed) return
+      this.considerAlert(ev.raw, {
+        t: ev.t,
+        stamp: "",
+        raw: ev.raw,
+        kind: "charmBreak",
+        name: ev.name,
+        pet: ev.name || undefined
+      })
+    })
     const installed = installedExePath()
     if (installed) scheduleOldExeCleanup(installed)
   }
@@ -303,7 +344,8 @@ export class Host {
       kunarkGap: KUNARK_GAP,
       disclaimer: DISCLAIMER,
       procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"],
-      zoneDetail: this.session.detail("zone")
+      zoneDetail: this.session.detail("zone"),
+      ...this.alertSnapshot()
     }
   }
 
@@ -423,8 +465,52 @@ export class Host {
       case "overlays":
       case "snapshot":
         break
-      case "create-alert-from-line":
+      case "create-alert-from-line": {
         emitAlertFromLine(cmd.line)
+        const rule = createAlertFromLine(cmd.line)
+        this.alertDraft = rule
+        break
+      }
+      case "set-alert-volume":
+        this.settings.alertVolume = clampVolume(cmd.volume)
+        break
+      case "set-overlay-look":
+        this.settings.overlayLook = sanitizeLook(cmd.look)
+        break
+      case "save-alert":
+        this.writeRule(cmd.rule)
+        break
+      case "delete-alert":
+        this.settings.alertRules = this.settings.alertRules.filter((rule) => rule.id !== cmd.id)
+        if (this.alertDraft?.id === cmd.id) this.alertDraft = null
+        break
+      case "toggle-alert": {
+        const rule = this.settings.alertRules.find((row) => row.id === cmd.id)
+        if (rule) rule.enabled = cmd.enabled
+        break
+      }
+      case "stage-alert": {
+        const rule = coerceRule(cmd.rule)
+        if (rule) this.alertDraft = rule
+        break
+      }
+      case "clear-alert-draft":
+        this.alertDraft = null
+        break
+      case "preview-alert-import":
+        this.alertPreview = cmd.text.trim() ? previewRules(this.settings.alertRules, cmd.text) : null
+        break
+      case "import-alerts":
+        this.importAlerts(cmd.text)
+        break
+      case "preview-setup-import":
+        this.setupPreview = cmd.text.trim() ? previewSetup(this.setupState(), cmd.text) : null
+        break
+      case "import-setup":
+        await this.importSetup(cmd.text)
+        break
+      case "restore-starter-alerts":
+        this.settings.alertRules = applyRuleImport(this.settings.alertRules, starterRules())
         break
       default:
         break
@@ -487,6 +573,7 @@ export class Host {
     this.links = links
     this.buffNames = buffNames
     this.buffKeys = new Set(buffNames.map((name) => spellKey(name)))
+    this.buffChoiceCache = null
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
     this.spellOwners = owners
     if (!this.booted) return
@@ -760,9 +847,10 @@ export class Host {
         const nl = text.indexOf("\n")
         if (nl >= 0) text = text.slice(nl + 1)
       }
+      const alerting = !reset && this.alertsArmed
       const lines = text.split(/\n/)
       for (let i = 0; i < lines.length; i++) {
-        this.ingestLine(lines[i])
+        this.ingestLine(lines[i], alerting)
         if (i > 0 && i % 5000 === 0) {
           this.progress = Math.round((i / lines.length) * 100)
           await new Promise((resolve) => setImmediate(resolve))
@@ -778,6 +866,7 @@ export class Host {
     } finally {
       this.reading = false
       this.progress = 100
+      this.alertsArmed = true
       this.finishIdle()
       this.publish()
       const queued = this.readQueued
@@ -880,7 +969,7 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private ingestLine(line: string) {
+  private ingestLine(line: string, alert = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
@@ -892,13 +981,17 @@ export class Host {
       this.timers.onLandLine(body, t)
       this.onBerserkLine(body, t)
       if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
+      if (alert) this.considerAlert(body, null)
       return
     }
     if (ev.t) this.lastT = ev.t
     if (ev.kind === "zone") this.berserk = null
+    this.acceptingCharm = alert && ev.kind === "charmBreak"
     this.session.apply(ev)
+    this.acceptingCharm = false
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
+    if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev)
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
@@ -1208,6 +1301,8 @@ export class Host {
   /** Stop timers and file watchers. Tests call this before deleting the temp directory. */
   close() {
     this.historyGen++
+    this.stopCharmAlerts?.()
+    this.stopCharmAlerts = null
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
@@ -1242,6 +1337,132 @@ export class Host {
   private finishIdle() {
     const wait = this.idleWait.splice(0)
     for (const fn of wait) fn()
+  }
+
+  private considerAlert(body: string, ev: ReturnType<typeof parseLine>) {
+    if (!body) return
+    const now = Date.now()
+    const plays = evaluateAlerts(this.settings.alertRules, {
+      body,
+      event: ev,
+      fadedBuffs: this.links.fades.get(normalizeFade(body)) || [],
+      knownBuffs: this.buffKeys,
+      zoneKind: this.session.zone?.kind ?? null,
+      now,
+      lastFired: this.alertCooldown,
+      masterVolume: this.settings.alertVolume
+    })
+    if (!plays.length) return
+    for (const play of plays) this.alertCooldown.set(play.ruleId, now)
+    this.alertTick = { id: this.alertTick.id + 1, plays }
+    this.publish()
+  }
+
+  private writeRule(input: AlertRule) {
+    const rule = coerceRule(input)
+    if (!rule) return
+    const index = this.settings.alertRules.findIndex((row) => row.id === rule.id)
+    if (index >= 0) this.settings.alertRules[index] = rule
+    else this.settings.alertRules.push(rule)
+    if (this.alertDraft?.id === rule.id) this.alertDraft = null
+  }
+
+  private importAlerts(text: string) {
+    const decoded = decodeRules(text)
+    if (!decoded.ok) {
+      this.alertPreview = decoded
+      return
+    }
+    this.settings.alertRules = applyRuleImport(this.settings.alertRules, decoded.rules)
+    this.alertPreview = null
+  }
+
+  private async importSetup(text: string) {
+    const decoded = decodeSetup(text)
+    if (!decoded.ok) {
+      this.setupPreview = decoded
+      return
+    }
+    const next = applySetup(this.setupState(), decoded.state)
+    this.settings.theme = next.theme
+    this.settings.alertVolume = next.masterVolume
+    this.settings.overlayLook = next.overlayLook
+    this.settings.buffWarnSec = next.view.buffWarnSec
+    this.settings.loadoutMode = next.view.loadoutMode
+    this.settings.alertRules = next.rules
+    const historyChanged = this.settings.history !== next.view.history
+    this.settings.history = next.view.history
+    this.setupPreview = null
+    if (historyChanged) {
+      this.bindLog(true)
+      await this.readFile(true)
+    }
+  }
+
+  private setupState(): SetupState {
+    return {
+      rules: this.settings.alertRules,
+      masterVolume: this.settings.alertVolume,
+      overlayLook: this.settings.overlayLook,
+      theme: this.settings.theme,
+      view: {
+        buffWarnSec: this.settings.buffWarnSec,
+        loadoutMode: this.settings.loadoutMode,
+        history: this.settings.history
+      }
+    }
+  }
+
+  private alertSnapshot() {
+    const shares = this.shares()
+    return {
+      alertRules: this.settings.alertRules,
+      alertVolume: this.settings.alertVolume,
+      alertBuffs: this.buffChoices(),
+      alertDraft: this.alertDraft,
+      alertPreview: this.alertPreview,
+      setupPreview: this.setupPreview,
+      setShare: shares.setShare,
+      setupShare: shares.setupShare,
+      alertShares: shares.alertShares,
+      alertTick: this.alertTick,
+      overlayLook: this.settings.overlayLook
+    }
+  }
+
+  private buffChoices(): string[] {
+    if (this.buffChoiceCache) return this.buffChoiceCache
+    const seen = new Set<string>()
+    const names: string[] = []
+    for (const name of this.buffNames) {
+      const key = spellKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      names.push(name)
+    }
+    names.sort((a, b) => a.localeCompare(b))
+    this.buffChoiceCache = names
+    return names
+  }
+
+  private shares() {
+    const state = this.setupState()
+    const key = JSON.stringify(state)
+    if (this.shareCache?.key === key) return this.shareCache
+    const alertShares: Record<string, string> = {}
+    try {
+      for (const rule of state.rules) alertShares[rule.id] = encodeRule(rule)
+      const packed = {
+        key,
+        setShare: encodeRules(state.rules),
+        setupShare: encodeSetup(state),
+        alertShares
+      }
+      this.shareCache = packed
+      return packed
+    } catch {
+      return { key, setShare: "", setupShare: "", alertShares }
+    }
   }
 }
 
@@ -1333,7 +1554,10 @@ function loadSettings(file: string): Persisted {
     history: "all",
     updateCheck: true,
     updateCheckedAt: null,
-    dismissedUpdate: null
+    dismissedUpdate: null,
+    alertRules: starterRules(),
+    alertVolume: 80,
+    overlayLook: defaultLook()
   }
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Persisted>
@@ -1345,7 +1569,10 @@ function loadSettings(file: string): Persisted {
       history: raw.history === "7d" || raw.history === "30d" || raw.history === "40mb" ? raw.history : "all",
       updateCheck: raw.updateCheck === false ? false : true,
       updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
-      dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null
+      dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
+      alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
+      alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
+      overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook)
     }
   } catch {
     return base

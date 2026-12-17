@@ -82,6 +82,8 @@ The overlays are always on top. The damage overlay also switches to healing or t
 
 Breakdown draws the selected fight on one timeline: a lane for each of your skills and spells, and one lane for your pet. Filled marks are hits, sized by damage. Misses and resists are hollow. Scroll zooms, drag pans, and Fit puts the whole fight back in view. Hover a mark for the log line. The ability table adds miss percent, resist percent, the smallest and largest hit, crits when the log tags them, and damage-shield damage. Zone overall adds those figures across the current zone visit. Under that, the event log is the fight's lines, filtered to you, your pet, or incoming damage.
 
+The Alerts tab listens to the log. Charm break and your death play a sound and speak. Tells, buff fades, named and raid kills, low health, and a custom line are in the starter set and stay off until you enable them. Each rule has its own volume and a cooldown, and the master volume scales all of them. A rule, the whole set, or a setup string (alerts, volumes, overlay look, theme, and view choices) copies out as one short paste. Importing shows a preview and only adds rules. Log paths, window positions, and progress stay on this computer. The four tones are original waveforms written for Lorekeeper.
+
 ## Data
 
 | File | License | Role |

@@ -6,6 +6,7 @@ import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
 import type { UpdateStatus } from "./update"
 import type { LiveBuff } from "./buffprocs"
+import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
 
 export const DEFAULT_LOG_DIR =
   "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
@@ -164,6 +165,17 @@ export interface Snapshot {
   procTypes: string[]
   /** Current zone visit. The Breakdown tab's Zone overall scope reads this. */
   zoneDetail: Detail
+  alertRules: AlertRule[]
+  alertVolume: number
+  alertBuffs: string[]
+  alertDraft: AlertRule | null
+  alertPreview: RulePreviewState | null
+  setupPreview: SetupPreviewState | null
+  setShare: string
+  setupShare: string
+  alertShares: Record<string, string>
+  alertTick: { id: number; plays: AlertPlay[] }
+  overlayLook: OverlayLook
 }
 
 export type Command =
@@ -194,6 +206,18 @@ export type Command =
   | { type: "pick-log" }
   | { type: "pick-dir" }
   | { type: "create-alert-from-line"; line: string }
+  | { type: "set-alert-volume"; volume: number }
+  | { type: "set-overlay-look"; look: OverlayLook }
+  | { type: "save-alert"; rule: AlertRule }
+  | { type: "delete-alert"; id: string }
+  | { type: "toggle-alert"; id: string; enabled: boolean }
+  | { type: "stage-alert"; rule: AlertRule }
+  | { type: "clear-alert-draft" }
+  | { type: "preview-alert-import"; text: string }
+  | { type: "import-alerts"; text: string }
+  | { type: "preview-setup-import"; text: string }
+  | { type: "import-setup"; text: string }
+  | { type: "restore-starter-alerts" }
 
 export interface ProcRuleInput {
   name: string

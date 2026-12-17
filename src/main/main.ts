@@ -1,15 +1,20 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
+import { emitAlertFromLine } from "../shared/alertLine"
 import { Host } from "./host"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
+import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, starterRules } from "../shared/alerts"
+import { encodeRules } from "../shared/alertShare"
 
 const shots = arg("--shots")
 const laneShots = arg("--lane-shots")
+const alertShots = arg("--alert-shots")
 const preview = arg("--preview")
 const userData = arg("--user-data")
 if (userData) app.setPath("userData", userData)
+else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-alert-shots"))
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
 
 const singleInstance = app.requestSingleInstanceLock()
@@ -76,6 +81,12 @@ app.whenReady().then(async () => {
     }
     return host.command(cmd)
   })
+  ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
+    const text = typeof line === "string" ? line : ""
+    emitAlertFromLine(text)
+    const rule = createAlertFromLine(text)
+    return host.command({ type: "stage-alert", rule })
+  })
   void host.start().catch((err) => {
     console.error(err)
   })
@@ -83,12 +94,13 @@ app.whenReady().then(async () => {
     dps.hide()
     buffs.hide()
   }
-  if (preview || shots || laneShots) {
+  if (preview || shots || laneShots || alertShots) {
     await loaded(main)
     await loaded(dps)
     await host.whenIdle()
     await host.whenHistoryIdle()
     await delay(500)
+    if (alertShots) await shootAlerts(main, alertShots)
     if (preview) await previewShots(main, preview)
     if (shots) {
       const deadline = Date.now() + 20000
@@ -234,6 +246,25 @@ async function laneCapture(main: BrowserWindow, dps: BrowserWindow, dir: string)
     await delay(250)
     writeFileSync(path.join(dir, `${theme}-overlay-events.png`), (await dps.webContents.capturePage()).toPNG())
     await dps.webContents.executeJavaScript(`window.__setOverlay("damage", "fight")`)
+  }
+}
+
+async function shootAlerts(main: BrowserWindow, dir: string) {
+  mkdirSync(dir, { recursive: true })
+  const fromLine = createAlertFromLine("A goblin hits YOU for 42 points of damage.")
+  const text = encodeRules([
+    starterRules()[0],
+    { ...fromLine, id: "guild-line", name: "Goblin hit", speech: "Goblin hit for {1}." }
+  ])
+  for (const theme of ["dark", "light"] as const) {
+    await main.webContents.executeJavaScript(`window.__dismissAlertImport()`)
+    await main.webContents.executeJavaScript(`window.lorekeeper.command(${JSON.stringify({ type: "theme", theme })})`)
+    await main.webContents.executeJavaScript(`window.__showTab("alerts")`)
+    await delay(350)
+    writeFileSync(path.join(dir, `alerts-${theme}.png`), (await main.webContents.capturePage()).toPNG())
+    await main.webContents.executeJavaScript(`window.__queueAlertImport(${JSON.stringify(text)})`)
+    await delay(400)
+    writeFileSync(path.join(dir, `alerts-import-${theme}.png`), (await main.webContents.capturePage()).toPNG())
   }
 }
 

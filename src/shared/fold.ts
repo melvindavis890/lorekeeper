@@ -590,7 +590,7 @@ export class Session {
     const row = { t, name, raw: fullLine({ stamp, raw }) }
     this.charmBreaks.push(row)
     if (this.charmBreaks.length > 40) this.charmBreaks.shift()
-    emitCharmBreak(row)
+    if (!this.compact) emitCharmBreak(row)
     this.noteCharmLine(t, raw, stamp)
   }
 

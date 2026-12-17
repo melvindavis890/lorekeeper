@@ -1,4 +1,4 @@
-import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
+import { ALERT_FROM_LINE_EVENT, emitAlertFromLine } from "../shared/alertLine"
 import { hitRange, missPct, resistPct } from "../shared/breakdownStats"
 import { filterFightLines, type LineFilter } from "../shared/eventlog"
 import type { AbilityRow } from "../shared/fold"
@@ -17,6 +17,7 @@ import {
 } from "./sections"
 import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
+import { mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 
 let snap: Snapshot | null = null
 let tab = "meter"
@@ -31,6 +32,8 @@ let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 const api = window.lorekeeper
 api?.onSnapshot((next) => {
   snap = next
+  if (noteAlertDraft(next)) tab = "alerts"
+  playPending(next)
   render()
 })
 void api?.command({ type: "snapshot" })
@@ -50,6 +53,23 @@ window.__setBreakdown = (scope: string) => {
   }
 }
 
+window.__queueAlertImport = (text: string) => {
+  setAlertImportText(text)
+  tab = "alerts"
+  return api?.command({ type: "preview-alert-import", text })
+}
+
+window.__dismissAlertImport = () => {
+  setAlertImportText("")
+  return api?.command({ type: "preview-alert-import", text: "" })
+}
+
+window.__queueSetupImport = (text: string) => {
+  setSetupImportText(text)
+  tab = "settings"
+  return api?.command({ type: "preview-setup-import", text })
+}
+
 window.addEventListener("keydown", (event) => {
   if (isTypingTarget(event.target)) return
   if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -64,6 +84,7 @@ window.addEventListener("keydown", (event) => {
     showSection(id)
   }
 })
+
 
 window.__summary = () => {
   if (!snap) return { ready: false }
@@ -276,6 +297,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     inventory,
     loot,
     patches,
+    alerts: (row) => mountAlerts(row, send),
     settings
   }
   if (builtin[section.id]) return builtin[section.id](s)
@@ -517,8 +539,9 @@ function eventLog(detail: Snapshot["meter"]): HTMLElement {
 }
 
 function askAlert(line: string) {
-  window.dispatchEvent(new CustomEvent(ALERT_FROM_LINE_EVENT, { detail: { line } }))
-  send({ type: "create-alert-from-line", line })
+  window.dispatchEvent(new CustomEvent(ALERT_FROM_LINE_EVENT, { detail: emitAlertFromLine(line) }))
+  if (api?.createAlertFromLine) void api.createAlertFromLine(line)
+  else send({ type: "create-alert-from-line", line })
 }
 
 function procs(s: Snapshot): HTMLElement {
@@ -1141,7 +1164,7 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
   wrap.append(log, play)
-  page.append(wrap, about)
+  page.append(wrap, mountShareSetup(s, send), about)
   return page
 }
 
@@ -1359,10 +1382,14 @@ declare global {
     lorekeeper?: {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+      createAlertFromLine?: (line: string) => Promise<Snapshot>
     }
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void
     __setBreakdown?: (scope: string) => void
     __summary?: () => unknown
+    __queueAlertImport?: (text: string) => Promise<Snapshot> | undefined
+    __dismissAlertImport?: () => Promise<Snapshot> | undefined
+    __queueSetupImport?: (text: string) => Promise<Snapshot> | undefined
   }
 }
