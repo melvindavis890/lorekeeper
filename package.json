@@ -12,7 +12,7 @@
     "bench": "node --expose-gc scripts/bench.mjs",
     "soak": "SOAK=1 vitest run tests/soak.test.ts",
     "start": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win --x64"
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
