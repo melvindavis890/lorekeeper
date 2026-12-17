@@ -1,36 +1,106 @@
-import { formatDuration, formatNumber } from "../shared/text"
-import type { Snapshot } from "../shared/view"
+import { filterFightLines, type LineFilter } from "../shared/eventlog"
+import { BORDERLESS_NOTE, describeOverlay, type OverlayMode, type OverlayScope } from "../shared/overlayView"
+import type { Command, Snapshot } from "../shared/view"
+import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
+import { mountVirtualList } from "./vlist"
 
 const panel = new URLSearchParams(location.search).get("panel")
 let snap: Snapshot | null = null
+let mode: OverlayMode = "damage"
+let scope: OverlayScope = "fight"
+let lineFilter: LineFilter = "all"
 
-const bridge = (window as Window & { lorekeeper?: { onSnapshot: (cb: (snapshot: Snapshot) => void) => void } }).lorekeeper
+const bridge = (window as Window & {
+  lorekeeper?: {
+    command: (message: Command) => Promise<Snapshot>
+    onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+  }
+}).lorekeeper
 bridge?.onSnapshot((next) => {
   snap = next
   draw()
 })
 
+window.__setOverlay = (nextMode: string, nextScope?: string) => {
+  if (nextMode === "damage" || nextMode === "healing" || nextMode === "events") mode = nextMode
+  if (nextScope === "fight" || nextScope === "zone") scope = nextScope
+  draw()
+}
+
 function draw() {
   document.documentElement.dataset.theme = snap?.theme || "dark"
   const root = document.getElementById("overlay")
   if (!root) return
-  root.replaceChildren(panel === "buffs" ? buffs() : dps())
+  root.replaceChildren(panel === "buffs" ? buffs() : combat())
 }
 
-function dps(): HTMLElement {
+function combat(): HTMLElement {
   const box = el("section", "overlay")
-  box.append(el("p", "kicker", "Lorekeeper"))
+  box.append(modes())
   if (!snap) {
     box.append(el("p", "muted", "Waiting for the log…"))
+    box.append(el("p", "faint overlay-note", BORDERLESS_NOTE))
     return box
   }
-  const meter = snap.meter
-  box.append(el("p", "dps overlay-dps", formatNumber(meter.dps)))
-  box.append(el("p", "overlay-label", meter.label))
-  const row = el("p", "muted overlay-meta")
-  row.textContent = `${snap.live ? "Live" : "Log"} · ${formatDuration(meter.duration)} · ${formatNumber(meter.damage)} dmg`
-  box.append(row)
+  const copy = describeOverlay(snap.meter, snap.zoneDetail, mode, scope)
+  if (mode === "events") {
+    box.append(el("p", "kicker", copy.kicker))
+    box.append(el("p", "overlay-label", copy.label))
+    box.append(el("p", "muted overlay-meta", `${copy.headline} ${copy.unit}`))
+    const lines = filterFightLines(scope === "zone" ? snap.zoneDetail.lines : snap.meter.lines, lineFilter)
+    if (!lines.length) box.append(el("p", "muted", "No lines in this view yet."))
+    else {
+      box.append(mountVirtualList(lines.map((line) => ({ text: line.raw, tag: line.who })), (text) => {
+        window.dispatchEvent(new CustomEvent(ALERT_FROM_LINE_EVENT, { detail: { line: text } }))
+        void bridge?.command({ type: "create-alert-from-line", line: text })
+      }, 150))
+    }
+  } else {
+    box.append(el("p", "kicker", copy.kicker))
+    box.append(el("p", "dps overlay-dps", copy.headline))
+    box.append(el("p", "muted", copy.unit))
+    box.append(el("p", "overlay-label", copy.label))
+    box.append(el("p", "muted overlay-meta", copy.meta))
+  }
+  box.append(el("p", "faint overlay-note", copy.note))
   return box
+}
+
+function modes(): HTMLElement {
+  const stack = el("div", "stack overlay-modes")
+  const row = el("div", "row filters")
+  for (const [id, label] of [["damage", "Damage"], ["healing", "Healing"], ["events", "Event log"]] as const) {
+    const node = mini(label, () => {
+      mode = id
+      draw()
+    })
+    node.setAttribute("aria-pressed", mode === id ? "true" : "false")
+    row.append(node)
+  }
+  const scopes = el("div", "row filters")
+  for (const [id, label] of [["fight", "Fight"], ["zone", "Zone"]] as const) {
+    const node = mini(label, () => {
+      scope = id
+      draw()
+    })
+    node.setAttribute("aria-pressed", scope === id ? "true" : "false")
+    scopes.append(node)
+  }
+  if (mode === "events") {
+    const filters = el("div", "row filters")
+    for (const [id, label] of [["all", "All"], ["you", "You"], ["pet", "Pet"], ["incoming", "In"]] as const) {
+      const node = mini(label, () => {
+        lineFilter = id
+        draw()
+      })
+      node.setAttribute("aria-pressed", lineFilter === id ? "true" : "false")
+      filters.append(node)
+    }
+    stack.append(row, scopes, filters)
+    return stack
+  }
+  stack.append(row, scopes)
+  return stack
 }
 
 function buffs(): HTMLElement {
@@ -65,6 +135,13 @@ function clock(seconds: number): string {
   return `${m}:${String(s % 60).padStart(2, "0")}`
 }
 
+function mini(text: string, onClick: () => void): HTMLButtonElement {
+  const node = el("button", "ghost", text) as HTMLButtonElement
+  node.type = "button"
+  node.addEventListener("click", onClick)
+  return node
+}
+
 function el(tag: string, className?: string, text?: string): HTMLElement {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -72,3 +149,8 @@ function el(tag: string, className?: string, text?: string): HTMLElement {
   return node
 }
 
+declare global {
+  interface Window {
+    __setOverlay?: (mode: string, scope?: string) => void
+  }
+}

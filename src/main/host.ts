@@ -13,6 +13,7 @@ import {
   type ObservedDuration
 } from "../shared/buffprocs"
 import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressFor, type EpicGuide } from "../shared/epics"
+import { emitAlertFromLine } from "../shared/alertLine"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
@@ -301,7 +302,8 @@ export class Host {
       },
       kunarkGap: KUNARK_GAP,
       disclaimer: DISCLAIMER,
-      procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"]
+      procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"],
+      zoneDetail: this.session.detail("zone")
     }
   }
 
@@ -420,6 +422,9 @@ export class Host {
       case "open-external":
       case "overlays":
       case "snapshot":
+        break
+      case "create-alert-from-line":
+        emitAlertFromLine(cmd.line)
         break
       default:
         break
