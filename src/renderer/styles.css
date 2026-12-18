@@ -759,3 +759,39 @@ mark { background: transparent; color: var(--copper); font-weight: 700; }
 .overlay-body .buff-list {
   -webkit-app-region: no-drag;
 }
+
+/* Progress: XP, AA, motes, fragments, tradeskills, gear */
+.progress-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.progress-stat {
+  font-family: var(--serif);
+  font-size: 28px;
+  line-height: 1.1;
+  margin: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+.progress-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
+.progress-slot {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: var(--bg-sink);
+  min-width: 0;
+}
+.progress-slot.empty { border-style: dashed; }
+.progress-slot p { margin: 2px 0; overflow-wrap: anywhere; }
+.progress-slot a { color: var(--copper); }
+.skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.skill-card h3 { font-family: var(--serif); font-size: 18px; font-weight: 600; margin: 0; }
+th .th-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  font-size: inherit;
+  color: inherit;
+  font-weight: inherit;
+}
+@media (max-width: 1100px) {
+  .progress-cards { grid-template-columns: 1fr; }
+}

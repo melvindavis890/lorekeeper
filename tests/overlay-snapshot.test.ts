@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { thinOverlaySnapshot } from "../src/main/overlaySnapshot"
+import { emptyProgression } from "../src/shared/progression"
 import type { LootRow } from "../src/shared/fold"
 import type { Snapshot } from "../src/shared/view"
 
@@ -27,7 +28,8 @@ describe("overlay snapshot", () => {
         credit: "wiki",
         note: "Wizard: Checklist section missing",
         classes: [{ className: "Wizard", steps: [{ n: 1, title: "Staff" }] }]
-      }
+      },
+      progression: { revision: 4, motes: [{ name: "Mote of Potential", owned: 3 }] }
     } as unknown as Snapshot
     const thin = thinOverlaySnapshot(full)
     expect(thin.loot).toEqual([])
@@ -43,11 +45,15 @@ describe("overlay snapshot", () => {
     expect(full.meter.lines).toHaveLength(300)
     expect(full.meter.marks).toEqual([{ t: 1 }])
     expect(thin.character).toBe("Rahh")
+    expect(thin.progression).toEqual(emptyProgression())
+    expect(full.progression.revision).toBe(4)
+    expect(full.progression.motes).toHaveLength(1)
   })
 
   it("is unused by the overlay window", () => {
     const source = readFileSync("src/renderer/overlay.ts", "utf8")
     expect(source.includes("epics")).toBe(false)
     expect(source.includes("loot")).toBe(false)
+    expect(source.includes("progression")).toBe(false)
   })
 })

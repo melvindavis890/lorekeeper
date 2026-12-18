@@ -41,6 +41,7 @@ import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timel
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
+import { progressionView } from "./progressionView"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
@@ -323,17 +324,20 @@ function render(fromSnapshot = false) {
   }
   if (focus && !reveal) {
     const field = document.getElementById(focus)
-    if (
-      field instanceof HTMLInputElement ||
-      field instanceof HTMLTextAreaElement ||
-      field instanceof HTMLSelectElement ||
-      field instanceof HTMLButtonElement
-    ) {
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
       field.focus()
-      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && caret) {
+      if (caret) {
         const next = caretWithin(caret, field.value.length)
-        if (next) field.setSelectionRange(next.start, next.end)
+        if (next) {
+          try {
+            field.setSelectionRange(next.start, next.end)
+          } catch {
+            // Number inputs do not take a selection range.
+          }
+        }
       }
+    } else if (field instanceof HTMLSelectElement || field instanceof HTMLButtonElement) {
+      field.focus()
     }
   }
   paintTip()
@@ -515,6 +519,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     raids,
     races: (row) => raceView(row, send, render),
     loot,
+    progress: (row) => progressionView(row, render),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()
