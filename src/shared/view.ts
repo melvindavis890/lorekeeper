@@ -157,6 +157,8 @@ export interface Snapshot {
   logProcs: ProcRow[]
   buffs: BuffView[]
   loot: LootRow[]
+  /** Play session open in the loaded log. Loot rows carry the session they dropped in. */
+  playSession: { id: number; start: number }
   leveling: {
     pending: string[]
     included: string[]
@@ -308,6 +310,7 @@ export type Command =
   | { type: "set-exalt-pick"; slotKey: string; kind: "focus" | "click" | "worn" | "proc"; effectId: string; sourceItem: string }
   | { type: "dismiss-chase"; item: string; kind: string; slot: string }
   | { type: "add-chase"; item: string; url: string; effect: string }
+  | { type: "set-epic-scope"; scope: "mine" | "all" }
 
 export interface ProcRuleInput {
   name: string
