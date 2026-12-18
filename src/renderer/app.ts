@@ -34,6 +34,7 @@ let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 let epicPane: "steps" | "sky" | "keys" = "steps"
+let epicScope: "mine" | "all" = "mine"
 const openEpicFolds = new Set<string>()
 let raidFilter: "all" | "open" | "locked" = "all"
 let skyScope: "mine" | "all" = "mine"
@@ -856,14 +857,28 @@ function epics(s: Snapshot): HTMLElement {
     wrap.append(skyPane(s))
     return wrap
   }
+  const scope = el("div", "row")
+  scope.append(button("Your classes", () => {
+    epicScope = "mine"
+    render()
+    send({ type: "set-epic-scope", scope: "mine" })
+  }, epicScope === "mine" ? "primary" : "ghost"))
+  scope.append(button("All classes", () => {
+    epicScope = "all"
+    render()
+    send({ type: "set-epic-scope", scope: "all" })
+  }, epicScope === "all" ? "primary" : "ghost"))
+  wrap.append(scope)
   if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))
   else if (s.inventoryName) {
     const when = s.inventoryWhen ? `Inventory exported ${s.inventoryWhen}` : "Inventory export"
     wrap.append(el("p", "muted", `${when} · ${s.inventoryName} · ${formatNumber(s.inventoryCount)} items`))
   }
-  if (!s.epics.classes.length) wrap.append(el("p", "", "Choose three classes in Settings to see their epic steps."))
+  const active = s.classes.filter((name) => name.length > 0)
+  const guides = epicScope === "all" ? s.epics.classes : s.epics.classes.filter((guide) => active.includes(guide.className))
+  if (epicScope === "mine" && !guides.length) wrap.append(el("p", "", "Choose three classes in Settings to see their epic steps."))
   if (s.epics.note) wrap.append(note(s.epics.note))
-  for (const guide of s.epics.classes) {
+  for (const guide of guides) {
     const card = el("article", "card")
     const head = el("div", "spread")
     head.append(el("h2", "", `${guide.className} · ${guide.epicName}`))

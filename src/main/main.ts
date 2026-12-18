@@ -7,7 +7,7 @@ import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
-import type { Command, Snapshot } from "../shared/view"
+import type { Command } from "../shared/view"
 import {
   DEFAULT_OVERLAY_BOUNDS,
   OVERLAY_MIN_HEIGHT,
@@ -18,6 +18,7 @@ import {
   type DeskDisplay,
   type OverlayPanel
 } from "../shared/overlayBounds"
+import { thinOverlaySnapshot } from "./overlaySnapshot"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
 
@@ -289,22 +290,6 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => {
   if (!quitting) app.quit()
 })
-
-const OVERLAY_LINE_CAP = 240
-
-function thinOverlaySnapshot(full: Snapshot): Snapshot {
-  const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
-    ...detail,
-    marks: [],
-    lines: detail.lines.length > OVERLAY_LINE_CAP ? detail.lines.slice(-OVERLAY_LINE_CAP) : detail.lines
-  })
-  return {
-    ...full,
-    gear: null,
-    meter: thinDetail(full.meter),
-    zoneDetail: thinDetail(full.zoneDetail)
-  }
-}
 
 function showMain(win: BrowserWindow) {
   if (win.isDestroyed()) return

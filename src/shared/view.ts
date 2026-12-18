@@ -314,6 +314,7 @@ export type Command =
   | { type: "overlay-lock"; locked: boolean }
   | { type: "overlay-opacity"; opacity: number }
   | { type: "reset-overlays" }
+  | { type: "set-epic-scope"; scope: "mine" | "all" }
 
 export interface ProcRuleInput {
   name: string
