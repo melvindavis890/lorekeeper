@@ -243,6 +243,9 @@ export interface Snapshot {
     unspent: number | null
   }
   itemNote: ItemNote | null
+  overlayLocked: boolean
+  /** 0.35–1. Applied with BrowserWindow.setOpacity. */
+  overlayOpacity: number
 }
 
 export type Command =
@@ -310,6 +313,9 @@ export type Command =
   | { type: "set-exalt-pick"; slotKey: string; kind: "focus" | "click" | "worn" | "proc"; effectId: string; sourceItem: string }
   | { type: "dismiss-chase"; item: string; kind: string; slot: string }
   | { type: "add-chase"; item: string; url: string; effect: string }
+  | { type: "overlay-lock"; locked: boolean }
+  | { type: "overlay-opacity"; opacity: number }
+  | { type: "reset-overlays" }
   | { type: "set-epic-scope"; scope: "mine" | "all" }
 
 export interface ProcRuleInput {

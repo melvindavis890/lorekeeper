@@ -31,7 +31,34 @@ function draw() {
   document.documentElement.dataset.theme = snap?.theme || "dark"
   const root = document.getElementById("overlay")
   if (!root) return
-  root.replaceChildren(panel === "buffs" ? buffs() : combat())
+  let frame = document.getElementById("overlay-frame")
+  if (!frame) {
+    frame = el("div", "overlay-frame")
+    frame.id = "overlay-frame"
+    frame.append(dragBar(), el("div", "overlay-slot"))
+    root.replaceChildren(frame)
+  }
+  const lock = document.getElementById("overlay-lock")
+  if (lock) lock.hidden = snap?.overlayLocked === true
+  const slot = frame.querySelector(".overlay-slot")
+  if (!slot) return
+  slot.replaceChildren(panel === "buffs" ? buffs() : combat())
+}
+
+function dragBar(): HTMLElement {
+  const bar = el("header", "overlay-drag")
+  const grip = el("span", "overlay-grip")
+  grip.append(el("span", "overlay-grip-mark"), el("span", "overlay-grip-title", panel === "buffs" ? "Buffs" : "DPS"))
+  const lock = el("button", "overlay-lock", "Lock") as HTMLButtonElement
+  lock.type = "button"
+  lock.id = "overlay-lock"
+  lock.title = "Lock overlays (click-through)"
+  lock.setAttribute("aria-label", "Lock overlays")
+  lock.addEventListener("click", () => {
+    void bridge?.command({ type: "overlay-lock", locked: true })
+  })
+  bar.append(grip, lock)
+  return bar
 }
 
 function combat(): HTMLElement {
@@ -105,7 +132,6 @@ function modes(): HTMLElement {
 
 function buffs(): HTMLElement {
   const box = el("section", "overlay")
-  box.append(el("p", "kicker", "Buffs"))
   if (!snap) {
     box.append(el("p", "muted", "Waiting for the log…"))
     return box
@@ -148,6 +174,8 @@ function el(tag: string, className?: string, text?: string): HTMLElement {
   if (text) node.textContent = text
   return node
 }
+
+draw()
 
 declare global {
   interface Window {

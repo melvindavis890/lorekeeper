@@ -102,7 +102,8 @@ Recent official EverQuest Legends patch notes, shown as a title, a date, and a s
 - **Buff warning:** seconds of warning before a buff timer ends (20 by default).
 - **History to load.**
 - **Updates:** see section 7, including **Minimize to tray on close**.
-- **Share setup:** alerts, volumes, overlay look, theme, and view choices. **Overlay opacity** (35–100) and **Compact overlay** sit on this card, not on the Alerts tab.
+- **Overlays:** **Lock overlays (click-through)**, an **Overlay opacity** slider from 35% to 100%, and **Reset overlay positions**.
+- **Share setup:** alerts, volumes, overlay look, theme, and view choices. **Shared look opacity** and **Compact overlay** sit on this card and travel in the setup string. The overlay windows use the **Overlay opacity** slider on the Overlays card.
 - **About:** how the numbers are counted, data credits, and **Open crash notes**.
 
 ## 4. Overlays
@@ -110,9 +111,13 @@ Recent official EverQuest Legends patch notes, shown as a title, a date, and a s
 Press **Overlays** to open two small always-on-top windows:
 
 - **DPS overlay:** the current fight's DPS, the target, and the fight time and damage. The mode buttons are **Damage**, **Healing**, and **Event log**. The scope buttons are **Fight** and **Zone**. On the event log, the filters are **All**, **You**, **Pet**, and **In**.
-- **Buffs overlay:** your active buffs with the time left on each. The heading is **Buffs**.
+- **Buffs overlay:** your active buffs with the time left on each. The bar at the top is labeled **Buffs**.
 
-You can resize the overlays, and both follow your theme. **Overlay opacity** (35–100) and **Compact overlay** are on the Settings **Share setup** card. They travel in the setup share string.
+Drag either overlay by that top bar to move it, including onto another monitor. Resize from the edges. The smallest size is 240 by 180, and Lorekeeper remembers the position and size. Both overlays follow your theme.
+
+**Lock** on the bar, **Lock overlays (click-through)** in Settings, or **Lock overlays** on the tray menu lets clicks pass through to the game. A locked overlay does not take clicks, so unlock it from Settings or the tray. **Overlay opacity** in Settings runs from 35% to 100% (95% by default). **Reset overlay positions** puts both windows back on the primary monitor. If a monitor is unplugged, an overlay that would have opened off-screen is placed on the primary monitor instead.
+
+**Shared look opacity** and **Compact overlay** on the Settings **Share setup** card travel in the setup share string.
 
 EverQuest Legends must run in **borderless windowed** mode for overlays to appear on top of the game.
 
@@ -149,7 +154,7 @@ When a newer version exists, a banner says "Lorekeeper vX.Y.Z is available", wit
 
 ## 8. Tray icon and minimize to tray
 
-Lorekeeper puts an icon in the Windows system tray. Right-click it for **Show Lorekeeper**, **Overlays** (on or off), **Check for updates**, and **Quit**. Clicking the icon shows the main window.
+Lorekeeper puts an icon in the Windows system tray. Right-click it for **Show Lorekeeper**, **Overlays** (on or off), **Lock overlays**, **Reset overlay positions**, **Check for updates**, and **Quit**. Clicking the icon shows the main window. Lock and Reset are there so you can unlock a click-through overlay, or bring one back, while the main window is hidden.
 
 By default, closing the main window quits Lorekeeper and closes the overlays. To keep it running in the tray instead, turn on **Minimize to tray on close** in Settings, under Updates. Then use **Quit** in the tray menu to exit.
 
@@ -172,6 +177,7 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 | Classes are wrong | Type `/who` in game, or set your classes by hand in Settings. |
 | Epics or Inventory say no export was found or it is old | Type `/outputfile inventory` in game. |
 | Overlays do not appear over the game | Set EverQuest Legends to borderless windowed mode, and check that **Overlays** is on. |
+| An overlay is off-screen, or clicks pass through it | Use **Reset overlay positions**, or turn off **Lock overlays**, in Settings or on the tray menu. |
 | An alert does not speak | Check the master volume and the rule's volume, that the rule is enabled, and that Windows has a speech voice installed. Use **Preview** on the Alerts tab. |
 | Update check says GitHub didn't answer | You may be offline or GitHub may be limiting requests. Try again later. |
 | Something went wrong | Lorekeeper writes `crash.log` on this computer and sends nothing out. In Settings, under About, **Open crash notes** opens the folder that holds that file (on Windows, `%APPDATA%\Lorekeeper\logs`). **Open logs folder** is different: it opens the EverQuest Legends Logs folder. |

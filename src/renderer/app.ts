@@ -82,6 +82,7 @@ let hoverName: string | null = null
 let tipX = 0
 let tipY = 0
 let rendering = false
+let overlayOpacityEngaged = false
 let tipLog = ""
 const tipCache = new Map<string, ItemNote>()
 
@@ -225,6 +226,7 @@ window.__summary = () => {
 }
 
 function render() {
+  if (rendering || overlayOpacityActive()) return
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
@@ -1488,7 +1490,7 @@ function patches(s: Snapshot): HTMLElement {
 
 function settings(s: Snapshot): HTMLElement {
   const page = el("div", "stack")
-  page.append(updateCard(s), historyCard(s))
+  page.append(updateCard(s), historyCard(s), overlayCard(s))
   const wrap = el("div", "grid-2")
   const log = el("section", "card stack")
   log.append(el("p", "kicker", "Log"))
@@ -1591,6 +1593,67 @@ function settings(s: Snapshot): HTMLElement {
   wrap.append(log, play)
   page.append(wrap, mountShareSetup(s, send), about)
   return page
+}
+
+function overlayCard(s: Snapshot): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", "Overlays"))
+  const lock = document.createElement("label")
+  lock.className = "row"
+  const box = document.createElement("input")
+  box.type = "checkbox"
+  box.checked = s.overlayLocked
+  box.addEventListener("change", () => send({ type: "overlay-lock", locked: box.checked }))
+  lock.append(box, document.createTextNode(" Lock overlays (click-through)"))
+  card.append(lock)
+  card.append(el("p", "faint", "While locked, the overlays stay on top and clicks pass through to the game. Unlock here or from the tray icon."))
+  card.append(overlayOpacityField(s))
+  card.append(button("Reset overlay positions", () => send({ type: "reset-overlays" }), "ghost"))
+  card.append(el("p", "faint", "Drag an overlay by its top bar onto any monitor. Reset puts both windows back on the primary monitor."))
+  return card
+}
+
+function overlayOpacityActive(): boolean {
+  if (overlayOpacityEngaged) return true
+  const field = document.getElementById("overlay-opacity")
+  return field instanceof HTMLInputElement && document.activeElement === field
+}
+
+function overlayOpacityField(s: Snapshot): HTMLElement {
+  const wrap = el("label", "stack")
+  wrap.append(el("span", "muted", "Overlay opacity"))
+  const row = el("div", "vol")
+  const input = document.createElement("input")
+  input.type = "range"
+  input.id = "overlay-opacity"
+  input.min = "35"
+  input.max = "100"
+  input.step = "1"
+  input.value = String(Math.round(s.overlayOpacity * 100))
+  input.setAttribute("aria-label", "Overlay opacity")
+  const pct = Math.round(s.overlayOpacity * 100)
+  const num = el("span", "muted", `${pct}%`)
+  const hold = () => {
+    overlayOpacityEngaged = true
+  }
+  const release = () => {
+    overlayOpacityEngaged = false
+  }
+  input.addEventListener("pointerdown", hold)
+  input.addEventListener("focus", hold)
+  input.addEventListener("pointerup", release)
+  input.addEventListener("pointercancel", release)
+  input.addEventListener("blur", () => {
+    release()
+    queueMicrotask(() => render())
+  })
+  input.addEventListener("input", () => {
+    num.textContent = `${input.value}%`
+  })
+  input.addEventListener("change", () => send({ type: "overlay-opacity", opacity: Number(input.value) / 100 }))
+  row.append(input, num)
+  wrap.append(row)
+  return wrap
 }
 
 function updateCard(s: Snapshot): HTMLElement {

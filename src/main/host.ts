@@ -72,7 +72,16 @@ import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSe
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
 import { writeCrash } from "./crashLog"
 import { ItemClient } from "./itemClient"
-import { readSettingsJson } from "./settingsFile"
+import { readOverlayWindowSettings, readSettingsJson } from "./settingsFile"
+import {
+  clampOverlayOpacity,
+  DEFAULT_OVERLAY_BOUNDS,
+  DEFAULT_OVERLAY_OPACITY,
+  parseOverlayRect,
+  type OverlayBounds,
+  type OverlayPanel,
+  type OverlayRect
+} from "../shared/overlayBounds"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
@@ -114,6 +123,9 @@ interface Persisted {
   overlayLook: { opacity: number; compact: boolean }
   speech: SpeechPrefs
   characters: Record<string, CharacterState>
+  overlayBounds: OverlayBounds
+  overlayLocked: boolean
+  overlayOpacity: number
 }
 
 export interface HostOptions {
@@ -134,6 +146,42 @@ export class Host {
 
   get minimizeToTray(): boolean {
     return this.settings.minimizeToTray
+  }
+
+  get overlayLocked(): boolean {
+    return this.settings.overlayLocked
+  }
+
+  get overlayOpacity(): number {
+    return this.settings.overlayOpacity
+  }
+
+  get overlayBounds(): OverlayBounds {
+    return {
+      dps: { ...this.settings.overlayBounds.dps },
+      buffs: { ...this.settings.overlayBounds.buffs }
+    }
+  }
+
+  /** Write settings now. Quit calls this so a move in the last second is not lost. */
+  flushSettings() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    if (this.closed || !this.settingsDirty) return
+    this.writeSettings()
+  }
+
+  /** Remember one overlay after a move or resize. Invalid rects are ignored. */
+  rememberOverlayBounds(panel: OverlayPanel, bounds: OverlayRect): boolean {
+    const next = parseOverlayRect(bounds)
+    if (!next) return false
+    const current = this.settings.overlayBounds[panel]
+    if (current.x === next.x && current.y === next.y && current.width === next.width && current.height === next.height) return false
+    this.settings.overlayBounds = { ...this.settings.overlayBounds, [panel]: next }
+    this.saveSoon()
+    return true
   }
 
   /** The EverQuest Logs folder from Settings. */
@@ -454,7 +502,9 @@ export class Host {
         spent: aa.spent,
         unspent: aa.unspent
       },
-      itemNote: this.itemNote
+      itemNote: this.itemNote,
+      overlayLocked: this.settings.overlayLocked,
+      overlayOpacity: this.settings.overlayOpacity
     }
   }
 
@@ -737,6 +787,18 @@ export class Host {
       case "add-chase":
         if (!cmd.item.trim()) break
         this.settings.exaltExtras = [...this.settings.exaltExtras, { item: cmd.item.trim(), url: cmd.url, effect: cmd.effect, slot: "", kind: "", zone: "", manual: true }]
+        break
+      case "overlay-lock":
+        this.settings.overlayLocked = cmd.locked === true
+        break
+      case "overlay-opacity":
+        this.settings.overlayOpacity = clampOverlayOpacity(cmd.opacity)
+        break
+      case "reset-overlays":
+        this.settings.overlayBounds = {
+          dps: { ...DEFAULT_OVERLAY_BOUNDS.dps },
+          buffs: { ...DEFAULT_OVERLAY_BOUNDS.buffs }
+        }
         break
       case "set-epic-scope":
         if (cmd.scope === "mine" || cmd.scope === "all") this.epicScope = cmd.scope
@@ -1936,18 +1998,22 @@ export class Host {
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
-      if (!this.settingsDirty) return
-      if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
-      this.settings.observed = this.book.all()
-      this.settings.overlays = this.overlays
-      try {
-        writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
-        this.settingsDirty = false
-      } catch {
-        // The directory can disappear when a test tears the host down.
-      }
+      if (this.closed || !this.settingsDirty) return
+      this.writeSettings()
     }, 800)
     this.saveTimer.unref()
+  }
+
+  private writeSettings() {
+    if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
+    this.settings.observed = this.book.all()
+    this.settings.overlays = this.overlays
+    try {
+      writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
+      this.settingsDirty = false
+    } catch {
+      // The directory can disappear when a test tears the host down.
+    }
   }
 
   private finishIdle() {
@@ -2202,7 +2268,13 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     alertVolume: 80,
     overlayLook: defaultLook(),
     speech: defaultSpeech(),
-    characters: {}
+    characters: {},
+    overlayBounds: {
+      dps: { ...DEFAULT_OVERLAY_BOUNDS.dps },
+      buffs: { ...DEFAULT_OVERLAY_BOUNDS.buffs }
+    },
+    overlayLocked: false,
+    overlayOpacity: DEFAULT_OVERLAY_OPACITY
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
@@ -2236,7 +2308,8 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
     overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
     speech: sanitizeSpeech(raw.speech ?? base.speech),
-    characters: readCharacters(raw.characters)
+    characters: readCharacters(raw.characters),
+    ...readOverlayWindowSettings(raw)
   }
   adoptSavedCharacter(settings)
   if (loaded.reset) {
