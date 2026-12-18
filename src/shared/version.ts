@@ -1,4 +1,4 @@
-export const APP_VERSION = "1.0.2"
+export const APP_VERSION = "1.0.3"
 export const DATA_SCHEMA = 1
 export const UPDATE_REPO = "melvindavis890/lorekeeper"
 export const UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
