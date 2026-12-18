@@ -207,15 +207,27 @@ export function softHintMatch(hint: string, line: string): boolean {
   return item.length >= 8 && l.includes(item)
 }
 
-/** Kept, depot, and collection loot. A sale does not count, and a fuzzy name does not tick a step. */
-export function lootCount(name: string, loot: LootTick[], exportedAt: number | null = null): number {
-  let total = 0
+/**
+ * Kept, depot, and collection loot, keyed by normalized item name.
+ * One pass, then each name check is a map lookup. A sale does not count.
+ */
+export function lootTotals(loot: LootTick[], exportedAt: number | null = null): Map<string, number> {
+  const totals = new Map<string, number>()
   for (const row of loot) {
     if (row.disposition === "sold") continue
     if (exportedAt !== null && !(typeof row.t === "number" && row.t > exportedAt)) continue
-    const how = matchItemName(name, row.item)
-    if (how === "exact" || how === "alias") total += row.count > 0 ? row.count : 1
+    const key = normalizeItemName(row.item)
+    const add = row.count > 0 ? row.count : 1
+    totals.set(key, (totals.get(key) || 0) + add)
   }
+  return totals
+}
+
+/** Kept, depot, and collection loot. A sale does not count, and a fuzzy name does not tick a step. */
+export function lootCount(name: string, loot: LootTick[], exportedAt: number | null = null, totals?: Map<string, number>): number {
+  const index = totals ?? lootTotals(loot, exportedAt)
+  let total = 0
+  for (const key of aliasKeys(name)) total += index.get(key) || 0
   return total
 }
 
@@ -260,11 +272,17 @@ function clearReward(name: string): boolean {
 }
 
 /** A named reward sitting in the bags means the turn-in already happened. */
-export function rewardInHand(step: EpicStep, items: InventoryItem[], loot: LootTick[] = [], exportedAt: number | null = null): boolean {
+export function rewardInHand(
+  step: EpicStep,
+  items: InventoryItem[],
+  loot: LootTick[] = [],
+  exportedAt: number | null = null,
+  totals?: Map<string, number>
+): boolean {
   for (const name of rewardNames(step)) {
     if (!clearReward(name)) continue
     const held = holdingsFor({ name, count: 1 }, items)
-    const added = lootCount(name, loot, exportedAt)
+    const added = lootCount(name, loot, exportedAt, totals)
     if (held.have + added >= 1 && (held.match === "exact" || held.match === "alias" || added > 0)) return true
   }
   return false
@@ -284,9 +302,10 @@ export function progressWithLoot(
   recentLines: string[],
   exportedAt: number | null = null
 ): StepProgress[] {
+  const totals = lootTotals(loot, exportedAt)
   return progressFor(guide, items, done, recentLines).map((row) => {
     const holds = row.items.map((hold) => {
-      const looted = lootCount(hold.name, loot, exportedAt)
+      const looted = lootCount(hold.name, loot, exportedAt, totals)
       if (looted <= 0) return hold
       return {
         ...hold,
@@ -296,7 +315,7 @@ export function progressWithLoot(
       }
     })
     const ready = stepReady(holds)
-    const rewardHeld = rewardInHand(row.step, items, loot, exportedAt)
+    const rewardHeld = rewardInHand(row.step, items, loot, exportedAt, totals)
     const manual = Boolean(done[String(row.step.n)])
     const suppressed = Boolean(holdOff[String(row.step.n)])
     const autoItems = ready && holds.length > 0 && !manual && !suppressed

@@ -98,6 +98,8 @@ describe("live loot beside an inventory export", () => {
     const after = lootCount("Black Dire Pelt", [{ item: "a Black Dire Pelt", count: 2, disposition: "kept", t: exportedAt + 1000 }], exportedAt)
     expect(before).toBe(0)
     expect(after).toBe(2)
+    expect(lootCount("Prepared Reagents", [{ item: "Prepared Regents", count: 4, disposition: "kept" }])).toBe(4)
+    expect(lootCount("Prepared Reagents", [{ item: "Prepared Regents", count: 4, disposition: "sold" }])).toBe(0)
     const peltGuide: EpicGuide = {
       ...guide,
       steps: [{ ...guide.steps[0], required_items: [pelt], reward_items: [] }]

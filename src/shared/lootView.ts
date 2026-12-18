@@ -36,15 +36,18 @@ export function lootZoneLabel(zone: string): string {
   return name || "Unknown zone"
 }
 
-/** Local date and time, not a UTC clock fragment. */
-export function formatLootTime(t: number): string {
+/** Local date and time. A drop from another year includes that year. */
+export function formatLootTime(t: number, now = Date.now()): string {
   if (!t) return ""
-  return new Date(t).toLocaleString(undefined, {
+  const when = new Date(t)
+  const options: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit"
-  })
+  }
+  if (when.getFullYear() !== new Date(now).getFullYear()) options.year = "numeric"
+  return when.toLocaleString(undefined, options)
 }
 
 export function formatSessionStart(t: number): string {

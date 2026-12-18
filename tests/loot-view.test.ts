@@ -171,6 +171,35 @@ describe("older history prepend", () => {
     expect(pelt.sessionStart).toBe(parseLine("[Mon Dec 14 14:00:00 2026] Welcome to EverQuest!")!.t)
     expect(bone.sessionStart).toBe(parseLine("[Mon Dec 14 10:00:00 2026] You have entered Cabilis.")!.t)
   })
+
+  it("fills empty zones at the start of the live tail from the older pass, and stops at a login", () => {
+    const older = play([
+      line("Mon Dec 14 10:00:00 2026", "You have entered Cabilis."),
+      line("Mon Dec 14 10:20:00 2026", "--You have looted a Bone Chips from a rat's corpse.--")
+    ])
+    const live = play([
+      line("Mon Dec 14 10:25:00 2026", "--You have looted a Spider Silk from a spider's corpse.--"),
+      line("Mon Dec 14 10:30:00 2026", "You have entered The Field of Bone."),
+      line("Mon Dec 14 10:31:00 2026", "--You have looted a Spiderling Pelt from a spiderling's corpse.--"),
+      line("Mon Dec 14 10:40:00 2026", "Welcome to EverQuest!"),
+      line("Mon Dec 14 10:40:04 2026", "--You have looted a Fresh Drop from a rat's corpse.--")
+    ])
+    expect(live.loot[0].zone).toBe("")
+    live.absorbHistory(older.exportHistory())
+    expect(live.loot.find((entry) => entry.item === "a Bone Chips")!.zone).toBe("Cabilis")
+    expect(live.loot.find((entry) => entry.item === "a Spider Silk")!.zone).toBe("Cabilis")
+    expect(live.loot.find((entry) => entry.item === "a Spiderling Pelt")!.zone).toBe("The Field of Bone")
+    expect(live.loot.find((entry) => entry.item === "a Fresh Drop")!.zone).toBe("The Field of Bone")
+
+    const relog = play([
+      line("Mon Dec 14 10:25:00 2026", "--You have looted a Spider Silk from a spider's corpse.--"),
+      line("Mon Dec 14 10:40:00 2026", "Welcome to EverQuest!"),
+      line("Mon Dec 14 10:40:04 2026", "--You have looted a Fresh Drop from a rat's corpse.--")
+    ])
+    relog.absorbHistory(older.exportHistory())
+    expect(relog.loot.find((entry) => entry.item === "a Spider Silk")!.zone).toBe("Cabilis")
+    expect(relog.loot.find((entry) => entry.item === "a Fresh Drop")!.zone).toBe("")
+  })
 })
 
 describe("loot grouping and timeframes", () => {
@@ -251,13 +280,17 @@ describe("loot grouping and timeframes", () => {
     expect(lootGroupShowsZone("zone-session")).toBe(false)
   })
 
-  it("formats loot times in local time", () => {
+  it("formats loot times in local time and includes another year", () => {
+    const now = new Date(2026, 11, 18, 16, 0, 0).getTime()
     const t = new Date(2026, 11, 18, 15, 4, 9).getTime()
-    const text = formatLootTime(t)
+    const text = formatLootTime(t, now)
     expect(text).toContain("18")
     expect(text).toMatch(/3:04|15:04/)
+    expect(text).not.toMatch(/2026/)
     expect(text).not.toBe(new Date(t).toISOString().slice(11, 19))
-    expect(formatLootTime(0)).toBe("")
+    const prior = new Date(2024, 0, 2, 8, 5, 0).getTime()
+    expect(formatLootTime(prior, now)).toMatch(/2024/)
+    expect(formatLootTime(0, now)).toBe("")
     expect(formatSessionStart(t)).toMatch(/18/)
     expect(formatSessionStart(0)).toBe("Unknown time")
     expect(lootZoneLabel("")).toBe("Unknown zone")

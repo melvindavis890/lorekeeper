@@ -268,6 +268,8 @@ export class Session {
   private lastEventT = 0
   private firstEventT = 0
   private openedBy: "start" | "login" = "start"
+  /** Play sessions that began on a login line. Leading zone backfill stops at these. */
+  private loginSessions = new Set<number>()
   private sawEvent = false
   alerts: string[] = []
   zoneMarks: ZoneMark[] = []
@@ -428,6 +430,7 @@ export class Session {
       }
       if (this.playId === 1) this.playStart = slice.playSessionStart
     }
+    this.backfillLeadingZones(slice)
     if (!slice.loot.length) return
 
     const map = this.remapOlderSessions(slice, continuous)
@@ -468,6 +471,21 @@ export class Session {
     return map
   }
 
+  /**
+   * The live tail is read before older history, so drops before its first zone line
+   * have an empty zone. Fill those from the zone the older pass ended in, and stop
+   * at the first drop that already has a zone or belongs to a session opened by login.
+   */
+  private backfillLeadingZones(slice: HistorySlice) {
+    const label = slice.zone ? zoneLabel(slice.zone) : ""
+    if (!label) return
+    for (const row of this.loot) {
+      if (this.loginSessions.has(row.sessionId)) break
+      if (row.zone) break
+      row.zone = label
+    }
+  }
+
   private trimLoot() {
     if (this.loot.length > LOOT_CAP) this.loot.splice(0, this.loot.length - LOOT_CAP)
   }
@@ -481,17 +499,22 @@ export class Session {
       this.nextPlayId = 2
       this.playStart = t
       this.openedBy = login ? "login" : "start"
+      if (login) this.loginSessions.add(this.playId)
       this.lastEventT = t
       return
     }
     if (t === this.lastEventT && this.playStart === t) {
-      if (login && this.openedBy === "start" && this.playId === 1 && this.firstEventT === t) this.openedBy = "login"
+      if (login && this.openedBy === "start" && this.playId === 1 && this.firstEventT === t) {
+        this.openedBy = "login"
+        this.loginSessions.add(this.playId)
+      }
       return
     }
     const gap = t > this.lastEventT && t - this.lastEventT >= PLAY_GAP_MS
     if (login || gap) {
       this.playId = this.nextPlayId++
       this.playStart = t
+      if (login) this.loginSessions.add(this.playId)
     }
     if (t >= this.lastEventT) this.lastEventT = t
   }

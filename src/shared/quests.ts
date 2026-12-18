@@ -1,5 +1,5 @@
 import type { EpicGuide } from "./epics"
-import { lootCount, matchItemName, type LootTick } from "./epics"
+import { lootCount, lootTotals, matchItemName, type LootTick } from "./epics"
 import { normalizeItemName } from "./text"
 import { zonesEquivalent } from "./zones"
 
@@ -128,12 +128,12 @@ export function itemKey(name: string): string {
   return normalizeItemName(name)
 }
 
-function obtained(name: string, loot: LootTick[], inventory: { name: string }[]): boolean {
+function obtained(name: string, loot: LootTick[], inventory: { name: string }[], totals?: Map<string, number>): boolean {
   if (inventory.some((item) => {
     const how = matchItemName(name, item.name)
     return how === "exact" || how === "alias"
   })) return true
-  return lootCount(name, loot) > 0
+  return lootCount(name, loot, null, totals) > 0
 }
 
 export interface QuestItemView {
@@ -163,12 +163,13 @@ export function questViews(
   loot: LootTick[],
   inventory: { name: string }[]
 ): QuestView[] {
+  const totals = lootTotals(loot)
   return quests.map((quest) => {
     const manual = progress.itemDone[quest.id] || {}
     const held = progress.itemHold[quest.id] || {}
     const items = quest.items.map((item) => {
       const key = itemKey(item.name)
-      const auto = obtained(item.name, loot, inventory) && !held[key]
+      const auto = obtained(item.name, loot, inventory, totals) && !held[key]
       const marked = Boolean(manual[key]) && !held[key]
       return { name: item.name, role: roleLabel(item.role), done: marked || auto, auto: auto && !marked }
     })

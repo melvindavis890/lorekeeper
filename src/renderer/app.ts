@@ -49,7 +49,11 @@ let raidFilter: "all" | "open" | "locked" = "all"
 let lootGroup: LootGroupBy = "flat"
 let lootTimeframe: LootTimeframe = "all"
 const lootExpanded = new Set<string>()
-const lootClosed = new Set<string>()
+/** User override for a group card. Missing means the default (newest groups open, within the row budget). */
+const lootGroupState = new Map<string, boolean>()
+let lootChromeVersion = 0
+let lootViewNode: HTMLElement | null = null
+let lootViewKey = ""
 const LOOT_PAGE = 200
 const LOOT_GROUPS: [LootGroupBy, string][] = [
   ["flat", "Flat"],
@@ -1263,8 +1267,36 @@ function historyBar(pct: number): HTMLElement {
   return bar
 }
 
+function lootRowToken(row: LootRow): string {
+  return [row.t, row.sessionId, row.sessionStart, row.zone, row.count, row.disposition, row.item, row.from].join("\t")
+}
+
+function lootCacheKey(s: Snapshot): string {
+  const rows = s.loot
+  const first = rows[0]
+  const last = rows.length > 1 ? rows[rows.length - 1] : undefined
+  return [
+    s.logPath || "",
+    s.coin,
+    s.playSession.id,
+    s.playSession.start,
+    lootGroup,
+    lootTimeframe,
+    lootChromeVersion,
+    rows.length,
+    first ? lootRowToken(first) : "",
+    last ? lootRowToken(last) : ""
+  ].join("\n")
+}
+
 function loot(s: Snapshot): HTMLElement {
-  if (!s.logPath) return emptyLog(s)
+  const key = lootCacheKey(s)
+  if (lootViewNode && key === lootViewKey) return lootViewNode
+  if (!s.logPath) {
+    lootViewKey = key
+    lootViewNode = emptyLog(s)
+    return lootViewNode
+  }
   const view = buildLootView(s.loot, lootGroup, lootTimeframe, { currentSessionId: s.playSession.id })
   const showZone = lootGroupShowsZone(lootGroup)
   const wrap = el("div", "stack")
@@ -1279,20 +1311,35 @@ function loot(s: Snapshot): HTMLElement {
   wrap.append(el("p", "", lootCountLine(s.coin, view.entries, view.items)))
   if (!s.loot.length) {
     wrap.append(el("p", "muted", "No loot lines in this log yet. Lorekeeper keeps drops, sales, depot moves, and collection turn-ins."))
+    lootViewKey = key
+    lootViewNode = wrap
     return wrap
   }
   if (!view.entries) {
     wrap.append(el("p", "muted", "No loot in this timeframe."))
+    lootViewKey = key
+    lootViewNode = wrap
     return wrap
   }
   if (lootGroup === "flat") {
     const card = el("section", "card")
     card.append(el("p", "kicker", "Loot"))
-    card.append(lootTable(view.groups[0]?.rows || [], showZone, "flat"))
+    card.append(lootTable(view.groups[0]?.rows || [], showZone, `flat|${lootTimeframe}`))
     wrap.append(card)
+    lootViewKey = key
+    lootViewNode = wrap
     return wrap
   }
-  for (const group of view.groups) wrap.append(lootGroupCard(lootGroup, group, showZone))
+  let budget = LOOT_PAGE
+  for (const group of view.groups) {
+    const storeKey = `${lootGroup}|${lootTimeframe}|${group.key}`
+    const defaultOpen = budget > 0
+    if (defaultOpen) budget -= Math.min(group.rows.length, LOOT_PAGE)
+    const open = lootGroupState.has(storeKey) ? Boolean(lootGroupState.get(storeKey)) : defaultOpen
+    wrap.append(lootGroupCard(lootGroup, group, showZone, open))
+  }
+  lootViewKey = key
+  lootViewNode = wrap
   return wrap
 }
 
@@ -1319,22 +1366,26 @@ function lootCountLine(coin: string, entries: number, items: number): string {
   return `Coin on corpses: ${coin} · ${lootTotalsText(entries, items)}`
 }
 
-function lootGroupCard(groupBy: LootGroupBy, group: LootGroup, showZone: boolean): HTMLElement {
+function lootGroupCard(groupBy: LootGroupBy, group: LootGroup, showZone: boolean, open: boolean): HTMLElement {
   const storeKey = `${groupBy}|${lootTimeframe}|${group.key}`
   const node = document.createElement("details")
   node.className = "card loot-group"
-  node.open = !lootClosed.has(storeKey)
-  node.addEventListener("toggle", () => {
-    if (node.open) lootClosed.delete(storeKey)
-    else lootClosed.add(storeKey)
-  })
+  node.open = open
   const summary = document.createElement("summary")
   const head = el("div", "loot-head")
   const kicker = groupBy === "session" ? "Session" : groupBy === "zone" ? "Zone" : "Zone + session"
   head.append(el("p", "kicker", kicker))
   head.append(el("strong", "", lootGroupTitle(groupBy, group)))
   summary.append(head, el("span", "muted", lootTotalsText(group.entries, group.items)))
-  node.append(summary, lootTable(group.rows, showZone, storeKey))
+  node.append(summary)
+  if (open) node.append(lootTable(group.rows, showZone, storeKey))
+  node.addEventListener("toggle", () => {
+    const previous = lootGroupState.has(storeKey) ? Boolean(lootGroupState.get(storeKey)) : open
+    if (node.open === previous) return
+    lootGroupState.set(storeKey, node.open)
+    if (node.open && !node.querySelector("table")) node.append(lootTable(group.rows, showZone, storeKey))
+    lootChromeVersion++
+  })
   return node
 }
 
@@ -1363,6 +1414,7 @@ function lootTable(rows: LootRow[], showZone: boolean, expandKey: string): HTMLE
     wrap.append(button(open ? "Show fewer" : `Show all ${rows.length}`, () => {
       if (open) lootExpanded.delete(expandKey)
       else lootExpanded.add(expandKey)
+      lootChromeVersion++
       render()
     }, "ghost"))
   }
