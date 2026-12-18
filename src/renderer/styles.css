@@ -347,7 +347,7 @@ tr.pet td:first-child { padding-left: 22px; color: var(--muted); }
 .buff-time { font-variant-numeric: tabular-nums; color: var(--copper); }
 .buff.warn .buff-time { color: var(--warn); }
 .buff.overdue .buff-time { color: var(--bad); }
-.overlay-body { background: var(--bg); }
+.overlay-body { background: var(--bg); overflow: hidden; }
 .overlay { padding: 12px 14px; }
 .overlay-label { margin: 0; font-family: var(--serif); }
 .overlay-meta { margin: 4px 0 0; }
@@ -668,4 +668,75 @@ mark { background: transparent; color: var(--copper); font-weight: 700; }
 
 @media (max-width: 1100px) {
   .raid-tags { justify-content: flex-start; }
+}
+
+/* Overlay windows */
+.overlay-body #overlay { height: 100%; }
+.overlay-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.overlay-drag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  background: var(--bg-raise);
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+  user-select: none;
+  cursor: grab;
+}
+.overlay-grip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.overlay-grip-mark {
+  width: 12px;
+  height: 9px;
+  flex: 0 0 auto;
+  background:
+    linear-gradient(var(--faint), var(--faint)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--faint), var(--faint)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(var(--faint), var(--faint)) 0 100% / 100% 1px no-repeat;
+  opacity: 0.8;
+}
+.overlay-grip-title {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.overlay-lock {
+  -webkit-app-region: no-drag;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.overlay-lock:hover { color: var(--ink); border-color: var(--copper); }
+.overlay-slot {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  -webkit-app-region: no-drag;
+}
+.overlay-body button,
+.overlay-body input,
+.overlay-body select,
+.overlay-body textarea,
+.overlay-body a,
+.overlay-body .vlog,
+.overlay-body .buff-list {
+  -webkit-app-region: no-drag;
 }

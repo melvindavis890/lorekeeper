@@ -15,6 +15,7 @@ import type { RaidBoard } from "./raids"
 import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
 import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
+import type { OverlayBounds } from "./overlayBounds"
 import type { SpeechPrefs } from "./speech"
 
 export const DEFAULT_LOG_DIR =
@@ -241,6 +242,10 @@ export interface Snapshot {
     unspent: number | null
   }
   itemNote: ItemNote | null
+  overlayLocked: boolean
+  /** 0.35–1. Applied with BrowserWindow.setOpacity. */
+  overlayOpacity: number
+  overlayBounds: OverlayBounds
 }
 
 export type Command =
@@ -308,6 +313,9 @@ export type Command =
   | { type: "set-exalt-pick"; slotKey: string; kind: "focus" | "click" | "worn" | "proc"; effectId: string; sourceItem: string }
   | { type: "dismiss-chase"; item: string; kind: string; slot: string }
   | { type: "add-chase"; item: string; url: string; effect: string }
+  | { type: "overlay-lock"; locked: boolean }
+  | { type: "overlay-opacity"; opacity: number }
+  | { type: "reset-overlays" }
 
 export interface ProcRuleInput {
   name: string

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell } from "electron"
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, screen, shell } from "electron"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { crashLogDir, writeCrash } from "./crashLog"
@@ -8,6 +8,16 @@ import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } 
 import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command, Snapshot } from "../shared/view"
+import {
+  DEFAULT_OVERLAY_BOUNDS,
+  OVERLAY_MIN_HEIGHT,
+  OVERLAY_MIN_WIDTH,
+  defaultOverlayPlacement,
+  overlayChrome,
+  resolveOverlayBounds,
+  type DeskDisplay,
+  type OverlayPanel
+} from "../shared/overlayBounds"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
 
@@ -65,8 +75,8 @@ app.whenReady().then(async () => {
   app.on("render-process-gone", (_event, _webContents, details) => noteCrash("render-process-gone", details.reason))
   app.on("child-process-gone", (_event, details) => noteCrash("child-process-gone", `${details.type} ${details.reason}`))
   const main = createMain()
-  let dps = createOverlay("dps", 360, 320)
-  let buffs = createOverlay("buffs", 320, 420)
+  let dps = createOverlay(host, "dps")
+  let buffs = createOverlay(host, "buffs")
   let allowOverlayClose = false
   const liveOverlays = () => [dps, buffs]
   const watchOverlay = (win: BrowserWindow) => {
@@ -128,6 +138,23 @@ app.whenReady().then(async () => {
       return host.snapshot()
     }
     if (cmd.type === "overlays") setOverlaysOpen(cmd.open)
+    if (cmd.type === "overlay-lock") {
+      const snapshot = await host.command(cmd)
+      applyOverlayChrome()
+      paintTray()
+      return snapshot
+    }
+    if (cmd.type === "overlay-opacity") {
+      const snapshot = await host.command(cmd)
+      applyOverlayChrome()
+      return snapshot
+    }
+    if (cmd.type === "reset-overlays") {
+      const snapshot = await host.command(cmd)
+      placeDefaultOverlays()
+      paintTray()
+      return snapshot
+    }
     return host.command(cmd)
   })
   ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
@@ -139,7 +166,7 @@ app.whenReady().then(async () => {
   })
   const reviveOverlay = (panel: "dps" | "buffs", current: BrowserWindow) => {
     if (!current.isDestroyed()) return current
-    const next = createOverlay(panel, panel === "dps" ? 360 : 320, panel === "dps" ? 320 : 420)
+    const next = createOverlay(host, panel)
     watchOverlay(next)
     next.webContents.once("did-finish-load", () => send())
     if (panel === "dps") dps = next
@@ -167,6 +194,29 @@ app.whenReady().then(async () => {
       allowOverlayClose = false
     }
   }
+  const applyOverlayChrome = () => {
+    for (const win of liveOverlays()) applyOverlayWindow(win, host)
+  }
+  const placeDefaultOverlays = () => {
+    const placed = defaultOverlayPlacement(connectedDisplays())
+    for (const panel of ["dps", "buffs"] as const) {
+      const win = panel === "dps" ? dps : buffs
+      if (!win.isDestroyed()) win.setBounds(placed[panel])
+      host.rememberOverlayBounds(panel, placed[panel])
+    }
+  }
+  const resetOverlayPositions = () => {
+    void host.command({ type: "reset-overlays" }).then(() => {
+      placeDefaultOverlays()
+      paintTray()
+    })
+  }
+  const setOverlayLocked = (locked: boolean) => {
+    void host.command({ type: "overlay-lock", locked }).then(() => {
+      applyOverlayChrome()
+      paintTray()
+    })
+  }
   if (!host.overlays) setOverlaysOpen(false)
   main.on("close", (event) => {
     const plan = planMainClose({ minimizeToTray: host.minimizeToTray, quitting })
@@ -181,7 +231,7 @@ app.whenReady().then(async () => {
     quitting = true
     closeOverlayWindows()
   })
-  installTray(host, main, setOverlaysOpen)
+  installTray(host, main, setOverlaysOpen, { lock: setOverlayLocked, reset: resetOverlayPositions })
   if (frameBenchSeconds > 0 && benchOut) {
     await loaded(main)
     await loaded(dps)
@@ -295,7 +345,12 @@ function exitForUpdate() {
   })
 }
 
-function installTray(host: Host, main: BrowserWindow, setOpen: (open: boolean) => void) {
+function installTray(
+  host: Host,
+  main: BrowserWindow,
+  setOpen: (open: boolean) => void,
+  overlays: { lock: (locked: boolean) => void; reset: () => void }
+) {
   try {
     const image = loadTrayImage()
     if (image.isEmpty()) return
@@ -313,6 +368,13 @@ function installTray(host: Host, main: BrowserWindow, setOpen: (open: boolean) =
             void host.command({ type: "overlays", open: Boolean(item.checked) })
           }
         },
+        {
+          label: "Lock overlays",
+          type: "checkbox",
+          checked: host.overlayLocked,
+          click: (item) => overlays.lock(Boolean(item.checked))
+        },
+        { label: "Reset overlay positions", click: () => overlays.reset() },
         { label: "Check for updates", click: () => { void host.command({ type: "check-update" }) } },
         { type: "separator" },
         { label: "Quit", click: () => app.quit() }
@@ -355,22 +417,75 @@ function createMain(): BrowserWindow {
   return win
 }
 
-function createOverlay(panel: "dps" | "buffs", width: number, height: number): BrowserWindow {
+const BOUNDS_DEBOUNCE_MS = 250
+
+function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
+  const saved = host.overlayBounds[panel]
+  const bounds = resolveOverlayBounds(saved, connectedDisplays(), DEFAULT_OVERLAY_BOUNDS[panel])
   const win = new BrowserWindow({
-    width,
-    height,
-    x: panel === "dps" ? 40 : 360,
-    y: 40,
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: OVERLAY_MIN_WIDTH,
+    minHeight: OVERLAY_MIN_HEIGHT,
     frame: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    resizable: true,
+    resizable: !host.overlayLocked,
     title: panel === "dps" ? "Lorekeeper DPS" : "Lorekeeper buffs",
     backgroundColor: "#14110e",
     webPreferences: prefs()
   })
+  applyOverlayWindow(win, host)
+  watchOverlayBounds(win, panel, host)
+  if (bounds.x !== saved.x || bounds.y !== saved.y || bounds.width !== saved.width || bounds.height !== saved.height) {
+    host.rememberOverlayBounds(panel, bounds)
+  }
   win.loadFile(path.join(__dirname, "../renderer/overlay.html"), { query: { panel } })
   return win
+}
+
+function applyOverlayWindow(win: BrowserWindow, host: Host) {
+  if (win.isDestroyed()) return
+  const chrome = overlayChrome(host.overlayLocked, host.overlayOpacity)
+  if (chrome.ignoreMouseEvents) win.setIgnoreMouseEvents(true, { forward: chrome.forward })
+  else win.setIgnoreMouseEvents(false)
+  win.setResizable(chrome.resizable)
+  win.setOpacity(chrome.opacity)
+}
+
+function watchOverlayBounds(win: BrowserWindow, panel: OverlayPanel, host: Host) {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const schedule = () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      if (win.isDestroyed()) return
+      host.rememberOverlayBounds(panel, win.getBounds())
+    }, BOUNDS_DEBOUNCE_MS)
+  }
+  win.on("move", schedule)
+  win.on("moved", schedule)
+  win.on("resize", schedule)
+  win.on("resized", schedule)
+  win.on("closed", () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+  })
+}
+
+function connectedDisplays(): DeskDisplay[] {
+  const primaryId = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((display) => ({
+    primary: display.id === primaryId,
+    workArea: {
+      x: display.workArea.x,
+      y: display.workArea.y,
+      width: display.workArea.width,
+      height: display.workArea.height
+    }
+  }))
 }
 
 function prefs() {

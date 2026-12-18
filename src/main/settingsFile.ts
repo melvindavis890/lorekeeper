@@ -1,4 +1,28 @@
 import { copyFileSync, existsSync, readFileSync } from "node:fs"
+import {
+  clampOverlayOpacity,
+  parseOverlayBounds,
+  type OverlayBounds
+} from "../shared/overlayBounds"
+
+export interface OverlayWindowSettings {
+  overlayBounds: OverlayBounds
+  overlayLocked: boolean
+  overlayOpacity: number
+}
+
+/**
+ * Overlay window fields stored in settings.json. Missing or unusable values
+ * become the defaults. Display clamping happens later, when a window opens.
+ */
+export function readOverlayWindowSettings(raw: unknown): OverlayWindowSettings {
+  const row = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  return {
+    overlayBounds: parseOverlayBounds(row.overlayBounds),
+    overlayLocked: row.overlayLocked === true,
+    overlayOpacity: clampOverlayOpacity(row.overlayOpacity)
+  }
+}
 
 /**
  * Read settings.json. A broken file is copied to settings.json.bak and the

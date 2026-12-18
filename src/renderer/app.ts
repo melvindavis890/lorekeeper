@@ -1297,7 +1297,7 @@ function patches(s: Snapshot): HTMLElement {
 
 function settings(s: Snapshot): HTMLElement {
   const page = el("div", "stack")
-  page.append(updateCard(s), historyCard(s))
+  page.append(updateCard(s), historyCard(s), overlayCard(s))
   const wrap = el("div", "grid-2")
   const log = el("section", "card stack")
   log.append(el("p", "kicker", "Log"))
@@ -1400,6 +1400,46 @@ function settings(s: Snapshot): HTMLElement {
   wrap.append(log, play)
   page.append(wrap, mountShareSetup(s, send), about)
   return page
+}
+
+function overlayCard(s: Snapshot): HTMLElement {
+  const card = el("section", "card stack")
+  card.append(el("p", "kicker", "Overlays"))
+  const lock = document.createElement("label")
+  lock.className = "row"
+  const box = document.createElement("input")
+  box.type = "checkbox"
+  box.checked = s.overlayLocked
+  box.addEventListener("change", () => send({ type: "overlay-lock", locked: box.checked }))
+  lock.append(box, document.createTextNode(" Lock overlays (click-through)"))
+  card.append(lock)
+  card.append(el("p", "faint", "While locked, the overlays stay on top and clicks pass through to the game. Unlock here or from the tray icon."))
+  card.append(overlayOpacityField(s))
+  card.append(button("Reset overlay positions", () => send({ type: "reset-overlays" }), "ghost"))
+  card.append(el("p", "faint", "Drag an overlay by its top bar onto any monitor. Reset puts both windows back on the primary monitor."))
+  return card
+}
+
+function overlayOpacityField(s: Snapshot): HTMLElement {
+  const wrap = el("label", "stack")
+  wrap.append(el("span", "muted", "Overlay opacity"))
+  const row = el("div", "vol")
+  const input = document.createElement("input")
+  input.type = "range"
+  input.min = "35"
+  input.max = "100"
+  input.step = "1"
+  input.value = String(Math.round(s.overlayOpacity * 100))
+  input.setAttribute("aria-label", "Overlay opacity")
+  const pct = Math.round(s.overlayOpacity * 100)
+  const num = el("span", "muted", `${pct}%`)
+  input.addEventListener("input", () => {
+    num.textContent = `${input.value}%`
+  })
+  input.addEventListener("change", () => send({ type: "overlay-opacity", opacity: Number(input.value) / 100 }))
+  row.append(input, num)
+  wrap.append(row)
+  return wrap
 }
 
 function updateCard(s: Snapshot): HTMLElement {

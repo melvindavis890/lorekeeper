@@ -119,7 +119,7 @@ export function mountShareSetup(s: Snapshot, send: (cmd: Command) => void): HTML
   )
   card.append(el("p", "faint", setupSummary(s)))
   const look = el("div", "alert-grid")
-  look.append(slider("Overlay opacity", Math.round(s.overlayLook.opacity * 100), 35, 100, (value) => {
+  look.append(slider("Shared look opacity", Math.round(s.overlayLook.opacity * 100), 35, 100, (value) => {
     send({ type: "set-overlay-look", look: { opacity: value / 100, compact: s.overlayLook.compact } })
   }))
   const compact = el("label", "checks")
@@ -130,7 +130,7 @@ export function mountShareSetup(s: Snapshot, send: (cmd: Command) => void): HTML
   compact.append(box, document.createTextNode(" Compact overlay"))
   look.append(compact)
   card.append(look)
-  card.append(el("p", "faint", "Opacity and compact travel in the setup string. Overlay windows read them from the snapshot."))
+  card.append(el("p", "faint", "Shared look opacity and compact travel in the setup string. Window opacity is the Overlay opacity slider on the Overlays card."))
   const out = document.createElement("textarea")
   out.className = "share-box"
   out.readOnly = true
