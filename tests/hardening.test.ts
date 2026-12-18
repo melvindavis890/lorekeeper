@@ -10,7 +10,7 @@ import { ReadGeneration } from "../src/shared/readGen"
 import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
-import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
+import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, stepSelectUi, zoneForField, type SelectUi } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -258,8 +258,8 @@ describe("speech, arrows, and publish pace", () => {
     expect(zoneForField({ tag: "TEXTAREA" })).toBe("typing")
     expect(zoneForField({ tag: "INPUT", type: "checkbox" })).toBe("control")
     expect(zoneForField({ tag: "INPUT", type: "range" })).toBe("control")
-    expect(zoneForField({ tag: "SELECT" })).toBe("typing")
-    expect(holdsTyping("SELECT")).toBe(true)
+    expect(zoneForField({ tag: "SELECT" })).toBe("control")
+    expect(holdsTyping("SELECT")).toBe(false)
     expect(holdsTyping("INPUT", "range")).toBe(false)
     expect(holdsTyping("INPUT", "checkbox")).toBe(false)
     expect(arrowMovesSection("ArrowDown", zoneForField({ tag: "SELECT" }))).toBe(false)
@@ -272,6 +272,31 @@ describe("speech, arrows, and publish pace", () => {
     expect(blurCatchesUp("INPUT", "number")).toBe(true)
     expect(blurCatchesUp("INPUT", "checkbox")).toBe(false)
     expect(blurCatchesUp("SELECT")).toBe(true)
+  })
+
+  it("holds a redraw only while a select menu is open, then catches up", () => {
+    const idle: SelectUi = { open: false, pending: false }
+    const opened = stepSelectUi(idle, { type: "pointerdown", tag: "SELECT" })
+    expect(opened.state.open).toBe(true)
+    expect(opened.flush).toBe(false)
+    const held = stepSelectUi(opened.state, { type: "snapshot" })
+    expect(held.state).toEqual({ open: true, pending: true })
+    expect(held.flush).toBe(false)
+    for (const close of [
+      { type: "change", tag: "SELECT" },
+      { type: "blur", tag: "SELECT" },
+      { type: "focusout", tag: "SELECT" },
+      { type: "keydown", tag: "SELECT", key: "Escape" }
+    ] as const) {
+      const done = stepSelectUi(held.state, close)
+      expect(done.flush).toBe(true)
+      expect(done.state).toEqual({ open: false, pending: false })
+    }
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: " " }).state.open).toBe(true)
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "F4" }).state.open).toBe(true)
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown", altKey: true }).state.open).toBe(true)
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown" }).state.open).toBe(false)
+    expect(stepSelectUi(idle, { type: "change", tag: "SELECT" }).flush).toBe(false)
   })
 
   it("slows snapshots while a log is loading", () => {

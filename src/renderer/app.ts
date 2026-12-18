@@ -26,7 +26,10 @@ import {
   arrowMovesSection,
   blurCatchesUp,
   focusZoneOf,
+  opensSelectMenu,
   pointerReleaseRenders,
+  stepSelectUi,
+  type SelectUi,
   moveSectionId,
   navOrder,
   setCharacterSwitcher,
@@ -92,6 +95,13 @@ let rendering = false
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
+let selectUi: SelectUi = { open: false, pending: false }
+
+function applySelect(event: Parameters<typeof stepSelectUi>[1]) {
+  const next = stepSelectUi(selectUi, event)
+  selectUi = next.state
+  if (next.flush) render(false)
+}
 let rememberedVlogScroll = 0
 const openFolds = new Set<string>()
 const tipCache = new Map<string, ItemNote>()
@@ -115,6 +125,11 @@ window.addEventListener("pointerdown", (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   if (target.closest("input[type='range'], canvas.timeline")) pointerDrag = true
+  if (target.tagName === "SELECT") applySelect({ type: "pointerdown", tag: "SELECT" })
+})
+window.addEventListener("change", (event) => {
+  const target = event.target
+  if (target instanceof HTMLSelectElement) applySelect({ type: "change", tag: "SELECT" })
 })
 window.addEventListener("pointerup", () => {
   const dragged = pointerDrag || timelineDragActive()
@@ -125,9 +140,10 @@ window.addEventListener("pointercancel", () => {
   pointerDrag = false
 })
 window.addEventListener("focusout", (event) => {
-  if (rendering) return
   const target = event.target
   if (!(target instanceof HTMLElement)) return
+  if (target.tagName === "SELECT") applySelect({ type: "focusout", tag: "SELECT" })
+  if (rendering) return
   const type = target instanceof HTMLInputElement ? target.type : undefined
   if (!blurCatchesUp(target.tagName, type)) return
   queueMicrotask(() => {
@@ -192,6 +208,11 @@ window.__queueSetupImport = (text: string) => {
 
 window.addEventListener("keydown", (event) => {
   const zone = focusZoneOf(event.target)
+  const tag = event.target instanceof HTMLElement ? event.target.tagName : ""
+  if (tag === "SELECT" && opensSelectMenu(event.key, event.altKey)) {
+    applySelect({ type: "keydown", tag: "SELECT", key: event.key, altKey: event.altKey })
+  }
+  if (event.key === "Escape") applySelect({ type: "keydown", tag, key: "Escape" })
   if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
@@ -269,7 +290,11 @@ window.__summary = () => {
 
 function render(fromSnapshot = false) {
   if (rendering || overlayOpacityActive()) return
-  if (fromSnapshot && (pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement)))) return
+  if (fromSnapshot) {
+    const held = stepSelectUi(selectUi, { type: "snapshot" })
+    selectUi = held.state
+    if (selectUi.open || pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement))) return
+  }
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")

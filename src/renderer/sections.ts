@@ -69,21 +69,65 @@ export function arrowMovesSection(key: string, zone: FocusZone): boolean {
 }
 
 /**
- * Live snapshots pause while a text, search, or number field is being edited,
- * and while a select menu is open. A range or checkbox keeps updating.
+ * Live snapshots pause while a text, search, or number field is being edited.
+ * A focused select does not pause them; only an open menu does.
  */
 export function holdsTyping(tag: string, type?: string): boolean {
-  if (tag === "TEXTAREA" || tag === "SELECT") return true
+  if (tag === "TEXTAREA") return true
   if (tag !== "INPUT") return false
   const kind = (type || "text").toLowerCase()
   return kind === "text" || kind === "search" || kind === "number"
 }
 
-/** Range and checkbox keep their own arrow keys. They are not the page. */
+/** Select, range, and checkbox keep their own arrow keys. They are not the page. */
 export function isArrowControl(tag: string, type?: string): boolean {
+  if (tag === "SELECT") return true
   if (tag !== "INPUT") return false
   const kind = (type || "").toLowerCase()
   return kind === "range" || kind === "checkbox"
+}
+
+export interface SelectUi {
+  open: boolean
+  pending: boolean
+}
+
+export type SelectEvent =
+  | { type: "pointerdown"; tag: string }
+  | { type: "keydown"; tag: string; key: string; altKey?: boolean }
+  | { type: "change"; tag: string }
+  | { type: "blur"; tag: string }
+  | { type: "focusout"; tag: string }
+  | { type: "snapshot" }
+
+/** Space, F4, and Alt+Arrow open a native select menu. */
+export function opensSelectMenu(key: string, altKey = false): boolean {
+  if (key === " " || key === "Spacebar" || key === "F4") return true
+  return altKey && (key === "ArrowDown" || key === "ArrowUp")
+}
+
+/**
+ * An open menu holds live redraws. Choosing an option, leaving the control,
+ * or pressing Escape closes it and flushes a redraw that arrived while it was open.
+ */
+export function stepSelectUi(state: SelectUi, event: SelectEvent): { state: SelectUi; flush: boolean } {
+  if (event.type === "snapshot") {
+    if (!state.open) return { state, flush: false }
+    return { state: { open: true, pending: true }, flush: false }
+  }
+  if (event.type === "pointerdown" && event.tag === "SELECT") {
+    return { state: { ...state, open: true }, flush: false }
+  }
+  if (event.type === "keydown" && event.tag === "SELECT" && opensSelectMenu(event.key, event.altKey)) {
+    return { state: { ...state, open: true }, flush: false }
+  }
+  const closes =
+    ((event.type === "change" || event.type === "blur" || event.type === "focusout") && event.tag === "SELECT") ||
+    (event.type === "keydown" && event.key === "Escape")
+  if (closes && state.open) {
+    return { state: { open: false, pending: false }, flush: state.pending }
+  }
+  return { state, flush: false }
 }
 
 export function zoneForField(input: {
