@@ -287,10 +287,14 @@ export class Session {
   /** Highest rank the player has cast for a buff, keyed by spellKey. */
   buffRanks = new Map<string, number>()
   readonly pets = new Set<string>()
+  /** Pets that told you they are attacking. That tell is only yours, and a later leader line cannot undo it. */
+  private readonly toldYours = new Set<string>()
   /** Lowercased pet name -> "You" or the other player's name. */
   private readonly petOwners = new Map<string, string>()
   /** Lowercased player names from you, /who, group and raid, tells, and pet owners. */
   private readonly knownPlayers = new Set<string>()
+  /** Players seen in /who, the group, or as a pet owner. A tell alone does not confirm one. */
+  private readonly confirmedPlayers = new Set<string>()
   /** Lowercased names that own at least one pet. */
   private readonly ownerKeys = new Set<string>()
   /** Lowercased names that were fought. A one-word name in here is a mob. */
@@ -327,6 +331,8 @@ export class Session {
     this.warderRe = new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i")
     this.knownPlayers.add("you")
     this.knownPlayers.add(this.youKey)
+    this.confirmedPlayers.add("you")
+    this.confirmedPlayers.add(this.youKey)
     this.rules = new Map()
     for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
@@ -634,14 +640,11 @@ export class Session {
       return
     }
     if (ev.kind === "tell") {
-      if (looksLikePlayerName(ev.from)) this.notePlayer(ev.from)
+      if (looksLikePlayerName(ev.from)) this.notePlayer(ev.from, false)
       return
     }
     if (ev.kind === "pet") {
-      const owner = this.canonicalOwner(ev.owner, ev.via)
-      this.rememberPetOwner(ev.name, owner)
-      if (owner === "You") this.claimPet(ev.name, ev.t)
-      else this.forgetYourPet(ev.name)
+      this.assignPet(ev.name, ev.owner, ev.via, ev.t)
       return
     }
     if (ev.kind === "proc-fire") return
@@ -824,8 +827,8 @@ export class Session {
     const k = keyOf(name)
     if (this.pets.has(k) || this.charmed.has(k)) return true
     if (this.warderRe.test(name)) return true
-    if (this.petOwners.get(k) === "You") return true
-    const poss = possessivePetOwner(name)
+    if (this.petOwners.get(k) === "You" || this.toldYours.has(k)) return true
+    const poss = this.playerPossessive(name)
     return Boolean(poss && this.canonicalOwner(poss.owner) === "You")
   }
 
@@ -836,17 +839,61 @@ export class Session {
     return name
   }
 
+  /** The log filename did not yield a character, so Session was built as "You". */
+  private characterUnknown(): boolean {
+    return this.character.trim().toLowerCase() === "you"
+  }
+
+  /** A group, raid, /who, or pet-owner name. A tell by itself is not enough. */
+  private isKnownOtherPlayer(name: string): boolean {
+    if (!name || this.isYou(name)) return false
+    return this.confirmedPlayers.has(keyOf(name))
+  }
+
+  /** Named bosses and mobs you have fought are not player pet owners. */
+  private isBlockedOwner(name: string): boolean {
+    if (!name || name === "You" || this.isYou(name)) return false
+    return this.looksLikeMob(name) || this.isExactNamedMob(name) || this.mobTargets.has(keyOf(name))
+  }
+
+  /** Possessive pet whose owner is a real player, not a named or fought mob. */
+  private playerPossessive(name: string): { owner: string; pet: string } | null {
+    const poss = possessivePetOwner(name)
+    if (!poss || this.isBlockedOwner(poss.owner)) return null
+    return poss
+  }
+
+  private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number) {
+    const k = keyOf(name)
+    if (via === "tell" || this.toldYours.has(k)) {
+      this.toldYours.add(k)
+      this.rememberPetOwner(name, "You")
+      this.claimPet(name, t)
+      return
+    }
+    let canon = this.canonicalOwner(owner, via)
+    if (this.characterUnknown() && !this.isKnownOtherPlayer(canon) && !this.isBlockedOwner(canon)) canon = "You"
+    if (canon !== "You" && this.isBlockedOwner(canon)) {
+      this.forgetYourPet(name)
+      return
+    }
+    this.rememberPetOwner(name, canon)
+    if (canon === "You") this.claimPet(name, t)
+    else this.forgetYourPet(name)
+  }
+
   private rememberPetOwner(name: string, owner: string) {
     const canon = !owner || this.isYou(owner) ? "You" : owner.trim()
-    if (!canon) return
+    if (!canon || (canon !== "You" && this.isBlockedOwner(canon))) return
     this.petOwners.set(keyOf(name), canon)
     this.notePlayer(canon)
     this.ownerKeys.add(keyOf(canon))
   }
 
-  /** A leader line can arrive after a tell that briefly treated the pet as yours. */
+  /** Drop a pet that was briefly counted as yours and then tied to someone else. Tell-confirmed pets never reach here. */
   private forgetYourPet(name: string) {
     const k = keyOf(name)
+    if (this.toldYours.has(k)) return
     this.pets.delete(k)
     for (const tally of [this.session, this.zoneTally, this.fight]) {
       const actor = tally?.actors.get(k)
@@ -854,19 +901,23 @@ export class Session {
     }
   }
 
-  private notePlayer(name: string) {
+  private notePlayer(name: string, confirmed = true) {
     const trimmed = name.trim()
-    if (!trimmed) return
+    if (!trimmed || this.isExactNamedMob(trimmed)) return
     if (this.isYou(trimmed)) {
       this.knownPlayers.add("you")
       this.knownPlayers.add(this.youKey)
+      this.confirmedPlayers.add("you")
+      this.confirmedPlayers.add(this.youKey)
       return
     }
-    this.knownPlayers.add(keyOf(trimmed))
+    const key = keyOf(trimmed)
+    this.knownPlayers.add(key)
+    if (confirmed) this.confirmedPlayers.add(key)
   }
 
   private observeName(name: string) {
-    const poss = possessivePetOwner(name)
+    const poss = this.playerPossessive(name)
     if (!poss) return
     this.rememberPetOwner(name, this.canonicalOwner(poss.owner))
   }
@@ -883,7 +934,7 @@ export class Session {
   private noteMobTarget(source: string, target: string) {
     if (!target || this.isYouTarget(target)) return
     const tk = keyOf(target)
-    if (this.knownPlayers.has(tk) && !this.looksLikeMob(target)) return
+    if (this.confirmedPlayers.has(tk) && !this.looksLikeMob(target) && !this.isExactNamedMob(target)) return
     if (this.looksLikeMob(target) || !looksLikePlayerName(target) || this.isExactNamedMob(target)) {
       this.mobTargets.add(tk)
       return
@@ -909,7 +960,7 @@ export class Session {
 
   /** Other players and their pets join the open fight without counting as your DPS. */
   private trackAlongside(name: string): boolean {
-    if (this.petOwners.has(keyOf(name)) || possessivePetOwner(name)) return true
+    if (this.petOwners.has(keyOf(name)) || this.playerPossessive(name)) return true
     if (this.knownPlayers.has(keyOf(name))) return true
     if (this.isExactNamedMob(name) || this.looksLikeMob(name) || this.mobTargets.has(keyOf(name))) return false
     return looksLikePlayerName(name)
@@ -918,9 +969,10 @@ export class Session {
   /** Damage and healing that belong on your meter. Other players and their pets do not. */
   private yours(a: Actor): boolean {
     if (this.isYou(a.name)) return true
+    if (this.toldYours.has(keyOf(a.name))) return true
     const owner = this.petOwners.get(keyOf(a.name))
     if (owner) return owner === "You"
-    const poss = possessivePetOwner(a.name)
+    const poss = this.playerPossessive(a.name)
     if (poss) return this.canonicalOwner(poss.owner) === "You"
     return a.pet || this.pets.has(keyOf(a.name)) || this.warderRe.test(a.name)
   }
@@ -1535,8 +1587,11 @@ export class Session {
   private petOwnerFor(row: ActorRow): string | null {
     if (row.you) return null
     const mapped = this.petOwners.get(keyOf(row.name))
-    if (mapped) return mapped
-    const poss = possessivePetOwner(row.name)
+    if (mapped) {
+      if (mapped !== "You" && this.isBlockedOwner(mapped)) return null
+      return mapped
+    }
+    const poss = this.playerPossessive(row.name)
     if (poss) return this.canonicalOwner(poss.owner)
     if (this.pets.has(keyOf(row.name)) || this.warderRe.test(row.name)) return "You"
     if (row.pet && (this.charmed.has(keyOf(row.name)) || this.charmedEver.has(keyOf(row.name)))) return "You"
@@ -1582,7 +1637,8 @@ export class Session {
   private actorRow(a: Actor): ActorRow {
     const you = this.isYou(a.name)
     const key = keyOf(a.name)
-    const pet = !you && (a.pet || this.pets.has(key) || this.petOwners.has(key) || possessivePetOwner(a.name) !== null || this.warderRe.test(a.name))
+    const owned = this.petOwners.get(key)
+    const pet = !you && (a.pet || this.pets.has(key) || this.toldYours.has(key) || Boolean(owned && (owned === "You" || !this.isBlockedOwner(owned))) || this.playerPossessive(a.name) !== null || this.warderRe.test(a.name))
     return {
       name: a.name,
       damage: a.damage,
@@ -1604,9 +1660,9 @@ export class Session {
   private roleFor(a: Actor, you: boolean, pet: boolean): ActorRole {
     if (you) return "player"
     const key = keyOf(a.name)
+    if (this.looksLikeMob(a.name) || this.isExactNamedMob(a.name) || this.mobTargets.has(key)) return "npc"
     if (this.knownPlayers.has(key) || this.ownerKeys.has(key)) return "player"
     if (pet) return "pet"
-    if (this.looksLikeMob(a.name) || this.isExactNamedMob(a.name) || this.mobTargets.has(key)) return "npc"
     if (a.sided && looksLikePlayerName(a.name)) return "player"
     return "npc"
   }

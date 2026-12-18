@@ -4,8 +4,8 @@ import { looksLikePlayerName, parseLine, parseLog, possessivePetOwner } from "..
 
 const stamp = (body: string, clock: string) => `[Wed Dec 16 ${clock} 2026] ${body}`
 
-function play(lines: string[]) {
-  const session = new Session("Rahh", [])
+function play(lines: string[], character = "Rahh") {
+  const session = new Session(character, [])
   session.ingest(parseLog(lines.join("\n")))
   return session
 }
@@ -210,5 +210,74 @@ describe("players and npcs", () => {
     expect(detail.lines.some((line) => line.raw.includes("secret pull spot"))).toBe(false)
     expect(detail.lines.some((line) => line.raw.includes("inc at the door"))).toBe(false)
     expect(session.whoClasses).toEqual([])
+  })
+
+  it("keeps a tell-confirmed pet on you when the character name is unknown", () => {
+    const session = play([
+      stamp("Xabeker told you, 'Attacking a rat Master.'", "12:00:01"),
+      stamp("Xabeker slashes a rat for 40 points of damage.", "12:00:02"),
+      stamp("Xabeker says, 'My leader is Rahh.'", "12:00:03"),
+      stamp("You slash a rat for 10 points of damage.", "12:00:04")
+    ], "You")
+    const detail = session.detail("session")
+    const fight = session.detail(1)
+    const you = detail.actors.find((row) => row.you)
+    expect(detail.damage).toBe(50)
+    expect(fight.damage).toBe(50)
+    expect(you).toMatchObject({ role: "player", damage: 50 })
+    expect(you?.pets.map((pet) => pet.name)).toEqual(["Xabeker"])
+    expect(detail.actors.some((row) => row.name === "Rahh")).toBe(false)
+    expect(fight.actors.some((row) => row.name === "Rahh")).toBe(false)
+  })
+
+  it("treats My leader is as yours when your name is unknown and nobody else matches", () => {
+    const session = play([
+      stamp("Poe says, 'My leader is Rahh.'", "12:00:01"),
+      stamp("Poe slashes a rat for 12 points of damage.", "12:00:02"),
+      stamp("You slash a rat for 1 point of damage.", "12:00:03")
+    ], "You")
+    const detail = session.detail("session")
+    expect(detail.damage).toBe(13)
+    expect(detail.actors.find((row) => row.you)?.pets.map((pet) => pet.name)).toEqual(["Poe"])
+    expect(detail.actors.some((row) => row.name === "Rahh")).toBe(false)
+  })
+
+  it("still gives a leader pet to a player who already joined when your name is unknown", () => {
+    const session = play([
+      stamp("Bob has joined the group.", "12:00:01"),
+      stamp("Fang says, 'My leader is Bob.'", "12:00:02"),
+      stamp("You slash a rat for 5 points of damage.", "12:00:03"),
+      stamp("Fang slashes a rat for 20 points of damage.", "12:00:04")
+    ], "You")
+    const detail = session.detail("session")
+    expect(detail.damage).toBe(5)
+    expect(actor(detail, "Bob")).toMatchObject({ role: "player", damage: 20 })
+    expect(actor(detail, "Bob")?.pets.map((pet) => pet.name)).toEqual(["Fang"])
+  })
+
+  it("does not tag a named boss as the player who owns a possessive minion", () => {
+    const session = play([
+      stamp("You slash a rat for 5 points of damage.", "12:00:01"),
+      stamp("Trakanon's minion slashes a rat for 20 points of damage.", "12:00:02"),
+      stamp("Trakanon slashes YOU for 30 points of damage.", "12:00:03")
+    ])
+    const detail = session.detail("session")
+    expect(actor(detail, "Trakanon")?.role).toBe("npc")
+    expect(detail.actors.some((row) => row.role === "player" && row.name === "Trakanon")).toBe(false)
+    expect(detail.actors.some((row) => row.pets.some((pet) => pet.name === "Trakanon's minion"))).toBe(false)
+    expect(actor(detail, "Trakanon's minion")?.role).not.toBe("player")
+    expect(detail.damage).toBe(5)
+  })
+
+  it("tags a one-word boss as an NPC after you fight it, even if it told you first", () => {
+    const session = play([
+      stamp("Vulak tells you, 'You will regret this.'", "12:00:01"),
+      stamp("You slash Vulak for 30 points of damage.", "12:00:02"),
+      stamp("Vulak slashes YOU for 18 points of damage.", "12:00:03")
+    ])
+    const detail = session.detail("session")
+    expect(actor(detail, "Vulak")?.role).toBe("npc")
+    expect(detail.actors.some((row) => row.role === "player" && row.name === "Vulak")).toBe(false)
+    expect(detail.damage).toBe(30)
   })
 })
