@@ -13,6 +13,11 @@ export function invalidateLogList(): void {
   stamp += 1
 }
 
+/** Log writes are `change`. A new or removed file is `rename`, which is the only reason to rescan. */
+export function logWatchShouldInvalidate(event: string): boolean {
+  return event === "rename"
+}
+
 export function listLogFiles(dir: string, opts?: { maxAge?: number; now?: number }): LogChoice[] {
   const maxAge = opts?.maxAge ?? DEFAULT_MAX_AGE
   const now = opts?.now ?? Date.now()

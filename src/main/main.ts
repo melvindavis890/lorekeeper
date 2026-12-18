@@ -92,18 +92,29 @@ app.whenReady().then(async () => {
       send()
     })
   }
-  const send = () => {
+  let lastFullMain = 0
+  const send = (forceFull = false) => {
     const openOverlays = liveOverlays().filter((win) => !win.isDestroyed() && win.isVisible())
-    const delivery = snapshotDelivery(!main.isDestroyed() && main.isVisible(), openOverlays.length)
+    const visible = !main.isDestroyed() && main.isVisible()
+    const sinceFull = forceFull ? 1000 : Date.now() - lastFullMain
+    const delivery = snapshotDelivery(visible, openOverlays.length, {
+      history: host.loadingHistory,
+      sinceFullMainMs: sinceFull
+    })
+    if (!main.isDestroyed() && delivery.alerts) main.webContents.send("alerts", host.alertPulse())
     if (!delivery.build) return
     const snapshot = host.snapshot()
-    if (delivery.main && !main.isDestroyed()) main.webContents.send("snapshot", snapshot)
+    if (delivery.main && !main.isDestroyed()) {
+      main.webContents.send("snapshot", snapshot)
+      lastFullMain = Date.now()
+    }
     if (!delivery.overlays) return
     // Overlays draw a few numbers and recent lines. The breakdown marks and a
     // full fight log stay on the main window so a long fight does not hitch the overlay.
     const thin = thinOverlaySnapshot(snapshot)
     for (const win of openOverlays) win.webContents.send("snapshot", thin)
   }
+  main.on("show", () => send(true))
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send

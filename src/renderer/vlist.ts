@@ -37,6 +37,14 @@ export function openAlertMenu(x: number, y: number, onPick: () => void) {
   setTimeout(() => document.addEventListener("mousedown", closer), 0)
 }
 
+/** Spacer height is known before scrollTop is restored, or the browser clamps it to 0. */
+export function orderedVirtualScroll(contentHeight: number, viewHeight: number, requested: number): { spacerHeight: number; scrollTop: number } {
+  const spacerHeight = Math.max(0, contentHeight)
+  const max = Math.max(0, spacerHeight - Math.max(0, viewHeight))
+  const scrollTop = requested > 0 ? Math.min(requested, max) : 0
+  return { spacerHeight, scrollTop }
+}
+
 export function mountVirtualList(
   rows: LogRow[],
   onAlert: (text: string) => void,
@@ -67,7 +75,9 @@ export function mountVirtualList(
     paint()
   })
   requestAnimationFrame(() => {
-    if (initialScroll > 0) scroller.scrollTop = initialScroll
+    const placed = orderedVirtualScroll(rows.length * ROW, scroller.clientHeight || height, initialScroll)
+    spacer.style.height = `${placed.spacerHeight}px`
+    scroller.scrollTop = placed.scrollTop
     paint()
   })
   return scroller

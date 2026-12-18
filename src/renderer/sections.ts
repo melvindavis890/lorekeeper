@@ -62,19 +62,59 @@ export function shortcutSectionId(key: string, sections: Section[] = SECTIONS): 
 
 export type FocusZone = "page" | "typing" | "button" | "scrollable" | "editable"
 
-/** Arrow keys change sections only when focus is on the page itself. */
+/** Arrow keys change sections on the page, including the sidebar section buttons. */
 export function arrowMovesSection(key: string, zone: FocusZone): boolean {
   if (key !== "ArrowUp" && key !== "ArrowDown") return false
   return zone === "page"
 }
 
+/** Live snapshots pause only while text, search, or a number is being edited. */
+export function holdsTyping(tag: string, type?: string): boolean {
+  if (tag === "TEXTAREA") return true
+  if (tag !== "INPUT") return false
+  const kind = (type || "text").toLowerCase()
+  return kind === "text" || kind === "search" || kind === "number"
+}
+
+export function zoneForField(input: {
+  tag: string
+  type?: string
+  editable?: boolean
+  nav?: boolean
+  button?: boolean
+  scrollable?: boolean
+}): FocusZone {
+  if (input.editable) return "editable"
+  if (input.nav) return "page"
+  if (holdsTyping(input.tag, input.type)) return "typing"
+  if (input.button) return "button"
+  if (input.scrollable) return "scrollable"
+  return "page"
+}
+
+/** A pointer-up redraws only after a slider or timeline drag, not after every click. */
+export function pointerReleaseRenders(dragged: boolean): boolean {
+  return dragged
+}
+
+/** Leaving a text field or a menu catches the snapshots that waited. */
+export function blurCatchesUp(tag: string, type?: string): boolean {
+  if (tag === "SELECT") return true
+  return holdsTyping(tag, type)
+}
+
 export function focusZoneOf(target: EventTarget | null): FocusZone {
   if (!(target instanceof HTMLElement)) return "page"
-  if (target.isContentEditable) return "editable"
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return "typing"
-  if (target instanceof HTMLButtonElement || target.closest("button, a")) return "button"
-  if (target.closest(".vlog, .switcher-menu, [role='listbox'], [role='list']")) return "scrollable"
-  return "page"
+  const tag = target.tagName
+  const type = target instanceof HTMLInputElement ? target.type : undefined
+  return zoneForField({
+    tag,
+    type,
+    editable: target.isContentEditable,
+    nav: Boolean(target.closest(".nav-btn")),
+    button: target instanceof HTMLButtonElement || Boolean(target.closest("button, a")),
+    scrollable: Boolean(target.closest(".vlog, .switcher-menu, [role='listbox'], [role='list']"))
+  })
 }
 
 export function moveSectionId(currentId: string, direction: -1 | 1, sections: Section[] = SECTIONS): string {

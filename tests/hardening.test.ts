@@ -3,22 +3,23 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { compileAlertPattern } from "../src/shared/alerts"
-import { AlertRing, pendingAlertPlays } from "../src/shared/alertQueue"
+import { AlertRing, pendingAlertPlays, ALERT_PLAY_WINDOW_MS } from "../src/shared/alertQueue"
 import { debounce } from "../src/shared/debounce"
 import { epicBundleRevision, guidesPreferRefresh, type EpicGuide } from "../src/shared/epics"
 import { ReadGeneration } from "../src/shared/readGen"
 import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
-import { arrowMovesSection } from "../src/renderer/sections"
+import { arrowMovesSection, blurCatchesUp, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
+import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
 import { Host } from "../src/main/host"
 import { ItemClient } from "../src/main/itemClient"
-import { invalidateLogList, listLogFiles } from "../src/main/logList"
+import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "../src/main/logList"
 import { snapshotDelivery } from "../src/main/overlaySnapshot"
 import { PatchBook } from "../src/main/patches"
-import { publishDelay } from "../src/main/publishPace"
+import { fullMainGap, publishDelay } from "../src/main/publishPace"
 import { CRASH_LOG_MAX, crashLogPath, trimCrashLog, writeCrash } from "../src/main/crashLog"
 import { writeTextAtomic } from "../src/main/settingsFile"
 import { allowAppNavigation, blockNewWindow, planMainClose } from "../src/main/windowLife"
@@ -60,6 +61,33 @@ describe("snapshot section cache", () => {
     expect(listLogFiles(dir, { now: now + 10 }).map((row) => row.character).sort()).toEqual(["Mira", "Rahh"])
     rmSync(dir, { recursive: true, force: true })
   })
+
+  it("drops the leveling cache when spell data is applied again", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-bundle-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    writeFileSync(log, "[Mon Dec 14 12:00:00 2026] You say, 'ready'\n")
+    const dataDir = path.resolve("data")
+    const host = new Host({ userData: path.join(dir, "user"), dataDir, logPath: log, network: false })
+    await host.start()
+    await host.whenIdle()
+    const first = host.snapshot()
+    const bundle = {
+      spells: JSON.parse(readFileSync(path.join(dataDir, "spells.json"), "utf8")),
+      ranks: JSON.parse(readFileSync(path.join(dataDir, "ranks.json"), "utf8")),
+      procs: JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")),
+      epics: JSON.parse(readFileSync(path.join(dataDir, "epics.json"), "utf8")),
+      stacking: JSON.parse(readFileSync(path.join(dataDir, "stacking.json"), "utf8"))
+    }
+    ;(host as unknown as { applyBundle: (b: typeof bundle, overlay?: boolean) => void }).applyBundle(bundle, true)
+    const second = host.snapshot()
+    expect(second.leveling).not.toBe(first.leveling)
+    const before = host.snapshot().epics
+    ;(host as unknown as { recentStamp: number }).recentStamp += 1
+    expect(host.snapshot().epics).not.toBe(before)
+    expect(host.snapshot().kunarkKeys).not.toBe(first.kunarkKeys)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
 })
 
 describe("read generation", () => {
@@ -90,6 +118,13 @@ describe("alert ring and regex cache", () => {
     expect(ring.all().map((batch) => batch.plays[0])).toEqual(["two", "three", "four"])
     expect(pendingAlertPlays(ring.all()[0].id - 1, ring.all()).plays).toEqual(["two", "three", "four"])
     expect(pendingAlertPlays(ring.headId, ring.all()).plays).toEqual([])
+    const stale = new AlertRing<string>(4)
+    const old = stale.push(["late"], 1_000)
+    const live = stale.push(["now"], 1_000 + ALERT_PLAY_WINDOW_MS)
+    const played = pendingAlertPlays(0, stale.all(), 1_000 + ALERT_PLAY_WINDOW_MS + 1, ALERT_PLAY_WINDOW_MS)
+    expect(played.plays).toEqual(["now"])
+    expect(played.heard).toBe(live?.id)
+    expect(old?.id).toBeLessThan(played.heard)
   })
 
   it("compiles a pattern once", () => {
@@ -120,6 +155,9 @@ describe("settings flush", () => {
     const written = statSync(path.join(dir, "settings.json")).mtimeMs
     host.flushSettings()
     expect(statSync(path.join(dir, "settings.json")).mtimeMs).toBe(written)
+    await host.command({ type: "theme", theme: "light" })
+    host.flushSettings()
+    expect(statSync(path.join(dir, "settings.json")).mtimeMs).toBe(written)
     host.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -137,6 +175,31 @@ describe("item worker exit", () => {
     ])
     expect(note.name).toBe("A Giant Blood Sac")
     client.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("answers again after a clean worker exit and does not reject close", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-worker-exit-"))
+    const script = path.join(dir, "exit.cjs")
+    writeFileSync(script, "const { parentPort } = require('worker_threads')\nparentPort.postMessage({ type: 'ready' })\nprocess.exit(0)\n")
+    const unhandled: unknown[] = []
+    const onUnhandled = (err: unknown) => unhandled.push(err)
+    process.on("unhandledRejection", onUnhandled)
+    const client = new ItemClient(path.resolve("data/item_uses.json"), script)
+    const first = await Promise.race([
+      client.lookup("A Giant Blood Sac"),
+      new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error("hung")), 4000))
+    ])
+    const second = await Promise.race([
+      client.lookup("Bone Chips"),
+      new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error("hung")), 4000))
+    ])
+    expect(first.name.length).toBeGreaterThan(0)
+    expect(second.missing === true || second.name.length > 0).toBe(true)
+    client.close()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    process.off("unhandledRejection", onUnhandled)
+    expect(unhandled).toEqual([])
     rmSync(dir, { recursive: true, force: true })
   })
 })
@@ -169,6 +232,8 @@ describe("timeline clock and redraw hold", () => {
     expect(foldIsOpen("level-unknown", ["level-upgrades"])).toBe(false)
     expect(nextVlogScroll(400, 120)).toBe(120)
     expect(nextVlogScroll(-1, 120)).toBe(0)
+    expect(orderedVirtualScroll(2800, 320, 500)).toEqual({ spacerHeight: 2800, scrollTop: 500 })
+    expect(orderedVirtualScroll(100, 320, 40).scrollTop).toBe(0)
     expect(ITEM_HOVER_MS).toBe(80)
   })
 })
@@ -188,11 +253,25 @@ describe("speech, arrows, and publish pace", () => {
     expect(arrowMovesSection("ArrowDown", "button")).toBe(false)
     expect(arrowMovesSection("ArrowUp", "scrollable")).toBe(false)
     expect(arrowMovesSection("Enter", "page")).toBe(false)
+    expect(zoneForField({ tag: "INPUT", type: "text" })).toBe("typing")
+    expect(zoneForField({ tag: "INPUT", type: "number" })).toBe("typing")
+    expect(zoneForField({ tag: "TEXTAREA" })).toBe("typing")
+    expect(zoneForField({ tag: "INPUT", type: "checkbox" })).toBe("page")
+    expect(zoneForField({ tag: "SELECT" })).toBe("page")
+    expect(zoneForField({ tag: "BUTTON", nav: true, button: true })).toBe("page")
+    expect(arrowMovesSection("ArrowDown", zoneForField({ tag: "BUTTON", nav: true, button: true }))).toBe(true)
+    expect(pointerReleaseRenders(false)).toBe(false)
+    expect(pointerReleaseRenders(true)).toBe(true)
+    expect(blurCatchesUp("INPUT", "number")).toBe(true)
+    expect(blurCatchesUp("INPUT", "checkbox")).toBe(false)
+    expect(blurCatchesUp("SELECT")).toBe(true)
   })
 
   it("slows snapshots while a log is loading", () => {
     expect(publishDelay(false)).toBe(200)
     expect(publishDelay(true)).toBe(1000)
+    expect(fullMainGap(false)).toBe(200)
+    expect(fullMainGap(true)).toBe(1000)
   })
 
   it("debounces quest search to the last keystroke", () => {
@@ -210,6 +289,11 @@ describe("speech, arrows, and publish pace", () => {
 })
 
 describe("windows, crash log, wiki cache, and patches", () => {
+  it("rescans the log folder only when a file appears or disappears", () => {
+    expect(logWatchShouldInvalidate("rename")).toBe(true)
+    expect(logWatchShouldInvalidate("change")).toBe(false)
+  })
+
   it("does not hide to the tray when the icon never loaded", () => {
     expect(planMainClose({ minimizeToTray: true, quitting: false, trayReady: false })).toEqual({ hide: false, closeOverlays: true })
     expect(planMainClose({ minimizeToTray: true, quitting: false, trayReady: true })).toEqual({ hide: true, closeOverlays: false })
@@ -217,9 +301,12 @@ describe("windows, crash log, wiki cache, and patches", () => {
     expect(allowAppNavigation("file:///tmp/app.html", "file:///tmp/app.html")).toBe(true)
     expect(allowAppNavigation("https://example.com", "file:///tmp/app.html")).toBe(false)
     expect(blockNewWindow()).toEqual({ action: "deny" })
-    expect(snapshotDelivery(false, 0)).toEqual({ build: false, main: false, overlays: false })
-    expect(snapshotDelivery(false, 1)).toEqual({ build: true, main: false, overlays: true })
-    expect(snapshotDelivery(true, 0)).toEqual({ build: true, main: true, overlays: false })
+    expect(snapshotDelivery(false, 0)).toEqual({ build: false, main: false, overlays: false, alerts: true })
+    expect(snapshotDelivery(false, 1)).toEqual({ build: true, main: false, overlays: true, alerts: true })
+    expect(snapshotDelivery(true, 0)).toEqual({ build: true, main: true, overlays: false, alerts: true })
+    expect(snapshotDelivery(true, 0, { history: true, sinceFullMainMs: 100 }).main).toBe(false)
+    expect(snapshotDelivery(true, 1, { history: true, sinceFullMainMs: 100 })).toMatchObject({ build: true, main: false, overlays: true, alerts: true })
+    expect(snapshotDelivery(true, 0, { history: true, sinceFullMainMs: 1000 }).main).toBe(true)
   })
 
   it("caps the crash log", () => {
@@ -283,6 +370,12 @@ describe("windows, crash log, wiki cache, and patches", () => {
     }, { now: now + 20 * 60 * 60 * 1000, ttlMs: 1000 })
     expect(conditional).toBeNull()
     expect(calls).toBeGreaterThan(0)
+    const beforeForce = calls
+    await refreshWikiCache(dir, async () => {
+      calls += 1
+      return { status: 304, body: "", etag: "\"s\"" }
+    }, { now: now + 1000, force: true })
+    expect(calls).toBeGreaterThan(beforeForce)
     expect(JSON.parse(readFileSync(path.join(dir, "epics.json"), "utf8"))[0].class).toBe("Shaman")
     rmSync(dir, { recursive: true, force: true })
   })

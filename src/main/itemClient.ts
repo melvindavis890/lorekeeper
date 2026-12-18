@@ -26,7 +26,8 @@ export class ItemClient {
         await this.ready
         return await this.ask(name)
       } catch {
-        this.failed = true
+        // A dead worker should respawn on the next lookup. A live worker that failed stays down.
+        if (this.worker) this.failed = true
       }
     }
     return this.lookupLocal(name)
@@ -36,6 +37,8 @@ export class ItemClient {
     const worker = this.worker
     this.worker = null
     this.failPending(new Error("item worker closed"))
+    // The worker's exit rejects the startup promise. Swallow it so close is quiet.
+    void this.ready.catch(() => undefined)
     void worker?.terminate()
   }
 
@@ -57,15 +60,24 @@ export class ItemClient {
       const worker = new Worker(script, { workerData: { file: this.file, modulePath } })
       this.worker = worker
       this.ready = new Promise((resolve, reject) => {
+        let settled = false
+        const settleReject = (err: Error) => {
+          if (settled) return
+          settled = true
+          reject(err)
+        }
         const fail = (err: Error) => {
           this.failed = true
           if (this.worker === worker) this.worker = null
           this.failPending(err)
-          reject(err)
+          settleReject(err)
         }
         const onMessage = (msg: { type?: string; id?: number; note?: ItemNote }) => {
           if (msg?.type === "ready") {
-            resolve()
+            if (!settled) {
+              settled = true
+              resolve()
+            }
             return
           }
           if (msg?.type === "note" && typeof msg.id === "number" && msg.note) {
@@ -79,8 +91,12 @@ export class ItemClient {
         worker.on("message", onMessage)
         worker.on("error", (err) => fail(err instanceof Error ? err : new Error(String(err))))
         worker.on("exit", (code) => {
-          if (!this.pending.size && code === 0 && this.worker !== worker) return
-          if (code === 0 && !this.pending.size) return
+          if (this.worker === worker) this.worker = null
+          if (code === 0 && this.pending.size === 0) {
+            this.failed = false
+            settleReject(new Error(`item worker exited (${code})`))
+            return
+          }
           fail(new Error(`item worker exited (${code})`))
         })
       })

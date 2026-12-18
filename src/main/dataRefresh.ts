@@ -66,12 +66,12 @@ export function wikiMetaPath(dir: string): string {
 export async function refreshWikiCache(
   dir: string,
   fetchText: WikiFetch,
-  opts?: { now?: number; ttlMs?: number }
+  opts?: { now?: number; ttlMs?: number; force?: boolean }
 ): Promise<CatalogBundle | null> {
   const now = opts?.now ?? Date.now()
   const ttl = opts?.ttlMs ?? WIKI_REFRESH_TTL_MS
   const meta = readMeta(dir)
-  if (!wikiRefreshDue(meta?.checkedAt ?? null, now, ttl) && readWikiCache(dir)) return null
+  if (!opts?.force && !wikiRefreshDue(meta?.checkedAt ?? null, now, ttl) && readWikiCache(dir)) return null
   const names = ["schema.json", ...DATA_FILES]
   const files = new Map<string, unknown>()
   const etags: Record<string, string> = { ...(meta?.etags ?? {}) }

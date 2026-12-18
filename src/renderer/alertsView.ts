@@ -41,7 +41,7 @@ export function noteAlertDraft(snap: Snapshot): boolean {
   return true
 }
 
-export function playPending(snap: Snapshot) {
+export function playPending(snap: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) {
   const queue = snap.alertQueue?.length ? snap.alertQueue : snap.alertTick ? [snap.alertTick] : []
   if (ui.heard < 0) {
     ui.heard = queue.length ? queue[queue.length - 1].id : 0

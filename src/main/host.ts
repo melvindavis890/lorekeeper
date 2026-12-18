@@ -36,7 +36,7 @@ import { parseLogName } from "../shared/logName"
 export { parseLogName }
 import { AlertRing } from "../shared/alertQueue"
 import { ReadGeneration } from "../shared/readGen"
-import { invalidateLogList, listLogFiles } from "./logList"
+import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "./logList"
 import { publishDelay } from "./publishPace"
 import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
@@ -250,6 +250,8 @@ export class Host {
   private lastSnap: Snapshot | null = null
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
+  private recentStamp = 0
+  private lastSettingsText: string | null = null
   private announced = new Set<string>()
   private alerts: string[] = []
   private dirtyTimer: NodeJS.Timeout | null = null
@@ -364,6 +366,17 @@ export class Host {
       void this.refreshWiki()
     }
     await this.readFile(true)
+  }
+
+  /** History backfill is in progress. The main window throttles; overlays and alerts do not. */
+  get loadingHistory(): boolean {
+    return this.historyLoading
+  }
+
+  /** Alert batches and speech prefs, without the rest of the snapshot. */
+  alertPulse(): { alertTick: Snapshot["alertTick"]; alertQueue: Snapshot["alertQueue"]; speech: Snapshot["speech"] } {
+    const alerts = this.alertSnapshot()
+    return { alertTick: alerts.alertTick, alertQueue: alerts.alertQueue, speech: alerts.speech }
   }
 
   whenHistoryIdle(): Promise<void> {
@@ -613,7 +626,7 @@ export class Host {
         break
       case "check-update":
         await this.checkForUpdates(true)
-        void this.refreshWiki()
+        void this.refreshWiki(true)
         break
       case "update-later":
         if (this.updateRelease) this.settings.dismissedUpdate = this.updateRelease.version
@@ -919,6 +932,7 @@ export class Host {
     this.buffChoiceCache = null
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
     this.spellOwners = owners
+    this.clearDerived()
     if (!this.booted) return
     this.session.setLinks(this.links)
     this.retimer()
@@ -972,13 +986,14 @@ export class Host {
     else if (outcome.status !== "offline" && outcome.status !== "limited") this.updateRelease = null
   }
 
-  private async refreshWiki() {
-    if (!this.network || !this.settings.updateCheck) return
+  private async refreshWiki(force = false) {
+    if (!this.network) return
+    if (!force && !this.settings.updateCheck) return
     try {
       const bundle = await refreshWikiCache(wikiCacheDir(this.opts.userData), async (url, headers) => {
         const res = await getResponse(url, 20000, 4, headers)
         return { status: res.status, body: res.body, etag: res.etag }
-      })
+      }, force ? { force: true } : undefined)
       if (!bundle) return
       bundle.epics = epicGuides(this.opts.dataDir, this.opts.userData, bundle.epics)
       this.applyBundle(bundle, true)
@@ -1542,6 +1557,7 @@ export class Host {
 
   private pushRecent(line: string) {
     this.recentLines.push(line)
+    this.recentStamp += 1
     if (this.recentLines.length > 400) this.recentLines.splice(0, this.recentLines.length - 400)
   }
 
@@ -1685,6 +1701,7 @@ export class Host {
       this.settings.keepScribed,
       this.session.reincarnated ? "1" : "0",
       String(this.book.revision),
+      String(this.guidesStamp),
       String(owned >>> 0),
       String(books >>> 0)
     ].join("\u0001")
@@ -1813,7 +1830,9 @@ export class Host {
     const dir = this.settings.logDir
     if (!dir || !existsSync(dir)) return
     try {
-      this.dirWatcher = watch(dir, () => invalidateLogList())
+      this.dirWatcher = watch(dir, (event) => {
+        if (logWatchShouldInvalidate(event)) invalidateLogList()
+      })
       this.dirWatcher.unref()
     } catch {
       this.dirWatcher = null
@@ -1857,8 +1876,8 @@ export class Host {
   }
 
   /**
-   * Recent log lines are left out on purpose. They change on every combat line,
-   * and folding them in would rebuild every guide on the 200ms publish.
+   * `recentStamp` counts loot and log-hit lines only. Combat damage does not bump it,
+   * so a fresh log hit rebuilds the guide without rebuilding on every swing.
    */
   private epicCacheKey(): string {
     const active = this.activeClasses().join("\u0001")
@@ -1870,7 +1889,8 @@ export class Host {
       epicBagSig(this.inventoryItems),
       lootBagSig(this.session.loot),
       flagBagSig(this.settings.epicDone),
-      flagBagSig(this.settings.epicHoldOff)
+      flagBagSig(this.settings.epicHoldOff),
+      String(this.recentStamp)
     ].join("\u0002")
   }
 
@@ -1881,7 +1901,8 @@ export class Host {
       epicBagSig(this.inventoryItems),
       lootBagSig(this.session.loot),
       flagBagSig(this.settings.epicDone),
-      flagBagSig(this.settings.epicHoldOff)
+      flagBagSig(this.settings.epicHoldOff),
+      String(this.recentStamp)
     ].join("\u0002")
     if (this.keyCache?.key === key) return this.keyCache.value
     const value = this.keyGuides.map((guide) => this.guideView(guide))
@@ -2030,7 +2051,7 @@ export class Host {
 
   private publish() {
     if (this.closed || this.dirtyTimer) return
-    const delay = publishDelay(this.reading || this.historyLoading)
+    const delay = publishDelay(this.reading)
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
       this.onChange?.()
@@ -2196,6 +2217,11 @@ export class Host {
 
   private saveSoon() {
     if (this.closed) return
+    const text = this.settingsText()
+    if (text === this.lastSettingsText) {
+      this.settingsDirty = false
+      return
+    }
     this.settingsDirty = true
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
@@ -2206,13 +2232,23 @@ export class Host {
     this.saveTimer.unref()
   }
 
-  private writeSettings() {
-    if (!this.settingsDirty) return
+  private settingsText(): string {
     if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
     this.settings.observed = this.book.all()
     this.settings.overlays = this.overlays
+    return JSON.stringify(this.settings, null, 2)
+  }
+
+  private writeSettings() {
+    if (!this.settingsDirty) return
+    const text = this.settingsText()
+    if (text === this.lastSettingsText) {
+      this.settingsDirty = false
+      return
+    }
     try {
-      writeTextAtomic(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
+      writeTextAtomic(path.join(this.opts.userData, "settings.json"), text)
+      this.lastSettingsText = text
       this.settingsDirty = false
     } catch {
       // The directory can disappear when a test tears the host down.
@@ -2239,7 +2275,7 @@ export class Host {
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
-    this.alertRing.push(plays)
+    this.alertRing.push(plays, now)
     this.publish()
   }
 

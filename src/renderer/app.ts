@@ -24,7 +24,9 @@ import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
   arrowMovesSection,
+  blurCatchesUp,
   focusZoneOf,
+  pointerReleaseRenders,
   moveSectionId,
   navOrder,
   setCharacterSwitcher,
@@ -89,7 +91,7 @@ let tipY = 0
 let rendering = false
 let overlayOpacityEngaged = false
 let tipLog = ""
-let pointerOnControl = false
+let pointerDrag = false
 let rememberedVlogScroll = 0
 const openFolds = new Set<string>()
 const tipCache = new Map<string, ItemNote>()
@@ -112,15 +114,25 @@ window.addEventListener("unhandledrejection", (event) => {
 window.addEventListener("pointerdown", (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
-  if (target.closest("input, textarea, select, canvas.timeline")) pointerOnControl = true
+  if (target.closest("input[type='range'], canvas.timeline")) pointerDrag = true
 })
 window.addEventListener("pointerup", () => {
-  if (!pointerOnControl) return
-  pointerOnControl = false
-  render(false)
+  const dragged = pointerDrag || timelineDragActive()
+  pointerDrag = false
+  if (pointerReleaseRenders(dragged)) render(false)
 })
 window.addEventListener("pointercancel", () => {
-  pointerOnControl = false
+  pointerDrag = false
+})
+window.addEventListener("focusout", (event) => {
+  if (rendering) return
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  const type = target instanceof HTMLInputElement ? target.type : undefined
+  if (!blurCatchesUp(target.tagName, type)) return
+  queueMicrotask(() => {
+    if (!rendering) render(false)
+  })
 })
 api?.onSnapshot((next) => {
   if (next.logPath !== tipLog) {
@@ -136,6 +148,13 @@ api?.onSnapshot((next) => {
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
   render(true)
+})
+api?.onAlerts?.((pulse) => {
+  playPending({
+    alertTick: pulse.alertTick,
+    alertQueue: pulse.alertQueue,
+    speech: pulse.speech ?? snap?.speech ?? { voice: "", rate: 1, pitch: 1 }
+  })
 })
 void api?.command({ type: "snapshot" })
 
@@ -250,7 +269,7 @@ window.__summary = () => {
 
 function render(fromSnapshot = false) {
   if (rendering || overlayOpacityActive()) return
-  if (fromSnapshot && (pointerOnControl || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement)))) return
+  if (fromSnapshot && (pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement)))) return
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
@@ -758,7 +777,9 @@ function procs(s: Snapshot): HTMLElement {
 
 function procEditor(name: string, source: string, trigger: string, note: string, types: string[]): HTMLElement {
   const form = el("div", "stack")
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
   const type = document.createElement("select")
+  type.id = `proc-type-${slug}`
   for (const kind of types) {
     const option = document.createElement("option")
     option.value = kind
@@ -767,9 +788,11 @@ function procEditor(name: string, source: string, trigger: string, note: string,
     type.append(option)
   }
   const trig = document.createElement("input")
+  trig.id = `proc-trigger-${slug}`
   trig.value = trigger
   trig.placeholder = "Trigger, if you know it"
   const text = document.createElement("textarea")
+  text.id = `proc-note-${slug}`
   text.value = note
   const save = button("Save this proc", () => {
     send({ type: "set-proc", name, sourceType: type.value, trigger: trig.value, note: text.value })
@@ -1150,8 +1173,8 @@ function wornSection(slots: WornSlotView[], q: string): HTMLElement {
     if (slot.item && (!q || self)) cell.append(gearName(slot.item, invQuery))
     else if (!slot.item) cell.append(el("p", "faint", "Empty"))
     if (sockets.length) {
-      const more = el("details", "sockets")
-      if (q) more.setAttribute("open", "")
+      const more = fold(`sockets:${slot.label}`, "sockets")
+      if (q) more.open = true
       more.append(el("summary", "", sockets.length === 1 ? "1 socket" : `${sockets.length} sockets`))
       for (const socket of sockets) {
         const line = el("p", "socket")
@@ -1207,8 +1230,8 @@ function otherSection(groups: ContainerView[], q: string): HTMLElement {
     if (!list.length) continue
     const matched = list.filter((group) => groupHas(group, q))
     if (q && !matched.length) continue
-    const block = el("details", "fold")
-    if (q) block.setAttribute("open", "")
+    const block = fold(`inv-other:${name}`)
+    if (q) block.open = true
     const count = list.reduce((n, group) => n + (group.container ? 1 : 0) + group.items.length + group.items.reduce((m, item) => m + item.sockets.length, 0), 0)
     block.append(el("summary", "", `${name} · ${formatNumber(count)}`))
     for (const group of (q ? matched : list)) {
@@ -1575,6 +1598,7 @@ function settings(s: Snapshot): HTMLElement {
   })
   play.append(picks)
   const level = document.createElement("input")
+  level.id = "level-override"
   level.type = "number"
   level.min = "1"
   level.max = "55"
@@ -1583,6 +1607,7 @@ function settings(s: Snapshot): HTMLElement {
   level.addEventListener("change", () => send({ type: "set-level", level: level.value ? Number(level.value) : null }))
   play.append(level)
   const scribed = document.createElement("select")
+  scribed.id = "scribed-spells"
   for (const [value, label] of [
     ["unknown", "Scribed spells after Reincarnation: unknown"],
     ["kept", "Assume scribed spells are kept"],
@@ -1598,6 +1623,7 @@ function settings(s: Snapshot): HTMLElement {
   play.append(scribed)
   play.append(el("p", "faint", s.spellbooks.length ? `Spellbook files: ${s.spellbooks.join(", ")}` : "No spellbook export found. A file named Char_server-CLASS-Spellbook.txt is read when it is there."))
   const warn = document.createElement("input")
+  warn.id = "buff-warn"
   warn.type = "number"
   warn.min = "5"
   warn.max = "120"
@@ -1608,7 +1634,7 @@ function settings(s: Snapshot): HTMLElement {
   play.append(el("p", "faint", "Changing a class below switches to a manual override."))
   const about = el("section", "card stack")
   about.append(el("p", "kicker", "About"))
-  const notes = el("details", "fold")
+  const notes = fold("about-counts")
   notes.append(el("summary", "", "How the numbers are counted"))
   notes.append(el("p", "", "The headline is the fight that is open, or the last fight when the log is finished. Session DPS uses only time spent in fights. Experience is what this log has gained, shown as a percent of a level or as levels."))
   notes.append(el("p", "", "Classes come from a /who row for this character, then from spells cast and the spellbook. An invocation such as Inversion is not a class."))
@@ -1634,6 +1660,7 @@ function overlayCard(s: Snapshot): HTMLElement {
   lock.className = "row"
   const box = document.createElement("input")
   box.type = "checkbox"
+  box.id = "overlay-lock"
   box.checked = s.overlayLocked
   box.addEventListener("change", () => send({ type: "overlay-lock", locked: box.checked }))
   lock.append(box, document.createTextNode(" Lock overlays (click-through)"))
@@ -1699,6 +1726,7 @@ function updateCard(s: Snapshot): HTMLElement {
   const tray = document.createElement("label")
   tray.className = "row"
   const trayBox = document.createElement("input")
+  trayBox.id = "minimize-to-tray"
   trayBox.type = "checkbox"
   trayBox.checked = s.minimizeToTray
   trayBox.addEventListener("change", () => send({ type: "set-minimize-to-tray", on: trayBox.checked }))
@@ -1972,7 +2000,7 @@ function chartCard(s: Snapshot): HTMLElement {
   if (s.charts.aa.length < 2) card.append(el("p", "muted", "Ability point lines draw a chart once two of them are in the log."))
   if (s.charts.listCount) card.append(el("p", "faint", `The wiki lists ${formatNumber(s.charts.listCount)} abilities. The log records points gained and spent, not which abilities you own.`))
   if (s.charts.notes.length) {
-    const notes = el("details", "fold")
+    const notes = fold("aa-notes")
     notes.append(el("summary", "", "AA notes from the wiki"))
     for (const line of s.charts.notes) notes.append(el("p", "faint", line))
     card.append(notes)
@@ -2374,6 +2402,7 @@ declare global {
     lorekeeper?: {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+      onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
       lookupItem?: (name: string) => Promise<ItemNote | null>
     }

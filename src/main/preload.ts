@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld("lorekeeper", {
     const listener = (_event: IpcRendererEvent, snapshot: unknown) => cb(snapshot)
     ipcRenderer.on("snapshot", listener)
   },
+  onAlerts: (cb: (pulse: unknown) => void) => {
+    const listener = (_event: IpcRendererEvent, pulse: unknown) => cb(pulse)
+    ipcRenderer.on("alerts", listener)
+  },
   createAlertFromLine: (line: string) => ipcRenderer.invoke(ALERT_FROM_LINE_CHANNEL, line)
 })
