@@ -86,7 +86,9 @@ export type LogEvent =
   | (LogEventBase & { kind: "invocation"; name: string })
   | (LogEventBase & { kind: "special"; skill: string; replaces?: string; autoAttack: boolean })
   | (LogEventBase & { kind: "activate"; name: string })
-  | (LogEventBase & { kind: "pet"; name: string; target?: string; via: "tell" | "leader" })
+  | (LogEventBase & { kind: "pet"; name: string; target?: string; via: "tell" | "leader"; owner?: string })
+  /** A group or raid line that names a player. Chat text is not kept. */
+  | (LogEventBase & { kind: "player-seen"; name: string; channel: "group" | "raid" })
   | (LogEventBase & {
       kind: "who"
       level: number | null
@@ -146,6 +148,20 @@ const RESIST_THEM = /^(.+?) resisted your (.+)!$/
 const ACTIVATE = /^You activate (.+)\.$/
 const PET = /^(.+) told you, 'Attacking (.+) Master\.'$/
 const LEADER = /^(.+) says, 'My leader is (.+)\.'$/
+const GROUP_JOIN = /^([A-Z][a-z]+) has joined the (group|raid)\.$/
+const GROUP_CHAT = /^([A-Z][a-z]+) tells the (group|raid),/
+const PET_NOUNS = new Set([
+  "pet",
+  "warder",
+  "familiar",
+  "companion",
+  "servant",
+  "minion",
+  "skeleton",
+  "elemental",
+  "spectre",
+  "swarm"
+])
 const WHO = /^(?:AFK\s+)?(?:\*\s*RIP\s*\*)?\s*\[(?:(\d+)\s+([A-Za-z]{2,4}(?:\/[A-Za-z]{2,4}){0,3})|ANONYMOUS)\]\s+(.+?)\s+\(([^)]+)\)\s*(.*)$/i
 const EXALT = /^Your (.+?) \(Exaltation\) (feels alive with power|shimmers briefly|flickers with a pale light)\.$/
 const WORN = /^Your (.+?) spell has worn off(?: of (.+?))?\.$/
@@ -180,6 +196,24 @@ function coinToCopper(text: string): number {
     return m ? Number(m[1]) * worth : 0
   }
   return grab("platinum", 1000) + grab("gold", 100) + grab("silver", 10) + grab("copper", 1)
+}
+
+/**
+ * `Bob's warder` / `Alice's pet`, and the backtick form EQ actually logs (`Bob`s warder`).
+ * The owner is one capitalized word, so `a goblin's pet` is not a player pet.
+ */
+export function possessivePetOwner(actorName: string): { owner: string; pet: string } | null {
+  const match = /^([A-Z][a-z]+)['`]s ([A-Za-z]+)$/.exec(actorName.trim())
+  if (!match) return null
+  const owner = match[1]
+  if (/^(?:A|An|The)$/.test(owner)) return null
+  if (!PET_NOUNS.has(match[2].toLowerCase())) return null
+  return { owner, pet: actorName.trim() }
+}
+
+/** A single-word capitalized character name. Articles and mob phrases do not match. */
+export function looksLikePlayerName(name: string): boolean {
+  return /^[A-Z][a-z]+$/.test(name.trim())
 }
 
 /** A /who row. Role tags, AFK, and an anonymous bracket are tolerated. The zone tail is optional. */
@@ -217,11 +251,15 @@ export function parseLine(line: string): LogEvent | null {
   const base = { t, stamp, raw: body }
 
   const pet = PET.exec(body)
-  if (pet) return { ...base, kind: "pet", name: pet[1], target: pet[2], via: "tell" }
+  if (pet) return { ...base, kind: "pet", name: pet[1].trim(), target: pet[2].trim(), via: "tell", owner: "You" }
   const leader = LEADER.exec(body)
-  if (leader) return { ...base, kind: "pet", name: leader[1], via: "leader" }
+  if (leader) return { ...base, kind: "pet", name: leader[1].trim(), via: "leader", owner: leader[2].trim() }
   const tell = TELL_IN.exec(body) || TELL_IN_DQ.exec(body)
   if (tell) return { ...base, kind: "tell", from: tell[1].trim(), message: tell[2] }
+  const joined = GROUP_JOIN.exec(body)
+  if (joined) return { ...base, kind: "player-seen", name: joined[1], channel: joined[2] === "raid" ? "raid" : "group" }
+  const groupChat = GROUP_CHAT.exec(body)
+  if (groupChat) return { ...base, kind: "player-seen", name: groupChat[1], channel: groupChat[2] === "raid" ? "raid" : "group" }
   if (CHAT.test(body)) return null
 
   const zone = ZONE.exec(body)

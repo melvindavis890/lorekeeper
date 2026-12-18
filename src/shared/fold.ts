@@ -1,7 +1,7 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
-import { specialLane, type LogEvent, type ProcSourceType } from "./parse"
+import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
 import { describeZone, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
@@ -78,6 +78,8 @@ export interface PetSlice {
   abilities: AbilityRow[]
 }
 
+export type ActorRole = "player" | "pet" | "npc"
+
 export interface ActorRow {
   name: string
   damage: number
@@ -87,6 +89,8 @@ export interface ActorRow {
   misses: number
   pet: boolean
   you: boolean
+  /** Player, their pet, or an NPC. `you` and `pet` stay for older callers. */
+  role: ActorRole
   abilities: AbilityRow[]
   pets: PetSlice[]
 }
@@ -191,6 +195,8 @@ interface Actor {
   crits: number
   misses: number
   pet: boolean
+  /** Hit a mob or healed someone. Used only to tell a player name from a mob. */
+  sided: boolean
   abilities: Map<string, Bucket>
 }
 
@@ -256,6 +262,14 @@ export class Session {
   /** Highest rank the player has cast for a buff, keyed by spellKey. */
   buffRanks = new Map<string, number>()
   readonly pets = new Set<string>()
+  /** Lowercased pet name -> "You" or the other player's name. */
+  private readonly petOwners = new Map<string, string>()
+  /** Lowercased player names from you, /who, group and raid, tells, and pet owners. */
+  private readonly knownPlayers = new Set<string>()
+  /** Lowercased names that own at least one pet. */
+  private readonly ownerKeys = new Set<string>()
+  /** Lowercased names that were fought. A one-word name in here is a mob. */
+  private readonly mobTargets = new Set<string>()
   /** Charm breaks seen in this log. Wording is unverified; see src/shared/charm.ts. */
   charmBreaks: { t: number; name: string | null; raw: string }[] = []
   private links: BuffProcIndex
@@ -286,6 +300,8 @@ export class Session {
     this.character = character || "You"
     this.youKey = this.character.toLowerCase()
     this.warderRe = new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i")
+    this.knownPlayers.add("you")
+    this.knownPlayers.add(this.youKey)
     this.rules = new Map()
     for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
@@ -449,8 +465,9 @@ export class Session {
       this.noteLevel(ev.t, ev.level, this.whoClasses)
       return
     }
-    if (ev.kind === "who" && this.isYou(ev.name)) {
-      if (!ev.anonymous && ev.classes.length) {
+    if (ev.kind === "who") {
+      if (ev.name) this.notePlayer(ev.name)
+      if (this.isYou(ev.name) && !ev.anonymous && ev.classes.length) {
         if (ev.level) this.level = ev.level
         if (ev.race) this.race = ev.race
         this.whoClasses = ev.classes
@@ -460,8 +477,19 @@ export class Session {
       }
       return
     }
+    if (ev.kind === "player-seen") {
+      this.notePlayer(ev.name)
+      return
+    }
+    if (ev.kind === "tell") {
+      if (looksLikePlayerName(ev.from)) this.notePlayer(ev.from)
+      return
+    }
     if (ev.kind === "pet") {
-      this.claimPet(ev.name, ev.t)
+      const owner = this.canonicalOwner(ev.owner, ev.via)
+      this.rememberPetOwner(ev.name, owner)
+      if (owner === "You") this.claimPet(ev.name, ev.t)
+      else this.forgetYourPet(ev.name)
       return
     }
     if (ev.kind === "proc-fire") return
@@ -614,6 +642,7 @@ export class Session {
       if (actor) actor.pet = true
     }
     mark(this.session)
+    mark(this.zoneTally)
     if (this.fight) mark(this.fight)
     for (let i = this.recentStart; i < this.recentEvents.length; i++) {
       const row = this.recentEvents[i]
@@ -629,10 +658,110 @@ export class Session {
     }
   }
 
+  /** Your pet, a charm, or your own warder. Other players' pets stay false so they do not count as your DPS. */
   private isPetName(name: string): boolean {
     const k = keyOf(name)
     if (this.pets.has(k) || this.charmed.has(k)) return true
-    return this.warderRe.test(name)
+    if (this.warderRe.test(name)) return true
+    if (this.petOwners.get(k) === "You") return true
+    const poss = possessivePetOwner(name)
+    return Boolean(poss && this.canonicalOwner(poss.owner) === "You")
+  }
+
+  private canonicalOwner(owner: string | undefined, via?: "tell" | "leader"): string {
+    if (via === "tell") return "You"
+    const name = (owner || "").trim()
+    if (!name || this.isYou(name)) return "You"
+    return name
+  }
+
+  private rememberPetOwner(name: string, owner: string) {
+    const canon = !owner || this.isYou(owner) ? "You" : owner.trim()
+    if (!canon) return
+    this.petOwners.set(keyOf(name), canon)
+    this.notePlayer(canon)
+    this.ownerKeys.add(keyOf(canon))
+  }
+
+  /** A leader line can arrive after a tell that briefly treated the pet as yours. */
+  private forgetYourPet(name: string) {
+    const k = keyOf(name)
+    this.pets.delete(k)
+    for (const tally of [this.session, this.zoneTally, this.fight]) {
+      const actor = tally?.actors.get(k)
+      if (actor) actor.pet = false
+    }
+  }
+
+  private notePlayer(name: string) {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    if (this.isYou(trimmed)) {
+      this.knownPlayers.add("you")
+      this.knownPlayers.add(this.youKey)
+      return
+    }
+    this.knownPlayers.add(keyOf(trimmed))
+  }
+
+  private observeName(name: string) {
+    const poss = possessivePetOwner(name)
+    if (!poss) return
+    this.rememberPetOwner(name, this.canonicalOwner(poss.owner))
+  }
+
+  private looksLikeMob(name: string): boolean {
+    return /^(?:a|an|the)\s/i.test(name.trim())
+  }
+
+  private isExactNamedMob(name: string): boolean {
+    const named = namedMatch(name)
+    return Boolean(named && named.name.toLowerCase() === name.trim().toLowerCase())
+  }
+
+  private noteMobTarget(source: string, target: string) {
+    if (!target || this.isYouTarget(target)) return
+    const tk = keyOf(target)
+    if (this.knownPlayers.has(tk) && !this.looksLikeMob(target)) return
+    if (this.looksLikeMob(target) || !looksLikePlayerName(target) || this.isExactNamedMob(target)) {
+      this.mobTargets.add(tk)
+      return
+    }
+    if (this.isYou(source) || this.isPetName(source)) this.mobTargets.add(tk)
+  }
+
+  private markSided(actor: Actor, source: string, target: string) {
+    if (this.isYouTarget(target)) return
+    if (this.knownPlayers.has(keyOf(target)) && !this.looksLikeMob(target) && !this.mobTargets.has(keyOf(target))) return
+    const mobLike =
+      this.looksLikeMob(target) ||
+      this.isExactNamedMob(target) ||
+      this.mobTargets.has(keyOf(target)) ||
+      !looksLikePlayerName(target)
+    if (!mobLike) return
+    if (this.isYou(source) || this.knownPlayers.has(keyOf(source)) || looksLikePlayerName(source)) actor.sided = true
+  }
+
+  private markHealer(actor: Actor, source: string) {
+    if (this.isYou(source) || this.knownPlayers.has(keyOf(source)) || looksLikePlayerName(source)) actor.sided = true
+  }
+
+  /** Other players and their pets join the open fight without counting as your DPS. */
+  private trackAlongside(name: string): boolean {
+    if (this.petOwners.has(keyOf(name)) || possessivePetOwner(name)) return true
+    if (this.knownPlayers.has(keyOf(name))) return true
+    if (this.isExactNamedMob(name) || this.looksLikeMob(name) || this.mobTargets.has(keyOf(name))) return false
+    return looksLikePlayerName(name)
+  }
+
+  /** Damage and healing that belong on your meter. Other players and their pets do not. */
+  private yours(a: Actor): boolean {
+    if (this.isYou(a.name)) return true
+    const owner = this.petOwners.get(keyOf(a.name))
+    if (owner) return owner === "You"
+    const poss = possessivePetOwner(a.name)
+    if (poss) return this.canonicalOwner(poss.owner) === "You"
+    return a.pet || this.pets.has(keyOf(a.name)) || this.warderRe.test(a.name)
   }
 
   /** While charmed, keep that NPC's hits on their own actor so a later break does not keep counting. */
@@ -759,7 +888,7 @@ export class Session {
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
     let row = map.get(key)
     if (!row) {
-      row = { name, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, pet, abilities: new Map() }
+      row = { name, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, pet, sided: false, abilities: new Map() }
       map.set(key, row)
     } else if (pet) row.pet = true
     return row
@@ -775,7 +904,9 @@ export class Session {
   }
 
   private addDamage(ev: Extract<LogEvent, { kind: "damage" }>) {
+    this.observeName(ev.source)
     const self = this.isYou(ev.source) && this.isYouTarget(ev.target)
+    if (!self) this.noteMobTarget(ev.source, ev.target)
     const friendly = this.friendly(ev.source)
     const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
     if (self) {
@@ -819,6 +950,7 @@ export class Session {
     tally.touch(ev.t)
     const pet = this.isPetName(ev.source)
     const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+    this.markSided(actor, ev.source, ev.target)
     actor.damage += ev.amount
     actor.hits++
     if (ev.crit) actor.crits++
@@ -865,8 +997,10 @@ export class Session {
   }
 
   private addHeal(ev: Extract<LogEvent, { kind: "heal" }>) {
+    this.observeName(ev.source)
     const friendly = this.friendly(ev.source)
-    const fight = friendly ? this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null : null
+    const open = this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
+    const fight = open && (friendly || this.trackAlongside(ev.source)) ? open : null
     this.recordHeal(this.session, ev, friendly)
     if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
     if (fight) this.recordHeal(fight, ev, friendly)
@@ -891,6 +1025,7 @@ export class Session {
     tally.touch(ev.t)
     tally.overheal += ev.overheal
     const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source), this.sourceKey(ev.source))
+    this.markHealer(actor, ev.source)
     actor.healing += ev.amount
     const ab = this.ability(actor, ev.ability, ev.overTime ? "hot" : "heal")
     ab.healing += ev.amount
@@ -901,6 +1036,8 @@ export class Session {
   }
 
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
+    this.observeName(ev.source)
+    this.noteMobTarget(ev.source, ev.target)
     let ability = titleAbility(ev.ability)
     if (this.isYou(ev.source)) {
       if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
@@ -917,6 +1054,7 @@ export class Session {
       if (this.compact && tally === this.session) return
       const pet = this.isPetName(ev.source)
       const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+      this.markSided(actor, ev.source, ev.target)
       actor.misses++
       const ab = this.ability(actor, ability, "melee")
       ab.misses++
@@ -1107,8 +1245,8 @@ export class Session {
 
   private playerDamage(tally: Tally): number {
     let n = 0
-    for (const [k, a] of tally.actors) {
-      if (this.isYou(a.name) || a.pet || this.pets.has(k)) n += a.damage
+    for (const a of tally.actors.values()) {
+      if (this.yours(a)) n += a.damage
     }
     if (tally === this.session) n += this.extraDamage
     return n
@@ -1116,8 +1254,8 @@ export class Session {
 
   private playerHealing(tally: Tally): number {
     let n = 0
-    for (const [k, a] of tally.actors) {
-      if (this.isYou(a.name) || a.pet || this.pets.has(k)) n += a.healing
+    for (const a of tally.actors.values()) {
+      if (this.yours(a)) n += a.healing
     }
     if (tally === this.session) n += this.extraHealing
     return n
@@ -1205,27 +1343,59 @@ export class Session {
 
   private presentActors(tally: Tally): ActorRow[] {
     const rows = [...tally.actors.values()].map((a) => this.actorRow(a))
-    const pets = rows.filter((a) => a.pet && !a.you)
-    const you = rows.find((a) => a.you)
-    const others = rows.filter((a) => !a.you && !a.pet)
-    const merged = this.mergeOwner(you, pets)
-    const list = merged ? [merged, ...others] : others
-    return list.sort((a, b) => b.damage - a.damage || b.healing - a.healing).slice(0, 12)
+    const petsByOwner = new Map<string, { owner: string; pets: ActorRow[] }>()
+    const rest: ActorRow[] = []
+    for (const row of rows) {
+      const owner = this.petOwnerFor(row)
+      if (!owner) {
+        rest.push(row)
+        continue
+      }
+      const key = keyOf(owner)
+      const group = petsByOwner.get(key) || { owner, pets: [] }
+      group.pets.push(row)
+      petsByOwner.set(key, group)
+    }
+    const byKey = new Map<string, ActorRow>()
+    for (const row of rest) byKey.set(row.you ? "you" : keyOf(row.name), row)
+    for (const group of petsByOwner.values()) {
+      const ownerKey = group.owner === "You" ? "you" : keyOf(group.owner)
+      byKey.set(ownerKey, this.mergeOwner(byKey.get(ownerKey), group.pets, group.owner))
+    }
+    const byDamage = (a: ActorRow, b: ActorRow) => b.damage - a.damage || b.healing - a.healing
+    const sorted = [...byKey.values()].sort(byDamage)
+    const players = sorted.filter((a) => a.role === "player" || a.role === "pet").slice(0, 72)
+    const npcs = sorted.filter((a) => a.role === "npc")
+    const npcRoom = Math.min(12, Math.max(0, 24 - players.length))
+    return [...players, ...npcs.slice(0, npcRoom)].sort(byDamage)
   }
 
-  private mergeOwner(you: ActorRow | undefined, pets: ActorRow[]): ActorRow | null {
-    if (!you && !pets.length) return null
-    const base: ActorRow = you
-      ? { ...you, pets: [] }
+  /** Who this pet's damage folds into. Null means the row stays on its own. */
+  private petOwnerFor(row: ActorRow): string | null {
+    if (row.you) return null
+    const mapped = this.petOwners.get(keyOf(row.name))
+    if (mapped) return mapped
+    const poss = possessivePetOwner(row.name)
+    if (poss) return this.canonicalOwner(poss.owner)
+    if (this.pets.has(keyOf(row.name)) || this.warderRe.test(row.name)) return "You"
+    if (row.pet && (this.charmed.has(keyOf(row.name)) || this.charmedEver.has(keyOf(row.name)))) return "You"
+    return null
+  }
+
+  private mergeOwner(existing: ActorRow | undefined, pets: ActorRow[], owner: string): ActorRow {
+    const you = owner === "You"
+    const base: ActorRow = existing
+      ? { ...existing, you: existing.you || you, pet: false, role: "player", pets: [] }
       : {
-          name: this.character,
+          name: you ? this.character : owner,
           damage: 0,
           healing: 0,
           hits: 0,
           crits: 0,
           misses: 0,
           pet: false,
-          you: true,
+          you,
+          role: "player",
           abilities: [],
           pets: []
         }
@@ -1249,6 +1419,9 @@ export class Session {
   }
 
   private actorRow(a: Actor): ActorRow {
+    const you = this.isYou(a.name)
+    const key = keyOf(a.name)
+    const pet = !you && (a.pet || this.pets.has(key) || this.petOwners.has(key) || possessivePetOwner(a.name) !== null || this.warderRe.test(a.name))
     return {
       name: a.name,
       damage: a.damage,
@@ -1256,14 +1429,25 @@ export class Session {
       hits: a.hits,
       crits: a.crits,
       misses: a.misses,
-      pet: a.pet || this.pets.has(keyOf(a.name)),
-      you: this.isYou(a.name),
+      pet,
+      you,
+      role: this.roleFor(a, you, pet),
       pets: [],
       abilities: [...a.abilities.entries()]
         .map(([name, b]) => ({ name, ...b }))
         .sort((x, y) => y.damage + y.healing - (x.damage + x.healing) || y.resists + y.misses - (x.resists + x.misses))
         .slice(0, 24)
     }
+  }
+
+  private roleFor(a: Actor, you: boolean, pet: boolean): ActorRole {
+    if (you) return "player"
+    const key = keyOf(a.name)
+    if (this.knownPlayers.has(key) || this.ownerKeys.has(key)) return "player"
+    if (pet) return "pet"
+    if (this.looksLikeMob(a.name) || this.isExactNamedMob(a.name) || this.mobTargets.has(key)) return "npc"
+    if (a.sided && looksLikePlayerName(a.name)) return "player"
+    return "npc"
   }
 }
 
