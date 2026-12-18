@@ -2,21 +2,15 @@
 
 ## Re-running the scraper
 
-`npm run scrape:epics` fetches the EverQuest Legends Wiki checklist for the freeport trio and rewrites their entries in `data/epics.json`:
+`npm run scrape:epics -- --all` fetches every class in `EPIC_CLASS_REGISTRY` from the EverQuest Legends Wiki and rewrites `data/epics.json`. `npm run scrape:epics -- --classes "Paladin,Monk"` refreshes a subset. `npm run scrape:epics -- --offline` rebuilds the file from the wikitext already saved in `data/epic-wiki/` and does not use the network.
 
-- Shadow Knight, [Innoruuk's Curse](https://eqlwiki.com/Shadow_Knight_Epic_Quest)
-- Necromancer, [Scythe of the Shadowed Soul](https://eqlwiki.com/Necromancer_Epic_Quest)
-- Shaman, [Spear of Fate](https://eqlwiki.com/Shaman_Epic_Quest)
-
-The class list lives in `EPIC_CLASS_REGISTRY` in `src/shared/epicWiki.ts`. Other classes (Paladin, Monk, Enchanter, and the rest) already have page titles there. Refresh one with `npm run scrape:epics -- --classes "Paladin,Monk"`, or every registered class with `npm run scrape:epics -- --all`.
-
-The script reads each EQL page first. If that page's checklist is only a pointer and it links to `wiki.project1999.com`, the script fetches that page and records both URLs. These three EQL pages contain the full checklist, including EverQuest Legends notes, so the steps come from eqlwiki.com. Raw wikitext is kept in `data/epic-wiki/` with the fetch time in each guide's `scraped_at`. Item names, NPCs, and zones are taken from the checklist wording. A phrase the wiki does not name (`his Head`, `the 3 books`, `small gem`) is stored as that phrase with `ambiguous: true` and does not check the step off by itself.
+The script reads each EQL page first. If that page's checklist is only a pointer and it links to `wiki.project1999.com`, the script fetches that page, saves it next to the EQL text, and records both URLs. Raw wikitext stays in `data/epic-wiki/` with the fetch time in each guide's `scraped_at`. Item names, NPCs, and zones come from the checklist. A phrase the wiki does not give (`his Head`, `Journal`, `small gem`) stays ambiguous. A walkthrough on the same page can supply a name the checklist only calls "his ring", "her diary", or "Scale".
 
 The wiki text is CC BY-SA 4.0. Credit the EverQuest Legends Wiki and keep the data file under that license.
 
 Files:
-- epics.json - structured dataset (16 classes). Shadow Knight, Necromancer, and Shaman are rewritten by `scripts/scrape-epics.mjs`.
-- data/epic-wiki/ - wikitext from the last scrape
+- epics.json - structured dataset for all 16 classes, rewritten by `scripts/scrape-epics.mjs`.
+- data/epic-wiki/ - wikitext from the last scrape, including a deferred Project 1999 page when one was used
 - src/shared/epicWiki.ts - checklist parser and the class/URL registry
 
 ## Wiki and license

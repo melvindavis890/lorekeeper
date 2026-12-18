@@ -82,11 +82,12 @@ export function normalizeItemName(name: string): string {
     if (next === s) break
     s = next
   }
-  return s
+  s = s
     .toLowerCase()
     .replace(/[`’']/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
+  return s.replace(/^(?:a|an|the)\s+/, "")
 }
 
 const MONTHS: Record<string, number> = {
@@ -94,13 +95,17 @@ const MONTHS: Record<string, number> = {
   Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11
 }
 
-/** EQ log stamps look like `Sun Dec 13 18:34:11 2026`. Returned as UTC epoch ms. */
-export function parseTimestamp(stamp: string): number {
+/**
+ * EQ log stamps look like `Sun Dec 13 18:34:11 2026`. That clock is the player's
+ * local time, not UTC. offsetMinutes uses the same sign as Date.getTimezoneOffset
+ * (minutes to add to local time to reach UTC). The default is this machine's zone.
+ */
+export function parseTimestamp(stamp: string, offsetMinutes = new Date().getTimezoneOffset()): number {
   const m = stamp.match(/^[A-Za-z]{3} ([A-Za-z]{3})\s+(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/)
   if (!m) return 0
   const month = MONTHS[m[1]]
   if (month === undefined) return 0
-  return Date.UTC(+m[6], month, +m[2], +m[3], +m[4], +m[5])
+  return Date.UTC(+m[6], month, +m[2], +m[3], +m[4], +m[5]) + offsetMinutes * 60 * 1000
 }
 
 export function formatDuration(ms: number): string {

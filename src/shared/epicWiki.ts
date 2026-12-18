@@ -79,11 +79,36 @@ export function wikiPlain(input: string): string {
 }
 
 export function extractChecklist(wikitext: string): string {
-  const start = wikitext.search(/==\s*Checklist\s*==/i)
-  if (start < 0) return ""
-  const chunk = wikitext.slice(start)
-  const end = chunk.slice(12).search(/\n==[^=]/)
-  return end >= 0 ? chunk.slice(0, end + 12) : chunk
+  const lines = wikitext.split(/\n/)
+  const heading = /^(=+)\s*(.*?)\s*\1\s*$/
+  let start = -1
+  let level = 2
+  for (let i = 0; i < lines.length; i++) {
+    const mark = lines[i].match(heading)
+    if (mark && /checklist/i.test(mark[2])) {
+      start = i
+      level = mark[1].length
+      break
+    }
+  }
+  if (start < 0) {
+    const stage = lines.findIndex((line) => /^=+\s*Stage\b/i.test(line))
+    return stage < 0 ? "" : lines.slice(stage).join("\n")
+  }
+  const body: string[] = []
+  for (let i = start + 1; i < lines.length; i++) {
+    const mark = lines[i].match(heading)
+    if (mark && mark[1].length <= level) {
+      const title = mark[2]
+      const kept = body.join("\n")
+      const bullets = kept.match(/^\*/gm)?.length || 0
+      if (/walkthrough|dialogue|reference|^guides?$/i.test(title)) break
+      if (mark[1].length < level) break
+      if (bullets >= 3 && !/making|stage|checklist|trial|part/i.test(title)) break
+    }
+    body.push(lines[i])
+  }
+  return body.join("\n")
 }
 
 /** A project1999.com URL written on the page, if the EQL article points at one. */
@@ -110,6 +135,41 @@ export function eqlNotesFrom(wikitext: string): string[] {
     lines.push(plain.slice(Math.max(0, at - 90), at + 240).trim())
   }
   return unique([...brackets.map((note) => wikiPlain(note)), ...lines]).slice(0, 8)
+}
+
+/** Build one class guide from the EQL wikitext, following a Project 1999 page only when the checklist defers. */
+export function guideFromWikiSources(input: {
+  className: string
+  pageUrl: string
+  eqlText: string
+  fetchedAt: string
+  deferredText?: string | null
+}): EpicGuide {
+  const deferred = deferralUrl(input.eqlText)
+  let wikitext = input.eqlText
+  let authoritative = input.pageUrl
+  const extraNotes: string[] = []
+  if (deferred && checklistIsThin(input.eqlText)) {
+    if (input.deferredText) {
+      wikitext = input.deferredText
+      authoritative = deferred
+      extraNotes.push(`The EverQuest Legends Wiki checklist points at ${deferred}. Steps were parsed from that page.`)
+    } else {
+      extraNotes.push(`The EverQuest Legends Wiki points at ${deferred}, and that page was not available. No steps were invented.`)
+    }
+  } else if (deferred) {
+    extraNotes.push(`The EverQuest Legends Wiki links to ${deferred} and also has its own checklist. Steps were parsed from the EQL checklist.`)
+  }
+  return parseEpicWikitext({
+    className: input.className,
+    pageUrl: authoritative,
+    fetchedAt: input.fetchedAt,
+    wikitext,
+    sourceUrls: authoritative === input.pageUrl ? [] : [input.pageUrl],
+    extraNotes,
+    authoritative,
+    deferredUrl: deferred
+  })
 }
 
 export function mergeScrapedGuides(existing: EpicGuide[], scraped: EpicGuide[]): EpicGuide[] {
@@ -187,6 +247,7 @@ export function parseEpicWikitext(opts: ParseEpicOptions): EpicGuide {
     steps.push(built)
   }
   markOptional(steps, checklist)
+  applyPageNames(steps, opts.wikitext)
   const checklistNotes = checklistNotesFrom(checklist)
   const eqlNotes = unique([...(opts.extraNotes || []), ...eqlNotesFrom(opts.wikitext)])
   const related = relatedQuestUrls(checklist, opts.pageUrl)
@@ -206,17 +267,48 @@ export function parseEpicWikitext(opts: ParseEpicOptions): EpicGuide {
   }
 }
 
+function applyPageNames(steps: EpicStep[], wikitext: string) {
+  const ring = /Engraved Ring/.test(wikitext) ? "Engraved Ring" : ""
+  const diary = wikitext.match(/Neh`Ashiir's Diary/)?.[0] || wikitext.match(/Neh's Diary/)?.[0] || ""
+  for (const step of steps) {
+    for (const item of step.required_items) {
+      const key = normalizeItemName(item.name)
+      const said = item.name
+      if (ring && (key === "ring" || key === "his ring")) {
+        item.name = ring
+        item.ambiguous = false
+        item.how_obtained = `The checklist says "${said}". The walkthrough names ${ring}.`
+      } else if (diary && (key === "diary" || key === "her diary")) {
+        item.name = diary
+        item.ambiguous = false
+        item.how_obtained = `The checklist says "${said}". The walkthrough names ${diary}.`
+      }
+    }
+    if (step.required_items.some((item) => item.ambiguous)) step.ambiguous = true
+    else if (step.required_items.some((item) => !item.ambiguous) && step.required_items.length) {
+      step.ambiguous = false
+      step.verified = step.required_items.every((item) => !item.ambiguous)
+    }
+  }
+}
+
 function rewardNames(wikitext: string): string[] {
-  const start = wikitext.search(/==\s*Rewards?\s*==/i)
-  if (start < 0) return []
-  let chunk = wikitext.slice(start)
-  const end = chunk.slice(10).search(/\n==[^=]/)
-  if (end >= 0) chunk = chunk.slice(0, end + 10)
   const names: string[] = []
-  const re = /\{\{:\s*([^}|]+?)\s*\}\}/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(chunk))) names.push(match[1].replace(/_/g, " ").trim())
-  return unique(names)
+  const start = wikitext.search(/==\s*Rewards?\s*==/i)
+  if (start >= 0) {
+    let chunk = wikitext.slice(start)
+    const end = chunk.slice(10).search(/\n==[^=]/)
+    if (end >= 0) chunk = chunk.slice(0, end + 10)
+    const re = /\{\{:\s*([^}|]+?)\s*\}\}/g
+    let match: RegExpExecArray | null
+    while ((match = re.exec(chunk))) names.push(match[1].replace(/_/g, " ").trim())
+  }
+  if (names.length) return unique(names)
+  const heading = wikitext.match(/^==\s*([^=\n]+?)\s*==\s*$/m)
+  if (!heading) return []
+  const title = wikiPlain(heading[1])
+  const epic = title.split(/\s+[—–-]\s+/).pop()?.trim() || ""
+  return epic ? [epic] : []
 }
 
 function splitChecklist(checklist: string): RawStep[] {
@@ -255,10 +347,11 @@ function flatSteps(body: string): RawStep[] {
     current = []
   }
   for (const line of lines) {
-    if (/^\*\s+/.test(line)) {
+    const trimmed = line.trim()
+    if (/^\*(?!\*)/.test(trimmed)) {
       flush()
-      current = [line]
-    } else if (/^[:*#]+\s+/.test(line) && current.length) {
+      current = [trimmed.replace(/^\*\s*/, "")]
+    } else if (/^[:*#]/.test(trimmed) && current.length) {
       current.push(line)
     }
   }
@@ -272,7 +365,7 @@ function bulletSplit(chunk: string): { rawBullets: string[]; bullets: string[]; 
   for (const line of chunk.split(/\n/)) {
     const trimmed = line.trim()
     if (!trimmed || /^\{\{/.test(trimmed)) continue
-    if (/^[:*#]+\s+/.test(trimmed)) rawBullets.push(trimmed.replace(/^[:*#]+\s*/, ""))
+    if (/^[:*#]/.test(trimmed)) rawBullets.push(trimmed.replace(/^[:*#]+\s*/, ""))
     else prose.push(trimmed)
   }
   return {
@@ -354,7 +447,7 @@ function readClause(part: string, how: string, npcs: string[], items: FoundItem[
   }
   if (/^receive$/.test(partVerb)) {
     for (const link of itemLinks) rewards.push(link.name)
-    const phrase = loosePhrase(part.replace(/^receive\s+/i, ""))
+    const phrase = loosePhrase(part.replace(/^receive\s+/i, "")) || titledReward(part.replace(/^receive\s+/i, ""))
     if (phrase) rewards.push(phrase)
     return
   }
@@ -474,12 +567,14 @@ function buildStep(
   }
   for (const pair of SPELLING) {
     const stepText = `${raw.title} ${raw.bullets.join(" ")} ${items.map((item) => item.name).join(" ")}`
-    if (stepText.includes(pair[0]) && wikitext.includes(pair[1]) && !stepText.includes(pair[1])) {
-      notes.push(`This checklist uses "${pair[0]}". Elsewhere on the page the spelling is "${pair[1]}".`)
+    if (stepText.includes(pair[0]) && wikitext.includes(pair[1])) {
+      notes.push(stepText.includes(pair[1])
+        ? `The checklist uses both "${pair[0]}" and "${pair[1]}".`
+        : `This checklist uses "${pair[0]}". Elsewhere on the page the spelling is "${pair[1]}".`)
     }
   }
   const ambiguity = unique(notes.filter((note) => /does not give an item name/i.test(note)))
-  const spelling = unique(notes.filter((note) => /spelling is/i.test(note)))
+  const spelling = unique(notes.filter((note) => /spelling is|uses both/i.test(note)))
   const currency = unique(notes.filter((note) => /not an inventory row/i.test(note)))
   const reportNote = unique(notes.filter((note) => /City of Mist Reports/i.test(note)))
   const ambiguous = items.some((item) => item.ambiguous)
@@ -590,9 +685,9 @@ function toEpicItem(item: FoundItem): EpicItem {
 
 function saneItem(name: string): boolean {
   const key = normalizeItemName(name)
-  if (!key || key.length < 3 || ["in", "the", "and", "for", "to", "of", "on"].includes(key)) return false
+  if (!key || key.length < 3 || ["in", "the", "and", "for", "to", "of", "on", "you"].includes(key)) return false
   if (name.length > 60) return false
-  if (/[\[\]{}()"`]|eql:|\bskill\b/i.test(name)) return false
+  if (/[\[\]{}()"]|eql:|\bskill\b/i.test(name)) return false
   if (/^\d+\s*(?:platinum|gold)\b/i.test(name)) return false
   if (/^(?:in|and|with|the|a|an|him|her|his|to|of)$/i.test(name)) return false
   return /[A-Za-z]{2,}/.test(name)
@@ -627,22 +722,29 @@ function resolveName(name: string, prior: string[]): { name: string; ambiguous: 
   const note = `The checklist says "${name}" and does not give an item name.`
   if (!noun) return { name, ambiguous: true, note }
   const hits = unique(prior).filter((candidate) => {
-    const words = normalizeItemName(candidate).split(" ")
-    return words.includes(noun) && !isAmbiguousName(candidate)
+    const words = normalizeItemName(candidate).split(" ").filter(Boolean)
+    return words[words.length - 1] === noun && !isAmbiguousName(candidate)
   })
-  if (hits.length === 1) {
+  const firstWord = unique(prior).filter((candidate) => {
+    const words = normalizeItemName(candidate).split(" ").filter(Boolean)
+    return words[0] === noun && !isAmbiguousName(candidate)
+  })
+  const ordered = prior.filter((candidate) => hits.includes(candidate) || (hits.length === 0 && firstWord.length === 1 && candidate === firstWord[0]))
+  const pick = ordered[ordered.length - 1]
+  if (pick) {
     return {
-      name: hits[0],
+      name: pick,
       ambiguous: false,
-      note: `The checklist says "${name}". Earlier on the page the item is ${hits[0]}.`
+      note: `The checklist says "${name}". The page names ${pick}.`
     }
   }
   return { name, ambiguous: true, note }
 }
 
 function found(name: string, count: number, how: string, linked: boolean): FoundItem {
-  const clean = cleanItemName(name)
-  const ambiguous = linked ? isSingleGeneric(clean) : isAmbiguousName(clean)
+  const books = cleanItemName(name).match(/^(\d+)\s+books?$/i)
+  const clean = books ? `${books[1]}x books` : cleanItemName(name)
+  const ambiguous = books ? true : linked ? isSingleGeneric(clean) : isAmbiguousName(clean)
   return {
     name: clean,
     count: count > 0 ? count : 1,
@@ -767,6 +869,13 @@ function loosePhrases(inputSide: string): string[] {
     phrases.push(phrase)
   }
   return unique(phrases)
+}
+
+function titledReward(text: string): string | null {
+  const plain = text.replace(/\[\[[^\]]+\]\]/g, " ").replace(/\s+/g, " ").trim()
+  const match = plain.match(/^([A-Z][^,.;]{2,60})/)
+  if (!match) return null
+  return match[1].replace(/\s+\b(?:from|in)\b.*$/i, "").trim()
 }
 
 function loosePhrase(text: string): string | null {

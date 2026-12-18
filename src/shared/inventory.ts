@@ -70,6 +70,14 @@ function yieldTick(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
+/** Quest counts skip exaltation copies and the key-ring appearance tables. */
+export function countsTowardQuest(item: InventoryItem): boolean {
+  if (/\(Exaltation\)/i.test(item.name)) return false
+  if (/^KeyRing/i.test(item.location)) return false
+  if (/^(?:Augmentation|Equipment)$/i.test(item.location)) return false
+  return true
+}
+
 export function placeLabel(location: string): string {
   const raw = location.trim()
   const augment = /-Slot\d+$/i.test(raw)

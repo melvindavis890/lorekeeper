@@ -4,6 +4,7 @@
  *   npm run scrape:epics
  *   npm run scrape:epics -- --classes "Paladin,Monk"
  *   npm run scrape:epics -- --all
+ *   npm run scrape:epics -- --all --offline
  *
  * Compile first (`tsc`) so this can load dist/shared/epicWiki.js.
  * The EQL page is fetched first. A Project 1999 URL is fetched only when the
@@ -18,6 +19,16 @@ const require = createRequire(import.meta.url)
 const wiki = require("../dist/shared/epicWiki.js")
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const USER_AGENT = "LorekeeperEpicScraper/1.0 (fan tool; CC BY-SA; https://github.com/melvindavis890/lorekeeper)"
+
+function offlineStamp() {
+  try {
+    const manifest = JSON.parse(readFileSync(path.join(root, "data", "epic-wiki", "manifest.json"), "utf8"))
+    if (typeof manifest.fetched_at === "string") return manifest.fetched_at
+  } catch {
+    // A missing manifest still rebuilds; the stamp is only for a stable file.
+  }
+  return new Date().toISOString()
+}
 
 function wantedClasses() {
   const args = process.argv.slice(2)
@@ -51,52 +62,60 @@ async function deferredWikitext(url) {
   return text
 }
 
-async function scrapeClass(className, fetchedAt) {
+function cachedWiki(page) {
+  const file = path.join(root, "data", "epic-wiki", `${page}.wiki`)
+  return readFileSync(file, "utf8")
+}
+
+async function scrapeClass(className, fetchedAt, offline) {
   const entry = wiki.epicEntry(className)
   if (!entry) throw new Error(`No wiki page is registered for ${className}. Add it to EPIC_CLASS_REGISTRY.`)
   const pageUrl = wiki.eqlPageUrl(entry.eqlPage)
-  const eqlText = await eqlWikitext(entry.eqlPage)
+  const eqlText = offline ? cachedWiki(entry.eqlPage) : await eqlWikitext(entry.eqlPage)
   const deferred = wiki.deferralUrl(eqlText)
-  let wikitext = eqlText
-  let authoritative = pageUrl
-  const extraNotes = []
+  let deferredText = null
   if (deferred && wiki.checklistIsThin(eqlText)) {
-    try {
-      wikitext = await deferredWikitext(deferred)
-      authoritative = deferred
-      extraNotes.push(`The EverQuest Legends Wiki checklist points at ${deferred}. Steps were parsed from that page.`)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      extraNotes.push(`The EverQuest Legends Wiki points at ${deferred}, and that page could not be fetched (${message}). No steps were invented.`)
+    const deferredFile = path.join(root, "data", "epic-wiki", `${entry.eqlPage}.deferred.wiki`)
+    if (offline) {
+      try {
+        deferredText = readFileSync(deferredFile, "utf8")
+      } catch {
+        deferredText = null
+      }
+    } else {
+      try {
+        deferredText = await deferredWikitext(deferred)
+      } catch (err) {
+        process.stderr.write(`${className}: ${err instanceof Error ? err.message : err}\n`)
+        deferredText = null
+      }
     }
-  } else if (deferred) {
-    extraNotes.push(`The EverQuest Legends Wiki links to ${deferred} and also has its own checklist. Steps were parsed from the EQL checklist.`)
   }
-  const guide = wiki.parseEpicWikitext({
+  const guide = wiki.guideFromWikiSources({
     className: entry.class,
-    pageUrl: authoritative,
+    pageUrl,
+    eqlText,
     fetchedAt,
-    wikitext,
-    sourceUrls: authoritative === pageUrl ? [] : [pageUrl],
-    extraNotes,
-    authoritative,
-    deferredUrl: deferred
+    deferredText
   })
-  const rawDir = path.join(root, "data", "epic-wiki")
-  mkdirSync(rawDir, { recursive: true })
-  writeFileSync(path.join(rawDir, `${entry.eqlPage}.wiki`), eqlText)
-  if (authoritative !== pageUrl) writeFileSync(path.join(rawDir, `${entry.eqlPage}.deferred.wiki`), wikitext)
-  return { guide, page: entry.eqlPage, pageUrl, deferred, authoritative }
+  if (!offline) {
+    const rawDir = path.join(root, "data", "epic-wiki")
+    mkdirSync(rawDir, { recursive: true })
+    writeFileSync(path.join(rawDir, `${entry.eqlPage}.wiki`), eqlText)
+    if (deferredText) writeFileSync(path.join(rawDir, `${entry.eqlPage}.deferred.wiki`), deferredText)
+  }
+  return { guide, page: entry.eqlPage, pageUrl, deferred, authoritative: guide.authoritative || pageUrl }
 }
 
 async function main() {
   const classes = wantedClasses()
-  const fetchedAt = new Date().toISOString()
+  const offline = process.argv.includes("--offline")
+  const fetchedAt = offline ? offlineStamp() : new Date().toISOString()
   const scraped = []
   const manifest = []
   for (const className of classes) {
-    process.stdout.write(`Fetching ${className}...\n`)
-    const result = await scrapeClass(className, fetchedAt)
+    process.stdout.write(`${offline ? "Reading" : "Fetching"} ${className}...\n`)
+    const result = await scrapeClass(className, fetchedAt, offline)
     scraped.push(result.guide)
     manifest.push({
       class: result.guide.class,

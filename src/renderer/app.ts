@@ -34,6 +34,7 @@ let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
 let epicPane: "steps" | "sky" | "keys" = "steps"
+const openEpicFolds = new Set<string>()
 let raidFilter: "all" | "open" | "locked" = "all"
 let skyScope: "mine" | "all" = "mine"
 let skyOrder: "closest" | "class" = "closest"
@@ -831,7 +832,7 @@ function epics(s: Snapshot): HTMLElement {
   }, epicPane === "keys" ? "primary" : "ghost"))
   wrap.append(sub)
   if (epicPane === "keys") {
-    wrap.append(el("p", "faint", "Old Sebilis and Veeshan's Peak keys, from the EverQuest Legends Wiki. Loot lines tick a step when every item on it has dropped, and Mark done still works."))
+    wrap.append(el("p", "faint", "Old Sebilis and Veeshan's Peak keys, from the EverQuest Legends Wiki. Loot lines tick a step when every item on it has dropped, and the checkbox still works."))
     if (!s.kunarkKeys.length) wrap.append(el("p", "", "The key quest file is not loaded."))
     for (const guide of s.kunarkKeys) {
       const card = el("article", "card")
@@ -841,8 +842,7 @@ function epics(s: Snapshot): HTMLElement {
       else card.append(el("p", "", "Every step is marked done."))
       const rest = guide.steps.filter((step) => step !== next)
       if (rest.length) {
-        const more = el("details", "fold")
-        more.append(el("summary", "", `${rest.length} more ${rest.length === 1 ? "step" : "steps"}`))
+        const more = epicFold(`${guide.className}:keys`, `${rest.length} more ${rest.length === 1 ? "step" : "steps"}`)
         for (const step of rest) more.append(stepBlock(guide.className, step))
         card.append(more)
       }
@@ -887,8 +887,7 @@ function epics(s: Snapshot): HTMLElement {
     card.append(meta)
     for (const noteText of guide.checklistNotes) card.append(el("p", "faint", noteText))
     if (guide.eqlNotes.length) {
-      const eql = el("details", "fold")
-      eql.append(el("summary", "", "EverQuest Legends notes"))
+      const eql = epicFold(`${guide.className}:eql`, "EverQuest Legends notes")
       for (const noteText of guide.eqlNotes) eql.append(el("p", "", noteText))
       card.append(eql)
     }
@@ -898,20 +897,29 @@ function epics(s: Snapshot): HTMLElement {
     if (next) card.append(stepBlock(guide.className, next))
     else card.append(el("p", "", "Every required step is checked off."))
     if (rest.length) {
-      const more = el("details", "fold")
-      more.append(el("summary", "", `${rest.length} more required ${rest.length === 1 ? "step" : "steps"}`))
+      const more = epicFold(`${guide.className}:more`, `${rest.length} more required ${rest.length === 1 ? "step" : "steps"}`)
       for (const step of rest) more.append(stepBlock(guide.className, step))
       card.append(more)
     }
     if (folded.length) {
-      const done = el("details", "fold")
-      done.append(el("summary", "", `Optional and finished (${folded.length})`))
+      const done = epicFold(`${guide.className}:done`, `Optional and finished (${folded.length})`)
       for (const step of folded) done.append(stepBlock(guide.className, step))
       card.append(done)
     }
     wrap.append(card)
   }
   return wrap
+}
+
+function epicFold(key: string, summary: string): HTMLElement {
+  const node = el("details", "fold")
+  node.open = openEpicFolds.has(key)
+  node.addEventListener("toggle", () => {
+    if (node.open) openEpicFolds.add(key)
+    else openEpicFolds.delete(key)
+  })
+  node.append(el("summary", "", summary))
+  return node
 }
 
 function scrapedLabel(iso: string | null): string {
@@ -945,13 +953,15 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   const title = el("h3", "step-check")
   const box = document.createElement("input")
   box.type = "checkbox"
+  box.id = `epic-step-${className.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${step.n}`
   box.checked = step.done
   box.setAttribute("aria-label", `${step.done ? "Checked" : "Not checked"}: ${step.title}`)
   box.addEventListener("change", () => send({ type: "toggle-epic", className, step: step.n, done: box.checked }))
   title.append(box, document.createTextNode(`${step.n}. ${step.title}`))
   block.append(title)
   const tags = el("p", "")
-  if (step.auto) tags.append(tag("Inventory has the items", "good"))
+  if (step.autoReason === "reward") tags.append(tag("Reward is in inventory", "good"))
+  else if (step.auto) tags.append(tag("Inventory has the items", "good"))
   else if (step.done) tags.append(tag("Checked", "good"))
   else if (step.ready) tags.append(tag("All items in hand", "good"))
   if (step.ambiguous) tags.append(tag("Wiki wording is unclear", "warn"))

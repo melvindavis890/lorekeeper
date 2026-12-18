@@ -1,0 +1,305 @@
+{{Kunark Era}}
+[[File:Mage_Epic.png|200px|thumb|epic]]
+
+__NOTOC__
+{| class="questTopTable"
+! ''' Start Zone: '''
+| [[Lake Rathetear]]
+|-
+! ''' Quest Giver: '''
+| [[Rykas]]
+|-
+! ''' Recommended Level: '''
+| 46+
+|-
+! ''' Classes: '''
+| [[Magician]]
+|-
+! ''' Related Zones: '''
+| Various
+|-
+! ''' Related NPCs: '''
+| Various
+|}
+
+== Reward ==
+
+<ul><li> {{:Orb of Mastery}}
+</li><li> [[Manifest Elements]] (Auto-scribed)
+</li></ul>
+
+== Checklist ==
+{{CheckboxList}}
+==== The Beginning (Optional) ====
+* Go find [[Rykas]] in [[Lake Rathetear]]. Receive [[Token of Mastery]].
+* Take the Token to [[Jahsohn Aksot]] in [[West Commonlands]].
+
+==== Words of Magi'Kot ====
+* Kill an [[enraged dread wolf]] in Kithicor Forest. Loot [[Torn Page of Magi`kot pg. 1]].
+* Kill [[a tentacle terror (Unrest)|Tentacle Terrors]] in the Estate of [[Unrest]]. Loot [[Torn Page of Magi`kot pg. 2]].
+* Kill [[a bloodthirsty ghoul]] in [[Lower Guk]]. Loot [[Torn Page of Magi`kot pg. 3]].
+* Take them to [[Jahsohn Aksot]]in [[West Commonlands]]. Receive [[Words of Magi`kot]].
+
+==== Power of the Elements ====
+* Kill [[a gypsy dancer]] in [[Mistmoore]]. Loot the [[Power of Wind]].
+* Kill [[Lava elemental]] or [[Blazing Elemental]] in [[Solusek's Eye]]. Loot the [[Power of Fire]].
+* Kill [[famished ravener]]/[[Hungered Ravener]]/[[Gorged Ravener]] or an [[enraged ravener]] in [[Kaesora]]. Loot the [[Power of Water]]. (Dropped by an enraged ravener on 2026-12-08, after the Rulers of Kunark launch.)
+* Kill [[A Fairy Guard]]/[[a faerie guard]] in [[Lesser Faydark]]. Loot [[Power of Earth]].
+* Give these to [[Walnan]] in the [[Butcherblock Mountains]]. (You can MQ this step). Receive the [[Power of the Elements]].
+
+==== Words of Mastery ====
+* Kill [[A Magician]] and [[A Goblin Magician]] in [[Najena]] or [[an alligator]] in [[Cazic Thule]] until you have the:
+** [[Torn Page of Mastery Earth]]
+** [[Torn Page of Mastery Fire]]
+** [[Torn Page of Mastery Water]]
+** [[Torn Page of Mastery Wind]].
+* Give the torn pages to [[Akksstaff]] in Najena. Receive the [[Words of Mastery]].
+
+==== Power of the Orb ====
+* Go back to [[Rykas]] in Lake Rathetear. Give him the [[Words of Magi`kot]], the [[Power of the Elements]], and the [[Words of Mastery]]. Receive the [[Power of the Orb]].
+
+==== Element of Fire ====
+* Kill [[Neh'Ashiir]] in the City of Mist. Loot the [[Torch of the Elements]].
+* Kill [[Gylton]], [[Phurzikon]], or [[Nezekezena]] in the Burning Woods until one drops a [[Burning Embers]]. Phurzikon/Nezekezena share a spawn and are the easiest to camp.
+* Kill [[Undertow]] in Kedge Keep. Loot the [[Blazing Wand]].
+* Take [[Power of the Orb]] and these items to [[Jennus Lyklobar]] in [[Skyfire Mountains]]. Receive the [[Element of Fire]].
+
+==== Element of Earth ====
+* Kill [[Magi P`Tasa]] in the [[Plane of Hate]]. Loot the [[Staff of Elemental Mastery: Earth]].
+* Kill [[Slixin Klex]] in the [[Burning Wood]]. Loot [[Dirt of Underfoot]].
+* Quest for [[Shovel of Ponz]].
+* Quest for [[Broom of Trilon]].
+* Bring these all to [[Tiblner Milnik]] in [[The Overthere]]. Receive [[Element of Earth]].
+
+==== Element of Water ====
+* Kill [[Phinigel Autropos]] in [[Kedge Keep]]. Loot [[Staff of Elemental Mastery: Water]].
+* Kill [[Captain Rottgrime]] in [[Karnor's Castle]]. Loot [[Tears of Erollisi]].
+* Kill [[Tarbul Earthstrider]] in [[East Karana]]. Loot [[Rain of Karana]].
+* Takes the three items to [[Jinalis Andir]] in [[Dagnor's Cauldron]] and receive the [[Element of Water]].
+
+==== Element of Wind ====
+* Kill mobs on the 7th island on the [[Plane of Sky]]. Loot the [[Crown of Elemental Mastery]].
+* Kill mobs in [[the Hole]]. Loot the [[Elemental Binder]].
+* Collect a [[Pegasus Feather Cloak]] from either [[Quillmane]] in [[South Karana]] or [[Keeper of Souls]] in [[Plane of Sky]].
+* Give these items to [[Kihun Solstin]] in the [[Plane of Sky]] and receive the [[Element of Wind]].
+
+==== Spell Summon Orb ====
+* Go to the [[Master of Elements]] and give him the four Elements. Receive [[Orb of Mastery]] and the spell [[Manifest Elements]] will be automatically added to your spellbook.
+::(If Master of Elements isn't spawned, Hail [[Kihun Solstin]] and say "I want to see the master.")
+{{End}}
+
+== Full Walkthrough ==
+
+===Magi`Kot's Folly===
+
+==== Magi`Kot's Tale ====
+The quest starts out in [[Lake Rathetear]]. Go to [[Rykas]] {{Loc|Lake Rathe|(+967.70, -665.27)}}.
+
+'Hail, Rykas'
+:Rykas says, 'Greetings, Sarion, I am Rykas, chronicler of knowledge.  I have journeyed all throughout the lands of Norrath, and I have learned many tales of adventure from people I have encountered during my travels.  I have learned of legends known and unknown to most mortals. Are you in search of knowledge?'
+
+'I am in search of knowledge'
+:Rykas says, 'A small task is needed if you wish to learn more.  Do you wish to learn the tale of Magi'kot?'
+
+'I wish to learn the tale of Magi'kot'
+:Rykas says, 'If you seek to learn the tale of Trilith Magi'kot, your journey shall begin in the Commonlands.  Search for [[Jahsohn Aksot]] and give him this [[Token of Mastery|token]].  He will share some of the knowledge I have bestowed upon him, and point you further down your path to Mastery.  Bring me the [[Words of Mastery]],  [[Power of the Elements]], and the [[Words of Magi'kot]]...Then you shall learn more about the power of the orb.'
+
+You will then receive a [[Token of Mastery]] from Rykas. Take the Token to [[Jahsohn Aksot]] in West Commonlands. His location is (+62.78, +3639.68) He will wander a little so just get close to this and then use the sense summoned spell to be directed to his pet. When you cast it make sure you don't have a pet though or else you will be directed at your own pet.
+
+==== The Words of Magi`Kot ====
+Say, 'Hail, Jahsohn Ak`sot'
+
+: Jahsohn Ak`sot says, 'Greetings, Sarion.'
+
+Give the [[Token of Mastery]] to Jahsohn.
+
+: Jahsohn Ak`sot says, 'What is this?  I cannot believe you found it!  Where did you get this?'
+
+Say, 'I have come to learn of Magi`Kot'
+
+: Jahsohn Aksot says 'The Words of Magi'kot can only be shared with those elementalists whose minds are of balance. The Words were separated into three pieces by a high council of Magi who feared that the story would bring an end to elementalists throughout Norrath. If you feel you wish to read from the sacred Power of the Orb then an elementalist of such power should easily accomplish this task.
+
+Ask, 'How do I complete the task?'
+
+: Jahsohn Aksot says 'Bring me the torn pages of Magi'kot. The first section can be found in the depths of a tainted forest, warded by an angry lupine. It is also rumored that one section is found in the haunted estate of a murderer, on a many armed creature. The last may be found in the belly of an amphibian who thirsts for blood.
+
+* The first page is dropped off of an enraged dread wolf within Kithicor Woods. He is a common spawn (look near Rivervale) and only appears during night.
+* The second page is dropped off of Tentacle Terrors in The Estate of Unrest (Level 17-33). They only drop from the ones in Unrest, not off of the ones in Najena.
+* The third page is dropped off of a Bloodthirsty Ghoul within Lower Guk. They are level 38-42 and spawn in the same room as the frenzies do. 
+
+Once you have the  [[Torn Page of Magi`kot pg. 1]], [[Torn Page of Magi`kot pg. 2]], and [[Torn Page of Magi`kot pg. 3]] go back to Jahsohn Aksot and give them to him.
+
+: Jahsohn Aksot says 'Rykas may have been right about you. Now, go find [[Walnan]]. Walnan was apprenticed to a very powerful Mage. After her apprenticeship was complete, she wished to begin teaching other beings of Norrath. Even those who knew nothing of the art! I do not believe she was successful, though. Seek her out to further your tale. Good luck in your journeys!'
+
+He will then give you the [[Words of Magi`kot]].
+
+==== Power of the Elements ====
+
+Walnan is a high elf magician that roams between the docks and Kaladim. She despawns when someone hands in the quest items, so you may want to check multiple instances if you can't find her.
+
+Hail Walnan. 
+
+: Walnan says 'Hello! I am Walnan, elementalist, summoner, wanderer, and sometimes teacher. Might you be a elementalist in search of the truth?
+
+Say, 'I am in search of the truth'
+: Walnan says 'The truth is something not all people can handle or understand. If the truth of the elements is what you seek then the Power of the Elements shall reveal all. Have you come to learn of Magi'kot?
+
+Say, 'I have come to learn of Magi'Kot
+
+: Walnan says 'Magi'kot was the most powerful elementalist of his age. He may have been the most powerful mortal mage of all time, such was his mastery. He wished to obtain infinite knowledge and wisdom in order to further expand the arcane art of Summoning. Do you know what became of Magi'kot?
+
+Say, 'No'
+
+: Walnan says 'Only a few elementalists and followers outside our circle know what truly happened to Magi'kot. Even now, many are fearful to speak of his name. If you truly wish to continue, here is what you must do. Gather the Power of the Earth, warded by a fae creature. Then seek the Power of Fire, held by an elemental. Next you will need the Power of Wind, held by a twirling and prancing wanderer who has been corrupted. Finally, the Power of Water, held by a ravenous beast who is the minion of a fallen Sarnak. Bring them all to me, and I shall give you the Power of the Elements.
+
+* [[Power of Wind]]
+** Dropped by [[a gypsy dancer]] in Mistmoore. They are level 25 and spawn inside the castle close to the piano.
+
+* [[Power of Fire]]
+** Dropped by [[Lava elemental]] inside [[Solusek's Eye]] (Sol A).
+
+* [[Power of Water]]
+** Dropped by the [[famished ravener]], [[Hungered Ravener]], [[Gorged Ravener]], or an [[enraged ravener]] within [[Kaesora]]. Often found in the hut near the library.
+
+* [[Power of Earth]]
+** Dropped by [[A Fairy Guard]] or [[a faerie guard]] in [[Lesser Faydark]]. They spawn in the northwest corner of the zone in the Faerie Village.
+
+Once you have obtained all four Powers, return to Walnan and give them to her:
+
+: Walnan says 'The arcane art of Summoning is derived from the power of the elements which surround us. Continue your journey across the Ocean of Tears. In a dark fortress, you should find [[Akksstaff]] lurking about. Be wary, but tell him that you seek Magi'kot. Hurry now, you do not wish to miss the ship!
+
+Walnan will give you [[Power of the Elements]].
+
+==== The Words of Mastery ====
+
+Head to Najena and find [[Akksstaff]]. He is in the back caves near the widows and goblin magicians. He is always up.
+
+'Hail, Akksstaff'
+
+: Akksstaff says, 'What do you want?! Foolish Half Dark Elf, I am in no mood to treat with beggars.  I have half a mind to summon the great Jobober here and turn him loose on you!  Well, don't keep me waiting, state your business or be off with you!'
+
+'What do you know about Magi'Kot?'
+
+: Akksstaff says, 'Ah, that I can help you with.  Magi'kot was a powerful elementalist, able to control the power of the elements which surrounded him.  He was not able to fully master the elements when I was learning from him, but soon after my departure I heard rumours that he was going after the Orb of Mastery.  At the time, I did not feel he was ready to harness all the elements, but Magi'kot listened to no one.  He was in search of power beyond any held by a mortal.  Do you wish to hear more?'
+
+'I wish to hear more'
+
+: Akksstaff says, 'Then bring me the torn pages of Mastery, there are four pages that can be found upon the women In this keep, though have a care, Najena's followers guard her treasures carefully, and delight in punishing trespassers.'
+
+* Find [[Torn Page of Mastery Earth]], [[Torn Page of Mastery Fire]], [[Torn Page of Mastery Water]], [[Torn Page of Mastery Wind]] on mobs in [[Najena]] - particularly focus on the magicians in the zone. Alternatively they can be found on gators in the Temple of Cazic-Thule for some reason. But the quest is entirely contained in Najena, so you might as well do Najena dungeon crawls until you get all four torn pages. You will also need the [[A Broom|broom]] and [[A Shovel|shovel]] that drop in Najena later, so keep those if you don't already have them.
+* Hand in [[Torn Page of Mastery Earth]], [[Torn Page of Mastery Fire]], [[Torn Page of Mastery Water]], [[Torn Page of Mastery Wind]]
+
+: Akksstaff says, 'Very well.  Take these [[Words of Mastery|words]] back to that shriveled old gnome, Rykas, if you wish to complete this quest.  Now leave me, Sarion, it sickens me to be this cordial for so long.  And Jobober needs exercise. Go!'
+
+He will give you [[Words of Mastery]].
+
+==== Magi`Kot's Fate ====
+Now go back to [[Rykas]] in Lake Rathetear and give him the three items you received from the previous quests: the [[Words of Magi'kot]], the [[Power of the Elements]], and the [[Words of Mastery]]. He will then give you a book called Power of the Orb.
+
+: Rykas says, 'I see that you have completed the quest I laid before you.  That speaks well of your dedication, yet you do not realize your journey has just begun. This tool may aid your efforts and is yours to keep.   I suggest  you study this tome as well.'
+
+Rykas gives you the tome - [[Power of the Orb]].
+
+===== The Tome's Text =====
+:An Elementalist's power comes from the Orb of Mastery. The Elements of Earth, Fire, Wind, and Water are contained within the Orb.
+:The [[Master of Elements]] hold the Orb. He can be found in the Plane of Air. No  mortal has been able to contain the true power of the Orb. 
+:Trilith Magi'kot presented himself to the Master of Elements and the Orb of Mastery. The power of elements brought agony to his mind and body. Magi'kot was not of Balance. 
+:Fire burned his eyes unto blindness, Wind put his mind into a spin, Earth entered his body and aged him like the mountains, and finally, Water washed his memories of mortal life away. 
+:Failing his test, the Orb exacted its terrible price, and now Magi'kot is part of the Orb.
+:The bearer of this tome should seek out the Master of Fire and present it to him, for there is much left to be revealed.
+
+===Mastering the Elements===
+====Element of Fire====
+
+Now, go to Skyfire Mountains and find [[Jennus Lyklobar]]. This can be done by using the Sense Summoned spell. (No, no it can't. He's standing at 958, -652 with no pet)
+
+You say, 'Hail, Jennus Lyklobar'
+: Jennus Lyklobar says, 'Hello and well met, Sarion! A Half Dark Elf like you is rare here...  Do you come seeking what I possess?  Fire, fire, fire and fire is mine!  I surround myself with fire, I bathe in fire, I consume fire, I am the Master of Fire!  Hahahaha, but I digress.  Have you come for the element of Fire, seeking to fall to the same fate as Trilith Magi'kot?'
+
+You say, 'I wish to obtain the element of fire'
+
+: Jennus Lyklobar says, 'The Element of Fire I can provide you, but you must prove you are able to contain its power.  Bring me the Torch of the Elements now kept by a doomed lord of merchants, the burning embers from a notable member of wurmkind who can be found a short journey from here and a blazing wand, which you  should be familiar with.  And you must surrender the tome Rykas gave you.  But I think you would be happier if you stayed with me and learned more of the beauty of the one true element, FIRE!  FIRE!  Hahahahahahah!'
+
+* The [[Torch of the Elements]] is dropped off of [[Neh'Ashiir]] within the City of Mist.
+* The [[Burning Embers]] come from [[Phurzikon]], [[Nezekezena]] or [[Gylton]] in the [[Burning Woods]]. If you go to Phurzikon's spawn location (about -450, -2550 in Burning Woods) and kill everything in sight, eventually Phurzikon or his placeholders will start spawning with a cycle time of 90 seconds.
+* The [[Blazing Wand]] can be found off of [[Undertow]] in [[Kedge Keep]].
+
+Take these three items and the Power of the Orb from Rykas, and give them to Jennus Lyklobar. He will give you the [[Element of Fire]].
+
+: Jennus Lyklobar says, 'I see that you are well versed in the ways of Fire.  Indeed, if you are as adept in the other, lesser elements, you may just sieze the Orb of Mastery after all, and avoid Magi'kot's fate.  Take this element, and guard  it well, for more trials are to come, I assure you.  Succeed and you shall  be remembered always!  Oh, and Sarion?  Watch out for the puddles!  HAHAHAHAHAHA!'
+
+====Element of Earth====
+[[Tiblner Milnik]] has moved to [[The Overthere]]. Search the big chasm, may want levitation. Look for a High Elf Male wearing a brown robe.
+
+: Tiblner Milnik says 'Huh? What? Oh, you speak so fast, it took me a moment. I have become used to the slow and stately conversation the Earth holds, where a thought can span aeons. I am the Master of Earth, you know. Though I'm usually too humble to say this, that makes me the most powerful mortal in Norrath, as everyone knows that Earth is the only REAL Element, all else must give way before its power. Water is absorbed by it, Air is ignored by it, and Fire is contained in it. But you know all these things, I am sure. Are you interested in obtaining the Element of Earth? I know Magi'kot was, but we know what happened to him, don't we?
+
+You say, 'I am interested in obtaining the Element of earth'
+
+: Tiblner Milnik says 'Combining the following items can bring the Element of Earth together. Obtain the Staff of Elemental Mastery:Earth, held by the minions of the Prince of Hate, The Dirt of Underfoot found on Slix something or the other, and of course, I shall need the Broom of Trilon and the Shovel of Ponz. Bring all these things, and I shall show you what a true Master of Earth can do, and gift you with the Element of Earth.
+
+* [[Staff of Elemental Mastery: Earth]] drops off [[Magi P`Tasa]], one of the minibosses in [[Plane of Hate]]
+* The [[Dirt of Underfoot]] is found on [[Slixin Klex]] in [[Burning Woods]]
+* Both the [[Shovel of Ponz]] and the [[Broom of Trilon]] are subquests. Both quests are given by [[Vira]] in the [[Temple of Solusek Ro]].
+
+Hand the four items in to Tiblner Milnik and you will be rewarded with the [[Element of Earth]].
+
+====Element of Water====
+Go to [[Jinalis Andir]] in Dagnor's Cauldron ({{Loc|Dagnor's Cauldron|-447.00, -2044.00}}).
+
+You say, 'Hail Jinalis Andir.'
+
+: Jinalis Andir says 'Let us dispense with pleasantries. I am Jinalis, as you know. I imagine you want to control the Elements. The Element of Water, which I possess, is the most powerful of the Elements. With it you can control the water which falls from the Air, erodes the Earth, and extinguishes Fire. It is a pity you do not focus on the Prime Element, but if you wish to follow that fool Magi'kot to your doom, I will not stop you. Bring me the Staff of Elemental Mastery: Water held by the last of the Kedge, the Tears of Erolisi held by a dirty and rotten officer across the Blessed Deep, and finally, the Rain of Karana, found on a mighty Giant in, where else, the Karanas.
+
+* The [[Staff of Elemental Mastery: Water]] is dropped from [[Phinigel Autropos]]
+* The [[Tears of Erollisi]] are dropped from [[Captain Rottgrime]] in [[Karnor's Castle]]
+* The [[Rain of Karana]] is found off of [[Tarbul Earthstrider]] located in [[East Karana]]
+
+Once you have the three items give them to Jinalis Andir and you will receive the [[Element of Water]]. This mob is on Erudite caster guild faction.
+
+'''Important Note:''' Evil races/religions may be kill on sight to Jinalis. You can use share wolf form or other [[faction tricks]] to bring your faction up high enough to turn in.
+
+====Element of Wind====
+
+Go to Plane of Sky and seek [[Kihun Solstin]].
+
+You say, 'hail Kihun Solstin'
+
+: Kihun Solstin says 'So, you have made it this far. I am Kihun Solstin, the Master of Wind. I control the unfettered Element like none other. As you should have learned, Air is the most potent of Elements. It fuels Fire, Water is comprised of it, and Earth cannot restrain it. Knowing this, do you seek the Element of Wind?
+
+You say, 'I seek the element of wind'
+
+: Kihun Solstin says 'I will test you then. In this wondrous plane of Air, find the Crown of Elemental Mastery, and search the world below for an Elemental Binder, and a cloak fashioned from the feathers of a Pegasus. Return them to me and I shall give you the Element of Wind.
+
+* The [[Crown of Elemental Mastery]] is dropped from anything on the 7th Island in the Plane of Sky.
+* The [[Elemental Binder]] is from Elementals in [[The Hole]]. They spawn near the entrance and are level 38-42.
+* The [[Pegasus Feather Cloak]] is a rare cloak from the Pegasus, [[Quillmane]] in [[South Karana]]s.  Additionally, you can get this from the [[Keeper of Souls]] in [[Plane of Sky]]. You may want to remove the Exaltation from it before turning it in, as the levitation click effect is very useful.
+
+Give the three items to Kihun Solstin in the Plane of Sky.
+
+:Kihun Solstin says, 'If you have obtained the other, lesser Elements, go speak with The Master of Elements, who is now waiting for you.  I wish you luck.  If you have not completed all the tasks set for you, let me know, and I shall let you see the Master.'
+
+Receive [[Element of Wind]].
+
+====Completing the Quest====
+
+Once you have given him the three items, the Master of Elements will spawn in the middle of the quest giver room. 
+
+You say, 'Hail, *Master of Elements'
+: Master of Elements says, 'I... am... the... Master... of... Elements... Elements... Forgive... me. I am... unaccustomed... to... speaking... this... mortal... tongue.  Might... you... be... the... One?'
+You say, 'I am the one'
+: Master of Elements says, 'Trilith... Magi'kot... Knelt... Before... The... Orb... In... His... His... Last... Few... Moments... Of... Mortal... Life. He... Too... Believed... That... He... Had... The... Power... And... Balance... Needed... To... Grasp... Control... Of... The... Elements.  He... Was... Flawed.  Coming... To... Me... Is... A... Matter... Of... No... Small... Import.  Only... Only... One... Who... Is... Of... Balance... And... Power... Power... May... Control... The... Orb... Of... Mastery.  Give... Give... Me... The... Elements... You... Have... Gathered... And... I... Shall... See... If... You... Are... Ready... Ready... To control... The... Elements... Of... Life... Life... Life.'
+
+Give the four elements to the [[Master of Elements]].
+
+: Master of Elements says, 'You... are... balanced... and... powerful... for... a... mortal... Sarion... Sarion.  More... so... than... Magi'kot.  But... you... are... not... yet... ready... to... transcend... transcend... this... mortal... coil.  Take... take... seize... this... Orb... for... you... are... worthy... of... reward... and... with... the... aid... of... the... balance... balance... contained... within... the... Orb... you... may... yet... reach... the... ultimate... Mastery.'
+
+'''Reward'''
+*[[Orb of Mastery]]
+*[[Manifest Elements]] added to your spellbook
+
+Congratulations on your 'Orb of Mastery'!
+
+[[Category: Quests]]
+
+[[Category:Lake Rathetear]]
+[[Category:Magician Quests]]

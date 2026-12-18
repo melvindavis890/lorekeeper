@@ -1,4 +1,4 @@
-import type { InventoryItem } from "./inventory"
+import { countsTowardQuest, type InventoryItem } from "./inventory"
 import { normalizeItemName } from "./text"
 
 export interface EpicItem {
@@ -74,6 +74,8 @@ export interface StepProgress {
   done: boolean
   /** True when loot or inventory covered the step and the player has not held it off. */
   auto?: boolean
+  /** A reward check means the turn-in item is already in the bags. */
+  autoReason?: "items" | "reward"
   logHits: string[]
 }
 
@@ -81,6 +83,8 @@ export interface LootTick {
   item: string
   count: number
   disposition: "kept" | "sold" | "depot" | "collections"
+  /** Local-time epoch ms from the log stamp. Missing stamps cannot be placed after an export. */
+  t?: number
 }
 
 const ALIASES: [string, string][] = [
@@ -140,6 +144,7 @@ function groupsFor(items: InventoryItem[]): ItemGroup[] {
   if (cached) return cached
   const map = new Map<string, ItemGroup>()
   for (const item of items) {
+    if (!countsTowardQuest(item)) continue
     const key = normalizeItemName(item.name)
     let group = map.get(key)
     if (!group) {
@@ -203,10 +208,11 @@ export function softHintMatch(hint: string, line: string): boolean {
 }
 
 /** Kept, depot, and collection loot. A sale does not count, and a fuzzy name does not tick a step. */
-export function lootCount(name: string, loot: LootTick[]): number {
+export function lootCount(name: string, loot: LootTick[], exportedAt: number | null = null): number {
   let total = 0
   for (const row of loot) {
     if (row.disposition === "sold") continue
+    if (exportedAt !== null && !(typeof row.t === "number" && row.t > exportedAt)) continue
     const how = matchItemName(name, row.item)
     if (how === "exact" || how === "alias") total += row.count > 0 ? row.count : 1
   }
@@ -240,9 +246,34 @@ export function progressFor(
   })
 }
 
+const VAGUE_REWARD = new Set(["gem", "head", "journal", "book", "books", "ring", "diary", "scale", "symbol", "item", "epic", "pelt"])
+
+function rewardNames(step: EpicStep): string[] {
+  const listed = step.reward_items || []
+  const extra = Array.isArray(step.reward) ? step.reward : step.reward ? [step.reward] : []
+  return [...listed, ...extra]
+}
+
+function clearReward(name: string): boolean {
+  const words = normalizeItemName(name).split(" ").filter(Boolean)
+  return words.length > 0 && !(words.length === 1 && VAGUE_REWARD.has(words[0]))
+}
+
+/** A named reward sitting in the bags means the turn-in already happened. */
+export function rewardInHand(step: EpicStep, items: InventoryItem[], loot: LootTick[] = [], exportedAt: number | null = null): boolean {
+  for (const name of rewardNames(step)) {
+    if (!clearReward(name)) continue
+    const held = holdingsFor({ name, count: 1 }, items)
+    const added = lootCount(name, loot, exportedAt)
+    if (held.have + added >= 1 && (held.match === "exact" || held.match === "alias" || added > 0)) return true
+  }
+  return false
+}
+
 /**
- * Inventory still counts. Loot lines fill a gap when the export is older than the drop.
- * Marking a step not done holds the automatic tick off until the player marks it done again.
+ * Inventory still counts. Loot kept after the export is added on top of those counts.
+ * Loot from before the export is already in the file. A reward in the bags checks the
+ * step after the materials were turned in. Marking a step not done holds that off.
  */
 export function progressWithLoot(
   guide: EpicGuide,
@@ -250,24 +281,35 @@ export function progressWithLoot(
   loot: LootTick[],
   done: Record<string, boolean>,
   holdOff: Record<string, boolean>,
-  recentLines: string[]
+  recentLines: string[],
+  exportedAt: number | null = null
 ): StepProgress[] {
   return progressFor(guide, items, done, recentLines).map((row) => {
     const holds = row.items.map((hold) => {
-      const looted = lootCount(hold.name, loot)
-      if (looted <= hold.have) return hold
+      const looted = lootCount(hold.name, loot, exportedAt)
+      if (looted <= 0) return hold
       return {
         ...hold,
-        have: looted,
+        have: hold.have + looted,
         match: hold.match === "none" ? "exact" as const : hold.match,
         places: [...hold.places, "Looted"]
       }
     })
     const ready = stepReady(holds)
+    const rewardHeld = rewardInHand(row.step, items, loot, exportedAt)
     const manual = Boolean(done[String(row.step.n)])
     const suppressed = Boolean(holdOff[String(row.step.n)])
-    const auto = ready && holds.length > 0 && !manual && !suppressed
-    return { ...row, items: holds, ready, done: manual || auto, auto }
+    const autoItems = ready && holds.length > 0 && !manual && !suppressed
+    const autoReward = rewardHeld && !manual && !suppressed && !autoItems
+    const auto = autoItems || autoReward
+    return {
+      ...row,
+      items: holds,
+      ready,
+      done: manual || auto,
+      auto,
+      autoReason: autoItems ? "items" : autoReward ? "reward" : undefined
+    }
   })
 }
 
@@ -276,22 +318,55 @@ export interface ParsedChecklistStep {
   bullets: string[]
 }
 
-/** Pull the wiki Checklist headings. Used when the user refreshes; the bundled file stays the structured source. */
+function wikiChecklistTitle(raw: string): string {
+  return raw
+    .replace(/\{\{[^{}]*\}\}/g, " ")
+    .replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, "$1")
+    .replace(/'{2,}/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/** Pull the wiki Checklist headings. Headings may be === or ====, and flat lists count too. */
 export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
   const start = wikitext.search(/==\s*Checklist\s*==/i)
   if (start < 0) return []
   let chunk = wikitext.slice(start)
-  const end = chunk.slice(3).search(/\n==[^=]/)
-  if (end >= 0) chunk = chunk.slice(0, end + 3)
-  const parts = chunk.split(/^====\s*(.+?)\s*====\s*$/m)
+  const end = chunk.slice(12).search(/\n==[^=]/)
+  if (end >= 0) chunk = chunk.slice(0, end + 12)
+  const body = chunk.replace(/^==\s*Checklist\s*==\s*/i, "")
+  const marks = [...body.matchAll(/^(={3,6})\s*(.*?)\s*\1\s*$/gm)]
+  if (!marks.length) {
+    const steps: ParsedChecklistStep[] = []
+    let current: string[] | null = null
+    const flush = () => {
+      if (!current?.length) return
+      const bullets = current.map(wikiChecklistTitle).filter(Boolean)
+      const title = (bullets[0] || "").slice(0, 88)
+      if (title) steps.push({ title, bullets })
+      current = null
+    }
+    for (const line of body.split(/\n/)) {
+      if (/^\*\s+/.test(line)) {
+        flush()
+        current = [line.replace(/^\*\s+/, "")]
+      } else if (/^[:*#]+\s+/.test(line) && current) current.push(line.replace(/^[:*#]+\s+/, ""))
+    }
+    flush()
+    return steps
+  }
   const steps: ParsedChecklistStep[] = []
-  for (let i = 1; i < parts.length; i += 2) {
-    const title = parts[i].replace(/!+\s*$/, "").trim()
-    const body = parts[i + 1] || ""
-    const bullets = body
-      .split(/\n/)
-      .map((line) => line.replace(/^[\*\#]+\s*/, "").trim())
-      .filter((line) => line.length > 0 && !line.startsWith("{{") && !line.startsWith("=="))
+  for (let i = 0; i < marks.length; i++) {
+    const title = wikiChecklistTitle(marks[i][2] || "")
+    const from = (marks[i].index ?? 0) + marks[i][0].length
+    const to = i + 1 < marks.length ? (marks[i + 1].index ?? body.length) : body.length
+    const bullets = body.slice(from, to).split(/\n/)
+      .map((line) => line.replace(/^[:*#]+\s*/, "").trim())
+      .filter((line) => line.length > 0 && !line.startsWith("{{") && !line.startsWith("="))
+      .map(wikiChecklistTitle)
+      .filter(Boolean)
     if (title) steps.push({ title, bullets })
   }
   return steps
@@ -318,6 +393,7 @@ export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]
       npc: "",
       zone: "",
       instructions: p.bullets.join(" "),
+      bullets: p.bullets,
       required_items: [],
       verified: false,
       source_url: guide.source_urls[0] || "https://eqlwiki.com/Class_Epic_Quest_List",
@@ -366,6 +442,23 @@ export function matchesEpicNeed(have: string, index: EpicNeedIndex): boolean {
     }
   }
   return false
+}
+
+/** Stable id for the bundled epic file. A wiki refresh is kept only while this stays the same. */
+export function epicBundleRevision(guides: EpicGuide[]): string {
+  const raw = guides.map((guide) => `${guide.class}\t${guide.scraped_at || ""}\t${guide.steps.map((step) => step.title).join("|")}`).join("\n")
+  let hash = 5381
+  for (let i = 0; i < raw.length; i++) hash = ((hash * 33) ^ raw.charCodeAt(i)) >>> 0
+  return hash.toString(16)
+}
+
+/** A saved refresh replaces the bundle only when it was built from this same bundle. */
+export function guidesFromRefresh(saved: unknown, bundled: EpicGuide[]): EpicGuide[] {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return bundled
+  const record = saved as { bundledRevision?: unknown, guides?: unknown }
+  if (record.bundledRevision !== epicBundleRevision(bundled)) return bundled
+  if (!Array.isArray(record.guides) || record.guides.length === 0) return bundled
+  return record.guides as EpicGuide[]
 }
 
 export const EPIC_CREDIT =

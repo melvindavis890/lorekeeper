@@ -96,7 +96,10 @@ describe("epic wiki parser", () => {
       "Rolling Stone Moss",
       "Twisted Symbol of the Apprentice"
     ]))
+    expect(step(necro, "Symbol of the Serpent").reward_items).toContain("Symbol of the Serpent")
     expect(itemNames(necro, "Symbol of Testing")).toEqual(expect.arrayContaining(["Manisi Herb", "Refined Mainsi Herb"]))
+    expect(step(necro, "Symbol of Testing").notes).toMatch(/Mainsi/)
+    expect(step(necro, "Symbol of Testing").notes).toMatch(/Manisi/)
     expect(step(necro, "Gzallk in a Box").notes).toMatch(/Regents/)
     const reagents = step(necro, "Gzallk in a Box")
     expect(itemNames(necro, "Gzallk in a Box")).toEqual(expect.arrayContaining([
@@ -121,8 +124,15 @@ describe("epic wiki parser", () => {
       "Student's Log"
     ])
     const books = shaman.steps.find((row) => /3 books/.test(row.bullets?.join(" ") || row.title))
-    expect(books?.ambiguous).toBe(true)
+    expect(books?.required_items.map((item) => item.name)).toContain("3x books")
+    expect(books?.required_items.find((item) => item.name === "3x books")?.ambiguous).toBe(true)
     expect(books?.required_items.some((item) => item.name === "Historic Article")).toBe(false)
+    const ring = shaman.steps.find((row) => row.required_items.some((item) => /ring/i.test(item.name)))
+    expect(ring?.required_items.some((item) => item.name === "Engraved Ring" && !item.ambiguous)).toBe(true)
+    expect(shaman.steps.some((row) => row.required_items.some((item) => item.name === "Neh`Ashiir's Diary" && !item.ambiguous))).toBe(true)
+    const scale = shaman.steps.find((row) => /Take Scale/.test(row.title) || /Take Scale/.test(row.bullets?.join(" ") || ""))
+    expect(scale?.required_items.some((item) => item.name === "Iksar Scale")).toBe(true)
+    expect(scale?.required_items.some((item) => item.name === "Icon of the High Scale")).toBe(false)
     expect(shaman.steps.some((row) => row.required_items.some((item) => item.name === "Child's Tear"))).toBe(true)
     expect(shaman.steps.some((row) => row.required_items.some((item) => item.name === "Iksar Scale"))).toBe(true)
     expect(shaman.steps.some((row) => row.required_items.some((item) => item.name === "Tiny Gem"))).toBe(true)

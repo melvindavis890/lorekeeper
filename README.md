@@ -84,7 +84,7 @@ npm start
 ```
 
 - `npm run build` compiles the app.
-- `npm run scrape:epics` refreshes the Shadow Knight, Necromancer, and Shaman 1.0 checklists from the EverQuest Legends Wiki. `npm run scrape:epics -- --classes Paladin` or `--all` refreshes more classes. See `data/EPICS-DATASET.md`.
+- `npm run scrape:epics -- --all` refreshes every class epic from the EverQuest Legends Wiki. `--offline` rebuilds `data/epics.json` from `data/epic-wiki/`. See `data/EPICS-DATASET.md`.
 - `npm run dist:win` builds the Windows outputs: the portable `Lorekeeper.exe`, `Lorekeeper-Setup.exe`, and a zip.
 
 Releases are built by `.github/workflows/release.yml` when a `vX.Y.Z` tag is pushed. See `RELEASING.md`. `CONTRIBUTING.md` describes the module layout.

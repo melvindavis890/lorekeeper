@@ -71,6 +71,7 @@ export interface EpicStepView {
   bullets: string[]
   sourceUrl: string
   auto: boolean
+  autoReason: "items" | "reward" | null
 }
 
 export interface EpicClassView {
