@@ -51,7 +51,7 @@ The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveli
 The big number is the DPS of the fight that is open, or of the last fight. Below it are damage, healing, incoming damage, kills, XP gained this session, and coin, plus a DPS sparkline. The fight list is on the left and recent lines are on the right. Session DPS counts only time spent fighting. Fights shorter than 3 seconds are hidden.
 
 ### Breakdown
-Damage by source, your abilities, targets, and incoming damage for the selected fight. Your pets are folded into your row; **Show pets** expands them. Charm pets count toward you while they are charmed.
+Damage by source, your abilities, targets, and incoming damage for the selected fight. The meter number is still your damage. The table lists every player: pets fold into that player's row, yours included, and **Show pets** expands them. **All / Players** hides NPCs. A **Player** or **NPC** tag sits on each name. Charm pets count toward you while they are charmed.
 - **This fight / Zone overall:** switch between one fight and everything in the current zone visit.
 - **Fight timeline:** one lane per skill or spell, plus a pet lane. Filled marks are hits, and hollow marks are misses and resists. Scroll to zoom, drag to pan, and press **Fit** to see the whole fight. Hover a mark to see its log line.
 - The ability table adds miss %, resist %, min–max hit, crits, and damage-shield damage.
