@@ -168,6 +168,17 @@ export function noteFocusOut(state: PointerCatch, catches: boolean): { state: Po
   return { state, redraw: "now" }
 }
 
+/** Tab moves focus after focusout returns, so a keyboard catch-up is a macrotask. */
+export function focusCatchSchedule(redraw: CatchRedraw): "timeout" | "none" {
+  return redraw === "now" ? "timeout" : "none"
+}
+
+/** A live snapshot during a press must not replace the click target. */
+export function noteLiveRedraw(state: PointerCatch): { state: PointerCatch; paint: boolean } {
+  if (!state.pointerDown) return { state, paint: true }
+  return { state: { ...state, afterPointer: true }, paint: false }
+}
+
 /** The select hold flushed by the pointer press itself must not replace the click target. */
 export function noteSelectFlush(state: PointerCatch, flush: boolean): { state: PointerCatch; redraw: CatchRedraw } {
   if (!flush) return { state, redraw: "none" }

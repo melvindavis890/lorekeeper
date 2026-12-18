@@ -28,7 +28,9 @@ import {
   focusZoneOf,
   pointerReleaseRenders,
   SELECT_OPEN_MS,
+  focusCatchSchedule,
   noteFocusOut,
+  noteLiveRedraw,
   notePointerDown,
   notePointerUp,
   noteSelectFlush,
@@ -173,10 +175,10 @@ window.addEventListener("focusout", (event) => {
   const type = target instanceof HTMLInputElement ? target.type : undefined
   const caught = noteFocusOut(pointerCatch, blurCatchesUp(target.tagName, type))
   pointerCatch = caught.state
-  if (caught.redraw === "now") {
-    queueMicrotask(() => {
+  if (focusCatchSchedule(caught.redraw) === "timeout") {
+    setTimeout(() => {
       if (!rendering) render(false)
-    })
+    }, 0)
   }
 })
 
@@ -332,6 +334,9 @@ function render(fromSnapshot = false) {
     const held = stepSelectUi(selectUi, { type: "snapshot" })
     selectUi = held.state
     if (selectUi.open || pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement))) return
+    const live = noteLiveRedraw(pointerCatch)
+    pointerCatch = live.state
+    if (!live.paint) return
   }
   const root = document.getElementById("app")
   if (!root) return

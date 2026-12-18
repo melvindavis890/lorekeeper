@@ -11,7 +11,7 @@ import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
 import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
-import { noteFocusOut, notePointerDown, notePointerUp, noteSelectFlush, SELECT_OPEN_MS, stepSelectUi, type PointerCatch, type SelectUi } from "../src/renderer/sections"
+import { focusCatchSchedule, noteFocusOut, noteLiveRedraw, notePointerDown, notePointerUp, noteSelectFlush, SELECT_OPEN_MS, stepSelectUi, type PointerCatch, type SelectUi } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -308,7 +308,7 @@ describe("speech, arrows, and publish pace", () => {
     expect(stepSelectUi(idle, { type: "pointermove" }).state.open).toBe(false)
   })
 
-  it("defers a pointer blur until after click and catches a keyboard blur immediately", () => {
+  it("defers a pointer blur until after click and catches a keyboard blur on a timeout", () => {
     const idle: PointerCatch = { pointerDown: false, afterPointer: false }
     const pressed = notePointerDown(idle)
     const blurred = noteFocusOut(pressed, true)
@@ -323,8 +323,26 @@ describe("speech, arrows, and publish pace", () => {
     expect(flushed.redraw).toBe("none")
     expect(notePointerUp(flushed.state).redraw).toBe("after-click")
     expect(noteSelectFlush(idle, true).redraw).toBe("now")
-    expect(noteFocusOut(idle, true).redraw).toBe("now")
+    const keyed = noteFocusOut(idle, true)
+    expect(keyed.redraw).toBe("now")
+    expect(focusCatchSchedule(keyed.redraw)).toBe("timeout")
+    expect(focusCatchSchedule("after-click")).toBe("none")
+    expect(focusCatchSchedule("none")).toBe("none")
     expect(noteFocusOut(pressed, false).redraw).toBe("none")
+  })
+
+  it("holds a live snapshot for the whole pointer press and paints it after pointerup", () => {
+    const idle: PointerCatch = { pointerDown: false, afterPointer: false }
+    const pressed = notePointerDown(idle)
+    const held = noteLiveRedraw(pressed)
+    expect(held.paint).toBe(false)
+    expect(held.state).toEqual({ pointerDown: true, afterPointer: true })
+    const released = notePointerUp(held.state)
+    expect(released.redraw).toBe("after-click")
+    expect(released.state).toEqual(idle)
+    const free = noteLiveRedraw(idle)
+    expect(free.paint).toBe(true)
+    expect(free.state).toEqual(idle)
   })
 
   it("slows snapshots while a log is loading", () => {
