@@ -246,7 +246,7 @@ const QUIET_MS = 12000
 const PET_LOOKBACK_MS = 5000
 const MAX_RECENT = 40
 /** A new play session starts after this much silence between timestamped log lines. */
-const PLAY_GAP_MS = 30 * 60 * 1000
+export const PLAY_GAP_MS = 30 * 60 * 1000
 const LOOT_CAP = 5000
 
 function keyOf(name: string): string {
@@ -748,6 +748,12 @@ export class Session {
     }
     if (ev.kind === "heal") {
       this.addHeal(ev)
+      return
+    }
+    if (ev.kind === "level-down") {
+      this.previousLevel = this.level
+      this.level = ev.level
+      this.noteLevel(ev.t, ev.level, this.whoClasses)
       return
     }
     if (ev.kind === "damage") {

@@ -32,6 +32,7 @@ import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
+import { progressionView } from "./progressionView"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
@@ -232,7 +233,12 @@ function render() {
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
-  const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : ""
+  const active = document.activeElement
+  const focus = active instanceof HTMLElement ? active.id : ""
+  let selection: { start: number; end: number } | null = null
+  if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.id) {
+    selection = { start: active.selectionStart ?? 0, end: active.selectionEnd ?? 0 }
+  }
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
   root.replaceChildren(shell())
@@ -254,12 +260,18 @@ function render() {
   }
   if (focus && !reveal) {
     const field = document.getElementById(focus)
-    if (
-      field instanceof HTMLInputElement ||
-      field instanceof HTMLTextAreaElement ||
-      field instanceof HTMLSelectElement ||
-      field instanceof HTMLButtonElement
-    ) {
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.focus()
+      if (selection) {
+        const start = Math.min(selection.start, field.value.length)
+        const end = Math.min(selection.end, field.value.length)
+        try {
+          field.setSelectionRange(start, end)
+        } catch {
+          // Number inputs do not take a selection range.
+        }
+      }
+    } else if (field instanceof HTMLSelectElement || field instanceof HTMLButtonElement) {
       field.focus()
     }
   }
@@ -436,6 +448,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     raids,
     races: (row) => raceView(row, send, render),
     loot,
+    progress: (row) => progressionView(row, render),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

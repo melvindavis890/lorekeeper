@@ -4,6 +4,7 @@ import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
 import type { ItemNote } from "./itemUses"
+import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
 import type { PatchCard } from "./patchNotes"
@@ -246,6 +247,7 @@ export interface Snapshot {
   overlayLocked: boolean
   /** 0.35–1. Applied with BrowserWindow.setOpacity. */
   overlayOpacity: number
+  progression: ProgressionSnapshot
 }
 
 export type Command =
