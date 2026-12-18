@@ -2980,7 +2980,7 @@
       "https://eqlwiki.com/Necromancer_Epic_Quest"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
-    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "scraped_at": "2026-12-18T18:59:42.739Z",
     "eql_notes": [],
     "checklist_notes": [],
     "authoritative": "https://eqlwiki.com/Necromancer_Epic_Quest",
@@ -4202,11 +4202,11 @@
       "https://eqlwiki.com/Darkforge_Armor_Quests"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
-    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "scraped_at": "2026-12-18T18:59:42.739Z",
     "eql_notes": [],
     "checklist_notes": [
       "NOTE::When doing any sort of turn in/hand in for this epic quest, whether it be spawning Kyrenna or turning in the Dark Shroud etc... MAKE 100% CERTAIN that you are indifferent to the NPC you are doing the hand in with. You can do this by putting the item(s) in the trade window, and then using the Hide skill or have someone cast invis (or IVU for Glohnor). Again, make absolutely certain that the npc cons indifferent to you before you click trade or the item(s) will be gobbled up. If for some reason you are already indifferent to the npc, best bet is to use hide/invis/ivu and consider another npc (or better still, a mob) to be sure.",
-      "* Kill Kurron Ni and Loot the Letter to Duriek ==== The Dusty Tome ==== * Give the letter to Duriek Bloodpool in Paineel * Hail Smaka in Neriak Foreign Quarter * Give Smaka 1000 Platinum for a Cough Elixir * Give the Cough Elixir to Duriek * Kill a ratman guard in The Hole and loot a Dusty Tome * Give the Dusty Tome to Duriek The Letter to Duriek and The Dusty Tome are NOT required portions of the quest"
+      "The Letter to Duriek and The Dusty Tome are NOT required portions of the quest. As noted above, ensure you hand your item(s) to the quest mob, hide, invis, or invis undead, verify an indifferent con, then give the quest items."
     ],
     "authoritative": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
     "deferred_url": null,
@@ -4411,11 +4411,6 @@
             "name": "Heart of Kyrenna",
             "count": 1,
             "how_obtained": "Kill Kyrenna NOT Caradon (if it can be avoided) and Loot Blood of Kyrenna and Heart of Kyrenna"
-          },
-          {
-            "name": "in.",
-            "count": 1,
-            "how_obtained": "Give the Blood of Kyrenna to Marl Kastane and receive the Dark Shroud DONT FEIGN DEATH FOR THIS TURN-IN You must be Indifferent for this turn in (use \"Hide\" skill). Make sure to be Hidden for this turn in."
           }
         ],
         "reward_items": [
@@ -4526,7 +4521,7 @@
       "https://eqlwiki.com/Shaman_Epic_Quest"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
-    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "scraped_at": "2026-12-18T18:59:42.739Z",
     "eql_notes": [
       "(EQL: This step gives +1000 faction moving it toward maximum)",
       "[EQL: Faction was sufficient before the +900 hit for turning in Neh's Diary, after having done all the previous steps)",

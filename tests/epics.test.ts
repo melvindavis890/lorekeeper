@@ -68,11 +68,13 @@ describe("epic inventory matching", () => {
     expect(box.match).toBe("alias")
     expect(box.places.some((place) => place.startsWith("Shared bank"))).toBe(true)
     const fuzzy = holdingsFor(need("Ghoulbane"), [
-      ...file.items,
       { name: "Ghoulbane of the Night", id: 14, count: 1, location: "Bank1", place: "In bank (Bank 1)" }
     ])
-    expect(fuzzy.have).toBeGreaterThan(0)
-    expect(["exact", "fuzzy"]).toContain(fuzzy.match)
+    expect(fuzzy.match).toBe("fuzzy")
+    expect(fuzzy.have).toBe(1)
+    const twisted = holdingsFor(need("Twisted Symbol of the Apprentice"), file.items)
+    expect(twisted.have).toBe(0)
+    expect(twisted.match).toBe("none")
     const steps = progressFor(guide, file.items, {}, [])
     expect(steps[0].ready).toBe(true)
     expect(steps[0].items.every((item) => item.have >= item.need)).toBe(true)

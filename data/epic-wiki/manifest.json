@@ -1,7 +1,7 @@
 {
   "license": "CC BY-SA 4.0",
   "credit": "EverQuest Legends Wiki (https://eqlwiki.com). Credit the wiki and keep derived quest text under CC BY-SA 4.0.",
-  "fetched_at": "2026-12-18T18:03:14.618Z",
+  "fetched_at": "2026-12-18T18:59:42.739Z",
   "pages": [
     {
       "class": "Shadow Knight",
@@ -10,7 +10,7 @@
       "page": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
       "authoritative": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
       "deferred_url": null,
-      "fetched_at": "2026-12-18T18:03:14.618Z"
+      "fetched_at": "2026-12-18T18:59:42.739Z"
     },
     {
       "class": "Necromancer",
@@ -19,7 +19,7 @@
       "page": "https://eqlwiki.com/Necromancer_Epic_Quest",
       "authoritative": "https://eqlwiki.com/Necromancer_Epic_Quest",
       "deferred_url": null,
-      "fetched_at": "2026-12-18T18:03:14.618Z"
+      "fetched_at": "2026-12-18T18:59:42.739Z"
     },
     {
       "class": "Shaman",
@@ -28,7 +28,7 @@
       "page": "https://eqlwiki.com/Shaman_Epic_Quest",
       "authoritative": "https://eqlwiki.com/Shaman_Epic_Quest",
       "deferred_url": null,
-      "fetched_at": "2026-12-18T18:03:14.618Z"
+      "fetched_at": "2026-12-18T18:59:42.739Z"
     }
   ]
 }

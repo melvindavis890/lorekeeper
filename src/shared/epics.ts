@@ -119,7 +119,8 @@ export function matchItemName(need: string, have: string): "exact" | "fuzzy" | "
     for (const b of haves) {
       const short = a.length <= b.length ? a : b
       const long = a.length <= b.length ? b : a
-      if (short.length >= 8 && long.includes(short)) return "fuzzy"
+      const next = long[short.length] || ""
+      if (short.length >= 8 && long.startsWith(short) && (next === "" || next === " ")) return "fuzzy"
     }
   }
   return null
@@ -360,7 +361,8 @@ export function matchesEpicNeed(have: string, index: EpicNeedIndex): boolean {
     for (const needle of index.fuzzy) {
       const short = key.length <= needle.length ? key : needle
       const long = key.length <= needle.length ? needle : key
-      if (short.length >= 8 && long.includes(short)) return true
+      const next = long[short.length] || ""
+      if (short.length >= 8 && long.startsWith(short) && (next === "" || next === " ")) return true
     }
   }
   return false

@@ -79,6 +79,9 @@ describe("epic wiki parser", () => {
       "Enchanted Platinum Bar",
       "Decrepit Sheath"
     ]))
+    expect(itemNames(shadow, "The Dark Shroud")).not.toContain("in.")
+    expect(shadow.checklist_notes?.some((note) => /====/.test(note))).toBe(false)
+    expect(shadow.checklist_notes?.some((note) => /not required/i.test(note))).toBe(true)
     expect(step(shadow, "The Corrupted Ghoulbane").reward_items).toContain("Corrupted Ghoulbane")
     expect(step(shadow, "Lhranc's Coin").reward_items).toContain("Innoruuk's Curse")
   })

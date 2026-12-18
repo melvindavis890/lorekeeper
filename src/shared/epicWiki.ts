@@ -535,8 +535,8 @@ function checklistNotesFrom(checklist: string): string[] {
     const plain = wikiPlain(trimmed)
     if (plain.length >= 40) notes.push(plain)
   }
-  const notRequired = wikiPlain(body).match(/[^.]*\bare not required\b[^.]*/i)
-  if (notRequired) notes.push(notRequired[0].trim())
+  const notRequired = body.split(/\n/).find((row) => /\bare not required\b/i.test(row))
+  if (notRequired) notes.push(wikiPlain(notRequired))
   return unique(notes).slice(0, 4)
 }
 
@@ -589,7 +589,9 @@ function toEpicItem(item: FoundItem): EpicItem {
 }
 
 function saneItem(name: string): boolean {
-  if (name.length < 3 || name.length > 60) return false
+  const key = normalizeItemName(name)
+  if (!key || key.length < 3 || ["in", "the", "and", "for", "to", "of", "on"].includes(key)) return false
+  if (name.length > 60) return false
   if (/[\[\]{}()"`]|eql:|\bskill\b/i.test(name)) return false
   if (/^\d+\s*(?:platinum|gold)\b/i.test(name)) return false
   if (/^(?:in|and|with|the|a|an|him|her|his|to|of)$/i.test(name)) return false
