@@ -859,10 +859,12 @@ function epics(s: Snapshot): HTMLElement {
   scope.append(button("Your classes", () => {
     epicScope = "mine"
     render()
+    send({ type: "set-epic-scope", scope: "mine" })
   }, epicScope === "mine" ? "primary" : "ghost"))
   scope.append(button("All classes", () => {
     epicScope = "all"
     render()
+    send({ type: "set-epic-scope", scope: "all" })
   }, epicScope === "all" ? "primary" : "ghost"))
   wrap.append(scope)
   if (s.inventoryPrompt) wrap.append(note(s.inventoryPrompt, "warn"))

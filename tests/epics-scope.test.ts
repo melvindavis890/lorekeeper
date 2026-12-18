@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
+import { prefixEpicNote } from "../src/shared/epics"
 import { CLASSES } from "../src/shared/spells"
 import type { Snapshot } from "../src/shared/view"
 
@@ -36,12 +37,20 @@ describe("epic class scope", () => {
       const guideOrder = (JSON.parse(readFileSync("data/epics.json", "utf8")) as { class: string }[]).map((guide) => guide.class)
       const active = ["Warrior", "Monk", "Rogue"]
       expect(snap.classes).toEqual(active)
-      expect(snap.epics.classes.map((guide) => guide.className)).toEqual([
+      expect(snap.epics.classes.map((guide) => guide.className)).toEqual(active)
+      expect(snap.epics.classes.some((guide) => guide.className === "Wizard")).toBe(false)
+      expect(snap.inventoryCount).toBe(WARRIOR_STEP.length + WIZARD_STEP.length)
+      const cached = host.snapshot()
+      expect(cached.epics).toBe(snap.epics)
+
+      const all = await host.command({ type: "set-epic-scope", scope: "all" })
+      expect(all.epics).not.toBe(snap.epics)
+      expect(all.epics.classes.map((guide) => guide.className)).toEqual([
         ...active,
         ...guideOrder.filter((name) => !active.includes(name))
       ])
-      expect(new Set(snap.epics.classes.map((guide) => guide.className))).toEqual(new Set(CLASSES.map((row) => row.name)))
-      expect(snap.inventoryCount).toBe(WARRIOR_STEP.length + WIZARD_STEP.length)
+      expect(new Set(all.epics.classes.map((guide) => guide.className))).toEqual(new Set(CLASSES.map((row) => row.name)))
+      expect(host.snapshot().epics).toBe(all.epics)
 
       const warrior = () => host.snapshot().epics.classes.find((guide) => guide.className === "Warrior")
       const wizard = () => host.snapshot().epics.classes.find((guide) => guide.className === "Wizard")
@@ -67,9 +76,21 @@ describe("epic class scope", () => {
       const wizardDone = await host.command({ type: "toggle-epic", className: "Wizard", step: 3, done: true })
       expect(wizardDone.epics.classes.find((guide) => guide.className === "Wizard")?.steps.find((step) => step.n === 3)?.done).toBe(true)
       expect(readyLines(host.snapshot()).some((line) => line.includes("Wizard"))).toBe(false)
+
+      const mine = await host.command({ type: "set-epic-scope", scope: "mine" })
+      expect(mine.epics.classes.map((guide) => guide.className)).toEqual(active)
+      expect(mine.epics.classes.find((guide) => guide.className === "Warrior")?.steps.find((step) => step.n === 1)?.done).toBe(false)
+      expect(host.snapshot().epics).toBe(mine.epics)
     } finally {
       host.close()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it("names the class on a wiki refresh note", () => {
+    expect(prefixEpicNote("Wizard", "The wiki page had no Checklist section. The bundled steps are unchanged.")).toBe(
+      "Wizard: The wiki page had no Checklist section. The bundled steps are unchanged."
+    )
+    expect(prefixEpicNote("Wizard", "Wizard: already named")).toBe("Wizard: already named")
   })
 })
