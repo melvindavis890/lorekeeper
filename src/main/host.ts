@@ -28,6 +28,7 @@ import { annotateInventory, annotateInventoryAsync, layoutInventory, layoutInven
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
+import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
@@ -279,6 +280,9 @@ export class Host {
   private factionLines: string[] = []
   private questQuery: QuestQuery = { text: "", zone: "", giver: "", item: "", includeVelious: false }
   private exaltCatalog: ExaltCatalog = { effects: [], slots: [], credit: "", rules: [] }
+  private equipHints: Map<string, EquipHint> = new Map()
+  private progressionBook = new ProgressionBook("You")
+  private historyProgression: ProgressionBook | null = null
   private questRecords: QuestRecord[] = []
   private questCredit = ""
   private keyGuides: EpicGuide[] = []
@@ -504,7 +508,16 @@ export class Host {
       },
       itemNote: this.itemNote,
       overlayLocked: this.settings.overlayLocked,
-      overlayOpacity: this.settings.overlayOpacity
+      overlayOpacity: this.settings.overlayOpacity,
+      progression: this.progressionBook.view({
+        today: localDay(Date.now()),
+        inventory: this.inventoryItems,
+        gear: this.gear,
+        loot: this.session.loot,
+        classes: classes.filter((name) => name.length > 0),
+        hints: this.equipHints,
+        inventoryPrompt: inventoryPrompt(this.inventoryPath, age)
+      })
     }
   }
 
@@ -1003,6 +1016,8 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.progressionBook = new ProgressionBook(this.character)
+    this.historyProgression = null
     this.recentLines = []
     this.factionLines = []
     this.recentCasts = []
@@ -1281,19 +1296,24 @@ export class Host {
       this.reading = false
       this.progress = 100
       this.alertsArmed = true
-      this.finishIdle()
-      this.publish()
       const queued = this.readQueued
       this.readQueued = null
+      const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
+      if (!willHistory) this.progressionBook.sealLeading()
+      this.finishIdle()
+      this.publish()
       if (queued === "reset") void this.readFile(true, false)
       else if (queued === "live") void this.readFile(true, true)
       else if (queued === "tail") void this.readFile(false)
-      else if (historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb") void this.runHistory(historyFrom, gen)
+      else if (willHistory) void this.runHistory(historyFrom, gen)
     }
   }
 
   private async runHistory(tailStart: number, gen: number) {
-    if (this.closed || gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") return
+    if (this.closed || gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") {
+      if (!this.closed && gen === this.historyGen) this.progressionBook.sealLeading()
+      return
+    }
     this.historyLoading = true
     this.historyProgress = 0
     this.publish()
@@ -1302,6 +1322,9 @@ export class Host {
     const book = new DurationBook()
     const timers = this.makeTimers(book)
     const casts = new Map<string, number>()
+    const older = new ProgressionBook(this.character)
+    this.historyProgression = older
+    let absorbed = false
     try {
       await scanLogPrefix({
         file: this.logPath,
@@ -1319,6 +1342,8 @@ export class Host {
       })
       if (gen !== this.historyGen) return
       this.session.absorbHistory(session.exportHistory())
+      this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
+      absorbed = true
       for (const row of book.all()) {
         for (const sample of row.samples) this.book.add(row.base, row.rank, sample)
       }
@@ -1331,6 +1356,8 @@ export class Host {
         this.readError = err instanceof Error ? `Older history could not be read. ${err.message}` : "Older history could not be read."
       }
     } finally {
+      this.historyProgression = null
+      if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1351,9 +1378,12 @@ export class Host {
       const body = stripStamp(trimmed)
       timers.onFadeLine(body, t)
       timers.onLandLine(body, t)
+      const stamp = stampText(trimmed)
+      if (t && stamp) this.historyProgression?.touch(t, stamp)
       return
     }
     session.apply(ev)
+    this.historyProgression?.note(ev)
     this.feedHistory(session, timers, casts, ev)
   }
 
@@ -1396,6 +1426,8 @@ export class Host {
       if (t) {
         this.lastT = t
         this.session.noteStamp(t)
+        const stamp = stampText(trimmed)
+        if (stamp) this.progressionBook.touch(t, stamp)
       }
       this.timers.onFadeLine(body, t)
       this.timers.onLandLine(body, t)
@@ -1409,6 +1441,7 @@ export class Host {
     if (ev.kind === "zone") this.berserk = null
     this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
+    this.progressionBook.note(ev)
     this.acceptingCharm = false
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
@@ -1869,6 +1902,7 @@ export class Host {
     } catch {
       this.exaltCatalog = { effects: [], slots: [], credit: "", rules: [] }
     }
+    this.equipHints = buildEquipIndex(this.exaltCatalog.effects)
     try {
       const quests = questsFromJson(JSON.parse(readFileSync(path.join(dir, "quests.json"), "utf8")))
       this.questRecords = quests.quests
@@ -2164,6 +2198,11 @@ function stripStamp(line: string): string {
 function stampTime(line: string): number {
   const m = line.match(/^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]/)
   return m ? parseTimestamp(m[1]) : 0
+}
+
+function stampText(line: string): string {
+  const m = line.match(/^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]/)
+  return m ? m[1] : ""
 }
 
 export function parseLogName(base: string): { character: string; server: string } | null {

@@ -13,6 +13,7 @@ describe("section registry", () => {
       "Inventory",
       "Exaltations",
       "Loot",
+      "Progress",
       "Raids",
       "Races",
       "Alerts",

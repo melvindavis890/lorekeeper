@@ -29,6 +29,7 @@ export const SECTIONS: Section[] = [
   { id: "inventory", label: "Inventory", icon: "M6 8 h12 v12 H6 z|M9 8 V7 a3 3 0 0 1 6 0 v1" },
   { id: "exaltations", label: "Exaltations", icon: "M12 3 l7 7 -7 11 -7 -11 z" },
   { id: "loot", label: "Loot", icon: "M12 4 l7 4 v8 l-7 4 -7 -4 V8 z|M12 4 v16" },
+  { id: "progress", label: "Progress", icon: "M4 16 l4 -5 4 3 6 -8|M4 20 h16" },
   { id: "raids", label: "Raids", icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6" },
   { id: "races", label: "Races", icon: "M8 8 a3 3 0 1 0 .01 0|M4 20 c1 -4 3 -6 4 -6 h8 c1 0 3 2 4 6" },
   { id: "alerts", label: "Alerts", icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0" },

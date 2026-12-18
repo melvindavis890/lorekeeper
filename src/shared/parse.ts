@@ -58,9 +58,11 @@ export type LogEvent =
       disposition: "kept" | "sold" | "depot" | "collections"
     })
   | (LogEventBase & { kind: "coin"; copper: number })
-  | (LogEventBase & { kind: "xp"; party: boolean; pct?: number; reward?: string })
+  | (LogEventBase & { kind: "xp"; party: boolean; raid?: boolean; pct?: number; reward?: string; lost?: boolean })
   | (LogEventBase & { kind: "level"; level: number })
+  | (LogEventBase & { kind: "level-down"; level: number })
   | (LogEventBase & { kind: "aa"; text: string })
+  | (LogEventBase & { kind: "skill"; skill: string; level: number })
   | (LogEventBase & {
       kind: "cast"
       source: string
@@ -137,9 +139,12 @@ const LOOT_DASH = /^--You have looted (?:(\d+) )?(.+) from (.+)'s corpse\.--$/
 const LOOT_SOLD = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and sold it for (.+)\.$/
 const LOOT_STORED = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and stored it in your (.+)$/
 const COIN = /^You receive (.+) from the corpse\.$/
-const XP = /^You gain (party )?experience!(?: \(([0-9.]+)%\))?$/
+const XP = /^You gain (party |raid )?experience!+(?: \(([0-9.]+)%\))?$/
 const XP_REWARD = /^You gained reward experience from (.+)!$/
+const XP_LOST = /^You have lost experience\.?$/
 const LEVEL = /^You have gained a level! Welcome to level (\d+)!$/
+const LEVEL_LOST = /^You have lost a level! You are now level (\d+)[.!]$/
+const SKILL_UP = /^You have become better at (.+?)! *\((\d+)\)$/
 const STANCE = /^You assume (?:a|an) (.+) stance\.$/
 const INVOC = /^You begin reciting the (.+) invocation\.$/
 const SPECIAL = /^You will now use (.+?)(?: instead of (.+))? while (auto attacking|attacking)\.$/
@@ -501,13 +506,27 @@ export function parseLine(line: string): LogEvent | null {
   if (coin) return { ...base, kind: "coin", copper: coinToCopper(coin[1]) }
 
   const xp = XP.exec(body)
-  if (xp) return { ...base, kind: "xp", party: Boolean(xp[1]), pct: xp[2] ? Number(xp[2]) : undefined }
+  if (xp) {
+    const scope = (xp[1] || "").trim()
+    return {
+      ...base,
+      kind: "xp",
+      party: scope === "party",
+      raid: scope === "raid",
+      pct: xp[2] ? Number(xp[2]) : undefined
+    }
+  }
   const xpReward = XP_REWARD.exec(body)
   if (xpReward) return { ...base, kind: "xp", party: false, reward: xpReward[1] }
+  if (XP_LOST.test(body)) return { ...base, kind: "xp", party: false, lost: true }
 
   const level = LEVEL.exec(body)
   if (level) return { ...base, kind: "level", level: Number(level[1]) }
+  const levelLost = LEVEL_LOST.exec(body)
+  if (levelLost) return { ...base, kind: "level-down", level: Number(levelLost[1]) }
   if (AA_GAIN.test(body) || AA_BUY.test(body)) return { ...base, kind: "aa", text: body }
+  const skillUp = SKILL_UP.exec(body)
+  if (skillUp) return { ...base, kind: "skill", skill: skillUp[1].trim(), level: Number(skillUp[2]) }
 
   const who = parseWhoBody(body)
   if (who) return { ...base, kind: "who", ...who }
