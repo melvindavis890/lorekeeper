@@ -4,6 +4,7 @@ import path from "node:path"
 import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
+import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command, Snapshot } from "../shared/view"
@@ -93,7 +94,7 @@ app.whenReady().then(async () => {
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send
-  host.onQuit = () => app.quit()
+  host.onQuit = () => exitForUpdate()
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
@@ -268,6 +269,31 @@ function closeWindows(windows: BrowserWindow[]) {
 
 let paintTray = () => {}
 let trayMenu: Menu | null = null
+
+/**
+ * The update helper waits until this process is gone, then installs.
+ * app.quit() can be cancelled when a window hides to the tray, and a detached
+ * cmd child keeps a console alive. Drop the tray and windows, then exit.
+ */
+function exitForUpdate() {
+  performUpdateShutdown({
+    markQuitting: () => {
+      quitting = true
+    },
+    destroyTray: () => {
+      tray = destroyTrayForUpdate(tray)
+    },
+    destroyWindows: () => {
+      destroyWindowsForUpdate(BrowserWindow.getAllWindows())
+    },
+    releaseSingleInstanceLock: () => {
+      app.releaseSingleInstanceLock()
+    },
+    exit: (code) => {
+      app.exit(code)
+    }
+  })
+}
 
 function installTray(host: Host, main: BrowserWindow, setOpen: (open: boolean) => void) {
   try {

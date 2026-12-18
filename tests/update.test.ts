@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
@@ -8,7 +8,27 @@ import { friendlySiteError } from "../src/main/patches"
 import { checksumMatches, interpretRelease, outcomeFromFailure, parseSha256File, shouldCheckForUpdate, allowedUpdateUrl, sha256Of } from "../src/shared/update"
 import { APP_VERSION, UPDATE_INTERVAL_MS, isNewerVersion } from "../src/shared/version"
 import { refreshWikiCache } from "../src/main/dataRefresh"
-import { updateTarget, windowsInstallScript, windowsSwapScript } from "../src/main/updater"
+import {
+  HIDDEN_HELPER_OPTIONS,
+  UPDATE_HEALTH_MS,
+  UPDATE_KILL_GRACE_MS,
+  UPDATE_POLL_MS,
+  UPDATE_SETTLE_MS,
+  UPDATE_WAIT_MS,
+  destroyTrayForUpdate,
+  destroyWindowsForUpdate,
+  hiddenHelperLaunch,
+  performUpdateShutdown,
+  planUpdateShutdown,
+  stageAndSwap,
+  stageInstaller,
+  updateStagingDir,
+  updateTarget,
+  updateWaitOutcome,
+  windowsInstallScript,
+  windowsSwapScript,
+  type HiddenHelperSpawn
+} from "../src/main/updater"
 
 describe("versions", () => {
   it("matches package.json", () => {
@@ -96,11 +116,13 @@ describe("update checks", () => {
 
   it("writes a helper that swaps the exe and can roll back", () => {
     const script = windowsSwapScript(4242, "C:\\Games\\Lorekeeper.exe")
-    expect(script).toContain("4242")
+    expect(script).toContain("pid = 4242")
     expect(script).toContain("Lorekeeper.exe.old")
     expect(script).toContain("Lorekeeper.exe.new")
-    expect(script).toContain("move /Y")
-    expect(script).toContain("timeout /t 8")
+    expect(script).toContain("MoveFile")
+    expect(script).toContain(`WScript.Sleep ${UPDATE_HEALTH_MS}`)
+    expect(script).toContain("ImageRunning")
+    expect(scriptOrder(script, ["Do While ProcessAlive(pid)", "TryMove(fresh, exe)", `WScript.Sleep ${UPDATE_HEALTH_MS}`, "TryMove previous, exe"])).toBe(true)
   })
 
   it("updates a portable exe in place and an installed copy through the per-user installer", () => {
@@ -114,11 +136,13 @@ describe("update checks", () => {
       exe: "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe"
     })
     expect(updateTarget({ platform: "win32", portableFile: "", execPath: "C:\\dev\\electron.exe" })).toBeNull()
-    const script = windowsInstallScript(99, "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper-Setup.exe", "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe")
-    expect(script).toContain("99")
+    const script = windowsInstallScript(99, "C:\\Users\\Ada\\AppData\\Local\\Temp\\lorekeeper-update\\Lorekeeper-Setup.exe", "C:\\Users\\Ada\\AppData\\Local\\Programs\\Lorekeeper\\Lorekeeper.exe")
+    expect(script).toContain("pid = 99")
     expect(script).toContain("/S")
     expect(script).toContain("Lorekeeper-Setup.exe")
+    expect(script).toContain("Programs\\Lorekeeper\\Lorekeeper.exe")
     expect(script).not.toContain(".old")
+    expect(script).not.toContain("lorekeeper-update.bat")
     const builder = readFileSync("electron-builder.yml", "utf8")
     expect(builder).toMatch(/perMachine:\s*false/)
     expect(builder).toMatch(/allowElevation:\s*false/)
@@ -132,6 +156,233 @@ describe("update checks", () => {
     expect(workflow).not.toContain("-NoNewline")
   })
 })
+
+describe("windows updater helper", () => {
+  const setup = "C:\\Users\\Ada\\AppData\\Local\\Temp\\lorekeeper-update\\Lorekeeper-Setup.exe"
+  const installed = "C:\\Users\\Ada\\AppData\\Local\\Programs\\lorekeeper\\Lorekeeper.exe"
+  const portable = "D:\\Games\\Lorekeeper.exe"
+
+  it("waits a bounded time, then force-closes a process that never exits", () => {
+    expect(updateWaitOutcome(0)).toEqual({ polls: 0, forced: false, elapsedMs: 0 })
+    const quick = updateWaitOutcome(1000, UPDATE_WAIT_MS, UPDATE_POLL_MS)
+    expect(quick.forced).toBe(false)
+    expect(quick.polls).toBeGreaterThan(0)
+    expect(quick.elapsedMs).toBeLessThan(UPDATE_WAIT_MS)
+    const stuck = updateWaitOutcome(10 * 60 * 1000, UPDATE_WAIT_MS, UPDATE_POLL_MS)
+    expect(stuck.forced).toBe(true)
+    expect(stuck.polls).toBeLessThan(200)
+    expect(stuck.elapsedMs).toBeGreaterThanOrEqual(UPDATE_WAIT_MS)
+    expect(stuck.elapsedMs).toBeLessThan(UPDATE_WAIT_MS + UPDATE_POLL_MS)
+  })
+
+  it("generates a hidden install script with a finite wait and temp cleanup", () => {
+    const scriptPath = "C:\\Users\\Ada\\AppData\\Local\\Temp\\lorekeeper-update\\lorekeeper-update.vbs"
+    const script = windowsInstallScript(7680, setup, installed, { scriptPath })
+    expect(script).toContain("pid = 7680")
+    expect(script).toContain(`If waited >= ${UPDATE_WAIT_MS} Then`)
+    expect(script).toContain(`WScript.Sleep ${UPDATE_POLL_MS}`)
+    expect(script).toContain(`waited = waited + ${UPDATE_POLL_MS}`)
+    expect(script).toContain(`WScript.Sleep ${UPDATE_KILL_GRACE_MS}`)
+    expect(script).toContain(`WScript.Sleep ${UPDATE_SETTLE_MS}`)
+    expect(script).toContain("TerminateProcess pid")
+    expect(script.match(/^\s*Exit Do$/gm)).toHaveLength(1)
+    expect(script).toContain("shell.Run Quote(setup) & \" /S\", 0, True")
+    expect(script).toContain("shell.Run Quote(relaunch), 1, False")
+    expect(script).toContain(setup)
+    expect(script).toContain(installed)
+    expect(script).toContain(scriptPath)
+    expect(script).toContain("DeleteFile")
+    expect(script).not.toContain(".bat")
+    expect(script).not.toContain(".old")
+    expectNoConsole(script)
+    expect(scriptOrder(script, [
+      "Do While ProcessAlive(pid)",
+      "TerminateProcess pid",
+      "Exit Do",
+      "shell.Run Quote(setup) & \" /S\", 0, True",
+      "shell.Run Quote(relaunch), 1, False",
+      "DeleteFile"
+    ])).toBe(true)
+  })
+
+  it("generates a portable swap that rolls back and cannot loop forever", () => {
+    const fresh = "C:\\Users\\Ada\\AppData\\Local\\Temp\\lorekeeper-update\\Lorekeeper.exe.new"
+    const scriptPath = "C:\\Users\\Ada\\AppData\\Local\\Temp\\lorekeeper-update\\lorekeeper-update.vbs"
+    const script = windowsSwapScript(4242, portable, { fresh, scriptPath, waitMs: 0 })
+    expect(script).toContain("pid = 4242")
+    expect(script).toContain("If waited >= 0 Then")
+    expect(script).toContain(`${portable}.old`)
+    expect(script).toContain(fresh)
+    expect(script).toContain(scriptPath)
+    expect(script).toContain(`WScript.Sleep ${UPDATE_HEALTH_MS}`)
+    expect(script).toContain("ImageRunning(\"Lorekeeper.exe\")")
+    expect(script.match(/^\s*Exit Do$/gm)).toHaveLength(1)
+    expect(script.match(/^\s*TerminateProcess pid$/gm)?.length).toBeGreaterThanOrEqual(2)
+    expectNoConsole(script)
+    expect(scriptOrder(script, [
+      "Exit Do",
+      "TryMove(exe, previous)",
+      "TryMove(fresh, exe)",
+      "shell.Run Quote(exe), 1, False",
+      `WScript.Sleep ${UPDATE_HEALTH_MS}`,
+      "TryMove previous, exe"
+    ])).toBe(true)
+  })
+
+  it("quotes paths and refuses to let a path break out of the script", () => {
+    const spaced = windowsInstallScript(7, "C:\\Users\\Ada Lovelace\\Temp\\Lorekeeper-Setup.exe", "C:\\Users\\Ada Lovelace\\Programs\\lorekeeper\\Lorekeeper.exe")
+    expect(spaced).toContain("setup = \"C:\\Users\\Ada Lovelace\\Temp\\Lorekeeper-Setup.exe\"")
+    expect(spaced).toContain("relaunch = \"C:\\Users\\Ada Lovelace\\Programs\\lorekeeper\\Lorekeeper.exe\"")
+    const evil = "C:\\Temp\\x\" & WScript.Quit & \"y\\Lorekeeper-Setup.exe"
+    const injected = windowsInstallScript(5, evil, "C:\\App\\Lorekeeper.exe")
+    const setupLine = injected.split(/\r?\n/).find((line) => line.startsWith("setup = "))
+    expect(setupLine).toBe("setup = \"C:\\Temp\\x\"\" & WScript.Quit & \"\"y\\Lorekeeper-Setup.exe\"")
+    const broken = windowsInstallScript(5, "C:\\Temp\\a\r\nWScript.Quit\r\nb\\Lorekeeper-Setup.exe", "C:\\App\\Lorekeeper.exe")
+    expect(broken).not.toMatch(/^WScript\.Quit$/m)
+    expect(windowsInstallScript(Number.NaN, setup, installed)).toContain("pid = 0")
+    expect(windowsInstallScript(-4, setup, installed)).toContain("pid = 0")
+    expect(windowsSwapScript(8.9, portable)).toContain("pid = 8")
+  })
+
+  it("stages the installer and the helper in temp and launches wscript hidden", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "lk-upd-"))
+    try {
+      const exe = path.join(root, "Programs", "lorekeeper", "Lorekeeper.exe")
+      const seen = fakeSpawn()
+      const staged = stageInstaller(exe, Buffer.from("MZ-setup"), 7680, { tmp: root, spawn: seen.spawn, systemRoot: "C:\\Windows" })
+      expect(staged.dir).toBe(updateStagingDir(root))
+      expect(staged.setup && staged.setup.startsWith(staged.dir)).toBe(true)
+      expect(staged.script.startsWith(staged.dir)).toBe(true)
+      expect(staged.script.includes(`${path.sep}Programs${path.sep}`)).toBe(false)
+      expect(staged.setup?.includes(`${path.sep}Programs${path.sep}`)).toBe(false)
+      expect(existsSync(path.join(path.dirname(exe), "lorekeeper-update.bat"))).toBe(false)
+      expect(existsSync(path.join(path.dirname(exe), "Lorekeeper-Setup.exe"))).toBe(false)
+      expect(readFileSync(staged.setup || "").equals(Buffer.from("MZ-setup"))).toBe(true)
+      const text = readFileSync(staged.script, "utf8")
+      expect(text).toContain("pid = 7680")
+      expect(text).toContain("/S")
+      expect(text).toContain(staged.setup || "")
+      expect(text).toContain(exe)
+      expect(text).toContain(staged.script)
+      expectNoConsole(text)
+      expect(seen.calls).toHaveLength(1)
+      expect(seen.calls[0].command).toBe("C:\\Windows\\System32\\wscript.exe")
+      expect(seen.calls[0].args).toEqual(["//B", "//Nologo", staged.script])
+      expect(seen.calls[0].options).toEqual(HIDDEN_HELPER_OPTIONS)
+      expect(seen.unrefed).toBe(true)
+      expect(hiddenHelperLaunch(staged.script, "C:\\Windows").command.toLowerCase()).not.toContain("cmd.exe")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("stages a portable exe in temp and swaps it without a console helper", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "lk-port-"))
+    try {
+      const exe = path.join(root, "Portable", "Lorekeeper.exe")
+      const seen = fakeSpawn()
+      const staged = stageAndSwap(exe, Buffer.from("MZ-portable"), 4242, { tmp: root, spawn: seen.spawn, systemRoot: "D:\\Windows" })
+      expect(staged.fresh && staged.fresh.startsWith(updateStagingDir(root))).toBe(true)
+      expect(staged.script.startsWith(updateStagingDir(root))).toBe(true)
+      expect(existsSync(path.join(path.dirname(exe), "Lorekeeper.exe.new"))).toBe(false)
+      expect(existsSync(path.join(path.dirname(exe), "lorekeeper-update.bat"))).toBe(false)
+      expect(readFileSync(staged.fresh || "").equals(Buffer.from("MZ-portable"))).toBe(true)
+      const text = readFileSync(staged.script, "utf8")
+      expect(text).toContain("pid = 4242")
+      expect(text).toContain(staged.fresh || "")
+      expect(text).toContain(`${exe}.old`)
+      expect(text).toContain("MoveFile")
+      expect(text).not.toContain("/S")
+      expectNoConsole(text)
+      expect(seen.calls[0].command).toBe("D:\\Windows\\System32\\wscript.exe")
+      expect(seen.calls[0].args[0]).toBe("//B")
+      expect(seen.calls[0].options.shell).toBe(false)
+      expect(seen.calls[0].options.detached).toBe(true)
+      expect(seen.calls[0].options.stdio).toBe("ignore")
+      expect(seen.calls[0].options.windowsHide).toBe(true)
+      expect(seen.unrefed).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("shuts the app down hard so a tray close cannot leave the pid alive", () => {
+    expect(planUpdateShutdown()).toEqual({
+      hardExit: true,
+      exitCode: 0,
+      destroyTray: true,
+      destroyWindows: true,
+      skipCloseHandlers: true,
+      releaseSingleInstanceLock: true
+    })
+    const order: string[] = []
+    performUpdateShutdown({
+      markQuitting: () => order.push("quitting"),
+      destroyTray: () => {
+        order.push("tray")
+        throw new Error("tray already destroyed")
+      },
+      destroyWindows: () => order.push("windows"),
+      releaseSingleInstanceLock: () => order.push("lock"),
+      exit: (code) => order.push(`exit:${code}`)
+    })
+    expect(order).toEqual(["quitting", "tray", "windows", "lock", "exit:0"])
+
+    const events: string[] = []
+    const live = {
+      isDestroyed: () => false,
+      removeAllListeners: (event: string) => events.push(`remove:${event}`),
+      destroy: () => events.push("destroy")
+    }
+    const gone = {
+      isDestroyed: () => true,
+      removeAllListeners: () => events.push("skip-remove"),
+      destroy: () => events.push("skip-destroy")
+    }
+    destroyWindowsForUpdate([gone, live])
+    expect(events).toEqual(["remove:close", "destroy"])
+
+    let destroyed = false
+    expect(destroyTrayForUpdate(null)).toBeNull()
+    expect(destroyTrayForUpdate({ isDestroyed: () => true, destroy: () => { destroyed = true } })).toBeNull()
+    expect(destroyed).toBe(false)
+    expect(destroyTrayForUpdate({ isDestroyed: () => false, destroy: () => { destroyed = true } })).toBeNull()
+    expect(destroyed).toBe(true)
+  })
+})
+
+function expectNoConsole(script: string) {
+  expect(script).not.toMatch(/\bfind(\.exe)?\b/i)
+  expect(script).not.toMatch(/\btasklist\b/i)
+  expect(script).not.toMatch(/\bcmd\.exe\b/i)
+  expect(script.toLowerCase()).not.toContain("goto")
+}
+
+function scriptOrder(script: string, parts: string[]): boolean {
+  let at = -1
+  for (const part of parts) {
+    const next = script.indexOf(part, at + 1)
+    if (next < 0) return false
+    at = next
+  }
+  return true
+}
+
+function fakeSpawn() {
+  const calls: Array<{ command: string; args: string[]; options: typeof HIDDEN_HELPER_OPTIONS }> = []
+  let unrefed = false
+  const spawn: HiddenHelperSpawn = (command, args, options) => {
+    calls.push({ command, args: [...args], options })
+    return { unref: () => { unrefed = true } }
+  }
+  return {
+    spawn,
+    calls,
+    get unrefed() {
+      return unrefed
+    }
+  }
+}
 
 describe("wiki data cache", () => {
   it("accepts schema 1 and rejects anything else", () => {
