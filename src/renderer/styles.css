@@ -683,7 +683,7 @@ mark { background: transparent; color: var(--copper); font-weight: 700; }
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  height: 28px;
+  height: 28px; /* OVERLAY_DRAG_BAR_HEIGHT */
   padding: 0 8px 0 10px;
   background: var(--bg-raise);
   border-bottom: 1px solid var(--line);

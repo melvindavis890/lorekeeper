@@ -164,6 +164,16 @@ export class Host {
     }
   }
 
+  /** Write settings now. Quit calls this so a move in the last second is not lost. */
+  flushSettings() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    if (this.closed || !this.settingsDirty) return
+    this.writeSettings()
+  }
+
   /** Remember one overlay after a move or resize. Invalid rects are ignored. */
   rememberOverlayBounds(panel: OverlayPanel, bounds: OverlayRect): boolean {
     const next = parseOverlayRect(bounds)
@@ -491,11 +501,7 @@ export class Host {
       },
       itemNote: this.itemNote,
       overlayLocked: this.settings.overlayLocked,
-      overlayOpacity: this.settings.overlayOpacity,
-      overlayBounds: {
-        dps: { ...this.settings.overlayBounds.dps },
-        buffs: { ...this.settings.overlayBounds.buffs }
-      }
+      overlayOpacity: this.settings.overlayOpacity
     }
   }
 
@@ -1937,18 +1943,22 @@ export class Host {
     if (this.saveTimer) return
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
-      if (!this.settingsDirty) return
-      if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
-      this.settings.observed = this.book.all()
-      this.settings.overlays = this.overlays
-      try {
-        writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
-        this.settingsDirty = false
-      } catch {
-        // The directory can disappear when a test tears the host down.
-      }
+      if (this.closed || !this.settingsDirty) return
+      this.writeSettings()
     }, 800)
     this.saveTimer.unref()
+  }
+
+  private writeSettings() {
+    if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
+    this.settings.observed = this.book.all()
+    this.settings.overlays = this.overlays
+    try {
+      writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
+      this.settingsDirty = false
+    } catch {
+      // The directory can disappear when a test tears the host down.
+    }
   }
 
   private finishIdle() {

@@ -31,8 +31,12 @@ export type OverlayPanel = "dps" | "buffs"
 
 export const OVERLAY_MIN_WIDTH = 240
 export const OVERLAY_MIN_HEIGHT = 180
-/** Pixels of the window that must sit on a display before we restore it. */
+/** Pixels of the drag bar that must sit on a display before we restore it. */
 export const OVERLAY_VISIBLE_MARGIN = 40
+/** Matches the overlay drag bar in styles.css. The bar has to be on screen to move the window. */
+export const OVERLAY_DRAG_BAR_HEIGHT = 28
+/** How much of that bar must still show vertically. */
+export const OVERLAY_DRAG_BAR_MIN_VISIBLE = 16
 export const OVERLAY_OPACITY_MIN = 0.35
 export const OVERLAY_OPACITY_MAX = 1
 export const DEFAULT_OVERLAY_OPACITY = 0.95
@@ -43,7 +47,7 @@ export const DEFAULT_OVERLAY_OPACITY = 0.95
  */
 export const DEFAULT_OVERLAY_BOUNDS: OverlayBounds = {
   dps: { x: 40, y: 40, width: 360, height: 320 },
-  buffs: { x: 360, y: 40, width: 320, height: 420 }
+  buffs: { x: 416, y: 40, width: 320, height: 420 }
 }
 
 export interface OverlayChrome {
@@ -98,9 +102,10 @@ export function parseOverlayBounds(input: unknown, fallback: OverlayBounds = DEF
 }
 
 /**
- * Restore `saved` when at least `margin` pixels of it still lie on a connected
- * display. Otherwise place `defaults` on the primary display. A saved position
- * is returned unchanged, including negative coordinates.
+ * Restore `saved` when its top drag bar still meets a connected display:
+ * at least `margin` pixels across, and at least {@link OVERLAY_DRAG_BAR_MIN_VISIBLE}
+ * pixels of the bar's height. Otherwise place `defaults` on the primary display.
+ * A saved position is returned unchanged, including negative coordinates.
  */
 export function resolveOverlayBounds(
   saved: OverlayRect | null | undefined,
@@ -151,8 +156,14 @@ function visibleOnAny(bounds: OverlayRect, displays: DeskDisplay[], margin: numb
 }
 
 function visibleOnDisplay(bounds: OverlayRect, workArea: DeskArea, margin: number): boolean {
-  const hit = intersectionSize(bounds, workArea)
-  return hit.width >= margin && hit.height >= margin
+  const strip: DeskArea = {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: Math.min(OVERLAY_DRAG_BAR_HEIGHT, Math.max(0, bounds.height))
+  }
+  const hit = intersectionSize(strip, workArea)
+  return hit.width >= margin && hit.height >= OVERLAY_DRAG_BAR_MIN_VISIBLE
 }
 
 function intersectionSize(a: DeskArea, b: DeskArea): { width: number; height: number } {

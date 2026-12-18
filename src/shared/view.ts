@@ -15,7 +15,6 @@ import type { RaidBoard } from "./raids"
 import type { SkyTestView } from "./sky"
 import type { UpdateStatus } from "./update"
 import type { AlertPlay, AlertRule, OverlayLook, RulePreviewState, SetupPreviewState } from "./alerts"
-import type { OverlayBounds } from "./overlayBounds"
 import type { SpeechPrefs } from "./speech"
 
 export const DEFAULT_LOG_DIR =
@@ -245,7 +244,6 @@ export interface Snapshot {
   overlayLocked: boolean
   /** 0.35–1. Applied with BrowserWindow.setOpacity. */
   overlayOpacity: number
-  overlayBounds: OverlayBounds
 }
 
 export type Command =

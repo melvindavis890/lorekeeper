@@ -43,6 +43,7 @@ let hoverName: string | null = null
 let tipX = 0
 let tipY = 0
 let rendering = false
+let overlayOpacityEngaged = false
 let tipLog = ""
 const tipCache = new Map<string, ItemNote>()
 
@@ -186,6 +187,7 @@ window.__summary = () => {
 }
 
 function render() {
+  if (rendering || overlayOpacityActive()) return
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
@@ -1420,12 +1422,19 @@ function overlayCard(s: Snapshot): HTMLElement {
   return card
 }
 
+function overlayOpacityActive(): boolean {
+  if (overlayOpacityEngaged) return true
+  const field = document.getElementById("overlay-opacity")
+  return field instanceof HTMLInputElement && document.activeElement === field
+}
+
 function overlayOpacityField(s: Snapshot): HTMLElement {
   const wrap = el("label", "stack")
   wrap.append(el("span", "muted", "Overlay opacity"))
   const row = el("div", "vol")
   const input = document.createElement("input")
   input.type = "range"
+  input.id = "overlay-opacity"
   input.min = "35"
   input.max = "100"
   input.step = "1"
@@ -1433,6 +1442,20 @@ function overlayOpacityField(s: Snapshot): HTMLElement {
   input.setAttribute("aria-label", "Overlay opacity")
   const pct = Math.round(s.overlayOpacity * 100)
   const num = el("span", "muted", `${pct}%`)
+  const hold = () => {
+    overlayOpacityEngaged = true
+  }
+  const release = () => {
+    overlayOpacityEngaged = false
+  }
+  input.addEventListener("pointerdown", hold)
+  input.addEventListener("focus", hold)
+  input.addEventListener("pointerup", release)
+  input.addEventListener("pointercancel", release)
+  input.addEventListener("blur", () => {
+    release()
+    queueMicrotask(() => render())
+  })
   input.addEventListener("input", () => {
     num.textContent = `${input.value}%`
   })

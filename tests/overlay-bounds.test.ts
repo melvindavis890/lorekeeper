@@ -7,6 +7,7 @@ import { readOverlayWindowSettings } from "../src/main/settingsFile"
 import {
   DEFAULT_OVERLAY_BOUNDS,
   DEFAULT_OVERLAY_OPACITY,
+  OVERLAY_DRAG_BAR_HEIGHT,
   clampOverlayOpacity,
   defaultOverlayPlacement,
   overlayChrome,
@@ -65,11 +66,36 @@ describe("overlay bounds across monitors", () => {
     expect(resolveOverlayBounds(saved, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
   })
 
-  it("requires the margin on both axes", () => {
-    const enough = rect(40, -280)
-    const short = rect(40, -281)
-    expect(resolveOverlayBounds(enough, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(enough)
-    expect(resolveOverlayBounds(short, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
+  it("keeps a drag bar that still shows 16px of its height and 40px across", () => {
+    const saved = rect(-320, -(OVERLAY_DRAG_BAR_HEIGHT - 16))
+    expect(resolveOverlayBounds(saved, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(saved)
+    expect(saved.y).toBeLessThan(0)
+  })
+
+  it("drops a drag bar that is one pixel short of a visible height", () => {
+    const saved = rect(40, -(OVERLAY_DRAG_BAR_HEIGHT - 15))
+    expect(resolveOverlayBounds(saved, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
+  })
+
+  it("drops a window whose body is on screen but whose drag bar is above the display", () => {
+    const saved = rect(40, -OVERLAY_DRAG_BAR_HEIGHT)
+    expect(saved.y + saved.height).toBeGreaterThan(40)
+    expect(resolveOverlayBounds(saved, [primary], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
+  })
+
+  it("drops a drag bar hidden under a top taskbar and restores onto the work area", () => {
+    const taskbar: DeskDisplay = { primary: true, workArea: { x: 0, y: 48, width: 1920, height: 1032 } }
+    const saved = rect(40, 0)
+    expect(resolveOverlayBounds(saved, [taskbar], DEFAULT_OVERLAY_BOUNDS.dps)).toEqual({
+      x: 40,
+      y: 88,
+      width: 360,
+      height: 320
+    })
+  })
+
+  it("places the buffs overlay beside DPS with a gap", () => {
+    expect(DEFAULT_OVERLAY_BOUNDS.buffs.x).toBe(DEFAULT_OVERLAY_BOUNDS.dps.x + DEFAULT_OVERLAY_BOUNDS.dps.width + 16)
   })
 
   it("does not shrink a saved window that already covers a display", () => {
@@ -81,7 +107,7 @@ describe("overlay bounds across monitors", () => {
     const displays: DeskDisplay[] = [{ primary: true, workArea: { x: -1920, y: 0, width: 1920, height: 1080 } }]
     expect(defaultOverlayPlacement(displays)).toEqual({
       dps: { x: -1880, y: 40, width: 360, height: 320 },
-      buffs: { x: -1560, y: 40, width: 320, height: 420 }
+      buffs: { x: -1504, y: 40, width: 320, height: 420 }
     })
     const parked = rect(-1800, 80)
     expect(resolveOverlayBounds(parked, displays, DEFAULT_OVERLAY_BOUNDS.dps)).toEqual(parked)
@@ -196,13 +222,13 @@ describe("overlay host commands", () => {
     expect(loaded.overlayLocked).toBe(true)
     expect(host.overlayLocked).toBe(true)
     expect(loaded.overlayOpacity).toBe(1)
-    expect(loaded.overlayBounds.dps).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
-    expect(loaded.overlayBounds.buffs).toEqual({ x: -1800, y: 80, width: 360, height: 320 })
+    expect(host.overlayBounds.dps).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
+    expect(host.overlayBounds.buffs).toEqual({ x: -1800, y: 80, width: 360, height: 320 })
 
     const unlocked = await host.command({ type: "overlay-lock", locked: false })
     expect(unlocked.overlayLocked).toBe(false)
     expect(unlocked.overlayOpacity).toBe(1)
-    expect(unlocked.overlayBounds.buffs.x).toBe(-1800)
+    expect(host.overlayBounds.buffs.x).toBe(-1800)
     expect(host.overlayLocked).toBe(false)
 
     const tooLow = await host.command({ type: "overlay-opacity", opacity: 0.1 })
@@ -212,15 +238,15 @@ describe("overlay host commands", () => {
     const faded = await host.command({ type: "overlay-opacity", opacity: 0.4 })
     expect(faded.overlayOpacity).toBe(0.4)
     expect(faded.overlayLocked).toBe(false)
-    expect(faded.overlayBounds.buffs).toEqual({ x: -1800, y: 80, width: 360, height: 320 })
+    expect(host.overlayBounds.buffs).toEqual({ x: -1800, y: 80, width: 360, height: 320 })
 
     expect(host.rememberOverlayBounds("dps", { x: 1, y: 1, width: 10, height: 10 })).toBe(false)
     expect(host.overlayBounds.dps).toEqual(DEFAULT_OVERLAY_BOUNDS.dps)
     expect(host.rememberOverlayBounds("dps", { x: -1500, y: 60, width: 280, height: 200 })).toBe(true)
-    expect(host.snapshot().overlayBounds.dps).toEqual({ x: -1500, y: 60, width: 280, height: 200 })
+    expect(host.overlayBounds.dps).toEqual({ x: -1500, y: 60, width: 280, height: 200 })
 
     const reset = await host.command({ type: "reset-overlays" })
-    expect(reset.overlayBounds).toEqual(DEFAULT_OVERLAY_BOUNDS)
+    expect(host.overlayBounds).toEqual(DEFAULT_OVERLAY_BOUNDS)
     expect(reset.overlayOpacity).toBe(0.4)
     expect(reset.overlayLocked).toBe(false)
     expect(host.overlayBounds).toEqual(DEFAULT_OVERLAY_BOUNDS)
@@ -251,7 +277,22 @@ describe("overlay host commands", () => {
     const snap = host.snapshot()
     expect(snap.overlayLocked).toBe(false)
     expect(snap.overlayOpacity).toBe(0.95)
-    expect(snap.overlayBounds).toEqual(DEFAULT_OVERLAY_BOUNDS)
+    expect(host.overlayBounds).toEqual(DEFAULT_OVERLAY_BOUNDS)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("writes a pending settings change as soon as it is flushed", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-overlay-flush-"))
+    const user = path.join(dir, "user")
+    const file = path.join(user, "settings.json")
+    const host = new Host({ userData: user, dataDir: path.resolve("data"), network: false })
+    await host.command({ type: "overlay-opacity", opacity: 0.5 })
+    expect(host.rememberOverlayBounds("buffs", { x: 416, y: 80, width: 320, height: 420 })).toBe(true)
+    host.flushSettings()
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { overlayOpacity: number; overlayBounds: typeof DEFAULT_OVERLAY_BOUNDS }
+    expect(saved.overlayOpacity).toBe(0.5)
+    expect(saved.overlayBounds.buffs).toEqual({ x: 416, y: 80, width: 320, height: 420 })
     host.close()
     rmSync(dir, { recursive: true, force: true })
   })

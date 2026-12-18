@@ -229,7 +229,9 @@ app.whenReady().then(async () => {
   })
   app.on("before-quit", () => {
     quitting = true
+    flushPendingOverlayBounds()
     closeOverlayWindows()
+    host.flushSettings()
   })
   installTray(host, main, setOverlaysOpen, { lock: setOverlayLocked, reset: resetOverlayPositions })
   if (frameBenchSeconds > 0 && benchOut) {
@@ -430,6 +432,9 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
     minWidth: OVERLAY_MIN_WIDTH,
     minHeight: OVERLAY_MIN_HEIGHT,
     frame: false,
+    maximizable: false,
+    fullscreenable: false,
+    minimizable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: !host.overlayLocked,
@@ -455,24 +460,36 @@ function applyOverlayWindow(win: BrowserWindow, host: Host) {
   win.setOpacity(chrome.opacity)
 }
 
+const pendingBoundSaves: Array<() => void> = []
+
 function watchOverlayBounds(win: BrowserWindow, panel: OverlayPanel, host: Host) {
   let timer: ReturnType<typeof setTimeout> | null = null
+  const saveNow = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (win.isDestroyed() || win.isMinimized() || win.isMaximized()) return
+    host.rememberOverlayBounds(panel, win.getNormalBounds())
+  }
   const schedule = () => {
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      if (win.isDestroyed()) return
-      host.rememberOverlayBounds(panel, win.getBounds())
-    }, BOUNDS_DEBOUNCE_MS)
+    timer = setTimeout(saveNow, BOUNDS_DEBOUNCE_MS)
   }
+  pendingBoundSaves.push(saveNow)
   win.on("move", schedule)
   win.on("moved", schedule)
   win.on("resize", schedule)
   win.on("resized", schedule)
+  win.on("close", saveNow)
   win.on("closed", () => {
     if (timer) clearTimeout(timer)
     timer = null
+    const index = pendingBoundSaves.indexOf(saveNow)
+    if (index >= 0) pendingBoundSaves.splice(index, 1)
   })
+}
+
+function flushPendingOverlayBounds() {
+  for (const save of [...pendingBoundSaves]) save()
 }
 
 function connectedDisplays(): DeskDisplay[] {
