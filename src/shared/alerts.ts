@@ -576,13 +576,30 @@ function coerceTrigger(input: unknown): AlertTrigger | null {
   }
 }
 
-function compile(pattern: string): RegExp | null {
-  if (!pattern || pattern.length > 240) return null
-  try {
-    return new RegExp(pattern, "i")
-  } catch {
-    return null
+const compiledPatterns = new Map<string, RegExp | null>()
+const COMPILED_CAP = 64
+
+/** Compiled once per pattern. Alert checks run on every log line. */
+export function compileAlertPattern(pattern: string): RegExp | null {
+  if (compiledPatterns.has(pattern)) return compiledPatterns.get(pattern) ?? null
+  let compiled: RegExp | null = null
+  if (pattern && pattern.length <= 240) {
+    try {
+      compiled = new RegExp(pattern, "i")
+    } catch {
+      compiled = null
+    }
   }
+  if (compiledPatterns.size >= COMPILED_CAP) {
+    const oldest = compiledPatterns.keys().next().value
+    if (oldest !== undefined) compiledPatterns.delete(oldest)
+  }
+  compiledPatterns.set(pattern, compiled)
+  return compiled
+}
+
+function compile(pattern: string): RegExp | null {
+  return compileAlertPattern(pattern)
 }
 
 function rule(input: Omit<AlertRule, "voice" | "rate"> & { voice?: string | null; rate?: number | null }): AlertRule {

@@ -18,17 +18,33 @@ import { filterSky, sortSky } from "../shared/sky"
 import { CLASSES } from "../shared/spells"
 import { slainNameCount } from "../shared/raids"
 import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
+import { createReportGuard } from "../shared/reportGuard"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
+  arrowMovesSection,
+  blurCatchesUp,
+  focusZoneOf,
+  pointerReleaseRenders,
+  SELECT_OPEN_MS,
+  focusCatchSchedule,
+  noteFocusOut,
+  noteLiveRedraw,
+  notePointerDown,
+  notePointerUp,
+  noteSelectFlush,
+  stepSelectUi,
+  type PointerCatch,
+  type SelectUi,
   moveSectionId,
   navOrder,
   setCharacterSwitcher,
   shortcutSectionId,
   type Section
 } from "./sections"
-import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
+import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "./renderHold"
+import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
@@ -86,19 +102,97 @@ let tipY = 0
 let rendering = false
 let overlayOpacityEngaged = false
 let tipLog = ""
+let pointerDrag = false
+let selectUi: SelectUi = { open: false, pending: false }
+let selectTimer: ReturnType<typeof setTimeout> | null = null
+let pointerCatch: PointerCatch = { pointerDown: false, afterPointer: false }
+
+function clearSelectTimer() {
+  if (!selectTimer) return
+  clearTimeout(selectTimer)
+  selectTimer = null
+}
+
+function armSelectTimer() {
+  clearSelectTimer()
+  selectTimer = setTimeout(() => {
+    selectTimer = null
+    applySelect({ type: "timeout" })
+  }, SELECT_OPEN_MS)
+}
+
+function applySelect(event: Parameters<typeof stepSelectUi>[1]) {
+  const next = stepSelectUi(selectUi, event)
+  selectUi = next.state
+  if (next.armTimer) armSelectTimer()
+  else if (!next.state.open) clearSelectTimer()
+  if (!next.flush) return
+  const caught = noteSelectFlush(pointerCatch, true)
+  pointerCatch = caught.state
+  if (caught.redraw === "now") render(false)
+}
+let rememberedVlogScroll = 0
+const openFolds = new Set<string>()
 const tipCache = new Map<string, ItemNote>()
+let tipTimer: ReturnType<typeof setTimeout> | null = null
 
 const api = window.lorekeeper
+const reportRendererError = createReportGuard((message) => {
+  void api?.command({ type: "crash-note", message })
+})
 
 window.addEventListener("error", (event) => {
   const message = event.error instanceof Error ? event.error.stack || event.error.message : event.message
-  void api?.command({ type: "crash-note", message: message || "renderer error" })
+  reportRendererError(message || "renderer error")
 })
 window.addEventListener("unhandledrejection", (event) => {
   const reason = event.reason
   const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
-  void api?.command({ type: "crash-note", message })
+  reportRendererError(message)
 })
+window.addEventListener("pointerdown", (event) => {
+  pointerCatch = notePointerDown(pointerCatch)
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.closest("input[type='range'], canvas.timeline")) pointerDrag = true
+  applySelect({ type: "pointerdown", tag: target.tagName })
+})
+window.addEventListener("change", (event) => {
+  const target = event.target
+  if (target instanceof HTMLSelectElement) applySelect({ type: "change", tag: "SELECT" })
+})
+window.addEventListener("pointermove", () => {
+  if (!selectUi.open) return
+  applySelect({ type: "pointermove" })
+})
+window.addEventListener("pointerup", () => finishPointer())
+window.addEventListener("pointercancel", () => finishPointer())
+window.addEventListener("focusout", (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.tagName === "SELECT") applySelect({ type: "focusout", tag: "SELECT" })
+  if (rendering) return
+  const type = target instanceof HTMLInputElement ? target.type : undefined
+  const caught = noteFocusOut(pointerCatch, blurCatchesUp(target.tagName, type))
+  pointerCatch = caught.state
+  if (focusCatchSchedule(caught.redraw) === "timeout") {
+    setTimeout(() => {
+      if (!rendering) render(false)
+    }, 0)
+  }
+})
+
+function finishPointer() {
+  const dragged = pointerDrag || timelineDragActive()
+  pointerDrag = false
+  const released = notePointerUp(pointerCatch)
+  pointerCatch = released.state
+  if (released.redraw === "after-click") {
+    setTimeout(() => render(false), 0)
+    return
+  }
+  if (pointerReleaseRenders(dragged)) render(false)
+}
 api?.onSnapshot((next) => {
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
@@ -112,7 +206,14 @@ api?.onSnapshot((next) => {
   }
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
-  render()
+  render(true)
+})
+api?.onAlerts?.((pulse) => {
+  playPending({
+    alertTick: pulse.alertTick,
+    alertQueue: pulse.alertQueue,
+    speech: pulse.speech ?? snap?.speech ?? { voice: "", rate: 1, pitch: 1 }
+  })
 })
 void api?.command({ type: "snapshot" })
 
@@ -149,12 +250,15 @@ window.__queueSetupImport = (text: string) => {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (isTypingTarget(event.target)) return
-  if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+  const zone = focusZoneOf(event.target)
+  const tag = event.target instanceof HTMLElement ? event.target.tagName : ""
+  applySelect({ type: "keydown", tag, key: event.key, altKey: event.altKey })
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
     return
   }
+  if (zone === "typing" || zone === "editable") return
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
     const id = shortcutSectionId(event.key)
     if (!id) return
@@ -187,13 +291,10 @@ window.__hoverItem = async (name: string) => {
     tipX = 48
     tipY = 220
   }
-  const next = await api?.command({ type: "lookup-item", name })
-  if (next) {
-    snap = next
-    if (next.itemNote) rememberNote(next.itemNote)
-  }
+  await requestItemTip(name)
   render()
-  return Boolean(snap?.itemNote && !snap.itemNote.missing)
+  const note = tipCache.get(normalizeItemName(name))
+  return Boolean(note && !note.missing)
 }
 
 window.__hideTip = () => {
@@ -227,18 +328,23 @@ window.__summary = () => {
   }
 }
 
-function render() {
+function render(fromSnapshot = false) {
   if (rendering || overlayOpacityActive()) return
+  if (fromSnapshot) {
+    const held = stepSelectUi(selectUi, { type: "snapshot" })
+    selectUi = held.state
+    if (selectUi.open || pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement))) return
+    const live = noteLiveRedraw(pointerCatch)
+    pointerCatch = live.state
+    if (!live.paint) return
+  }
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
   const active = document.activeElement
   const focus = active instanceof HTMLElement ? active.id : ""
-  let selection: { start: number; end: number } | null = null
-  if ((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.id) {
-    selection = { start: active.selectionStart ?? 0, end: active.selectionEnd ?? 0 }
-  }
+  const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
   root.replaceChildren(shell())
@@ -262,13 +368,14 @@ function render() {
     const field = document.getElementById(focus)
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
       field.focus()
-      if (selection) {
-        const start = Math.min(selection.start, field.value.length)
-        const end = Math.min(selection.end, field.value.length)
-        try {
-          field.setSelectionRange(start, end)
-        } catch {
-          // Number inputs do not take a selection range.
+      if (caret) {
+        const next = caretWithin(caret, field.value.length)
+        if (next) {
+          try {
+            field.setSelectionRange(next.start, next.end)
+          } catch {
+            // Number inputs do not take a selection range.
+          }
         }
       }
     } else if (field instanceof HTMLSelectElement || field instanceof HTMLButtonElement) {
@@ -276,6 +383,12 @@ function render() {
     }
   }
   paintTip()
+}
+
+function caretOf(active: Element | null): { start: number; end: number } | null {
+  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return null
+  if (active.selectionStart == null || active.selectionEnd == null) return null
+  return { start: active.selectionStart, end: active.selectionEnd }
 }
 
 function shell(): HTMLElement {
@@ -491,12 +604,6 @@ function setSidebarCollapsed(collapsed: boolean) {
   render()
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
-}
-
 function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
@@ -689,7 +796,9 @@ function eventLog(detail: Snapshot["meter"]): HTMLElement {
   card.append(mountVirtualList(lines.map((line) => ({
     text: line.raw,
     tag: line.who
-  })), askAlert, 320))
+  })), askAlert, 320, nextVlogScroll(rememberedVlogScroll, lines.length * 28), (top) => {
+    rememberedVlogScroll = top
+  }))
   return card
 }
 
@@ -726,7 +835,7 @@ function procs(s: Snapshot): HTMLElement {
     if (proc.note) source.append(infoButton(proc.note))
     if (proc.trigger || proc.note) card.append(source)
     if (proc.editable) {
-      const edit = el("details", "fold")
+      const edit = fold(`proc:${proc.name}`)
       edit.append(el("summary", "", "Edit"))
       edit.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
       card.append(edit)
@@ -740,7 +849,9 @@ function procs(s: Snapshot): HTMLElement {
 
 function procEditor(name: string, source: string, trigger: string, note: string, types: string[]): HTMLElement {
   const form = el("div", "stack")
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
   const type = document.createElement("select")
+  type.id = `proc-type-${slug}`
   for (const kind of types) {
     const option = document.createElement("option")
     option.value = kind
@@ -749,9 +860,11 @@ function procEditor(name: string, source: string, trigger: string, note: string,
     type.append(option)
   }
   const trig = document.createElement("input")
+  trig.id = `proc-trigger-${slug}`
   trig.value = trigger
   trig.placeholder = "Trigger, if you know it"
   const text = document.createElement("textarea")
+  text.id = `proc-note-${slug}`
   text.value = note
   const save = button("Save this proc", () => {
     send({ type: "set-proc", name, sourceType: type.value, trigger: trig.value, note: text.value })
@@ -776,19 +889,19 @@ function leveling(s: Snapshot): HTMLElement {
   wrap.append(controls)
   const load = s.leveling.loadout
   wrap.append(buffCard("Recommended loadout", load.recommended))
-  const soon = el("details", "fold")
+  const soon = fold("level-upgrades")
   soon.append(el("summary", "", `Upgrades coming${s.leveling.upgrades.length ? ` (${s.leveling.upgrades.length})` : ""}`))
   if (!s.leveling.upgrades.length) soon.append(el("p", "muted", "No better buff enters the loadout in the next five levels."))
   for (const buff of s.leveling.upgrades) soon.append(buffRow(buff))
   wrap.append(soon)
-  const unknown = el("details", "fold")
+  const unknown = fold("level-unknown")
   unknown.append(el("summary", "", `Stacking unknown${load.stackingUnknown.length ? ` (${load.stackingUnknown.length})` : ""}`))
   if (!load.stackingUnknown.length) unknown.append(el("p", "muted", "Every listed buff has a stacking line."))
   for (const buff of load.stackingUnknown) unknown.append(buffRow(buff))
   wrap.append(unknown)
   const extra = [...load.shortDuration, ...load.healOverTime, ...load.petBuffs]
   if (extra.length) {
-    const other = el("details", "fold")
+    const other = fold("level-extra")
     other.append(el("summary", "", `Short buffs, heals, and pets (${extra.length})`))
     for (const buff of extra) other.append(buffRow(buff))
     wrap.append(other)
@@ -1132,8 +1245,8 @@ function wornSection(slots: WornSlotView[], q: string): HTMLElement {
     if (slot.item && (!q || self)) cell.append(gearName(slot.item, invQuery))
     else if (!slot.item) cell.append(el("p", "faint", "Empty"))
     if (sockets.length) {
-      const more = el("details", "sockets")
-      if (q) more.setAttribute("open", "")
+      const more = fold(`sockets:${slot.label}`, "sockets")
+      if (q) more.open = true
       more.append(el("summary", "", sockets.length === 1 ? "1 socket" : `${sockets.length} sockets`))
       for (const socket of sockets) {
         const line = el("p", "socket")
@@ -1189,8 +1302,8 @@ function otherSection(groups: ContainerView[], q: string): HTMLElement {
     if (!list.length) continue
     const matched = list.filter((group) => groupHas(group, q))
     if (q && !matched.length) continue
-    const block = el("details", "fold")
-    if (q) block.setAttribute("open", "")
+    const block = fold(`inv-other:${name}`)
+    if (q) block.open = true
     const count = list.reduce((n, group) => n + (group.container ? 1 : 0) + group.items.length + group.items.reduce((m, item) => m + item.sockets.length, 0), 0)
     block.append(el("summary", "", `${name} · ${formatNumber(count)}`))
     for (const group of (q ? matched : list)) {
@@ -1557,6 +1670,7 @@ function settings(s: Snapshot): HTMLElement {
   })
   play.append(picks)
   const level = document.createElement("input")
+  level.id = "level-override"
   level.type = "number"
   level.min = "1"
   level.max = "55"
@@ -1565,6 +1679,7 @@ function settings(s: Snapshot): HTMLElement {
   level.addEventListener("change", () => send({ type: "set-level", level: level.value ? Number(level.value) : null }))
   play.append(level)
   const scribed = document.createElement("select")
+  scribed.id = "scribed-spells"
   for (const [value, label] of [
     ["unknown", "Scribed spells after Reincarnation: unknown"],
     ["kept", "Assume scribed spells are kept"],
@@ -1580,6 +1695,7 @@ function settings(s: Snapshot): HTMLElement {
   play.append(scribed)
   play.append(el("p", "faint", s.spellbooks.length ? `Spellbook files: ${s.spellbooks.join(", ")}` : "No spellbook export found. A file named Char_server-CLASS-Spellbook.txt is read when it is there."))
   const warn = document.createElement("input")
+  warn.id = "buff-warn"
   warn.type = "number"
   warn.min = "5"
   warn.max = "120"
@@ -1590,7 +1706,7 @@ function settings(s: Snapshot): HTMLElement {
   play.append(el("p", "faint", "Changing a class below switches to a manual override."))
   const about = el("section", "card stack")
   about.append(el("p", "kicker", "About"))
-  const notes = el("details", "fold")
+  const notes = fold("about-counts")
   notes.append(el("summary", "", "How the numbers are counted"))
   notes.append(el("p", "", "The headline is the fight that is open, or the last fight when the log is finished. Session DPS uses only time spent in fights. Experience is what this log has gained, shown as a percent of a level or as levels."))
   notes.append(el("p", "", "Classes come from a /who row for this character, then from spells cast and the spellbook. An invocation such as Inversion is not a class."))
@@ -1616,6 +1732,7 @@ function overlayCard(s: Snapshot): HTMLElement {
   lock.className = "row"
   const box = document.createElement("input")
   box.type = "checkbox"
+  box.id = "overlay-lock"
   box.checked = s.overlayLocked
   box.addEventListener("change", () => send({ type: "overlay-lock", locked: box.checked }))
   lock.append(box, document.createTextNode(" Lock overlays (click-through)"))
@@ -1681,6 +1798,7 @@ function updateCard(s: Snapshot): HTMLElement {
   const tray = document.createElement("label")
   tray.className = "row"
   const trayBox = document.createElement("input")
+  trayBox.id = "minimize-to-tray"
   trayBox.type = "checkbox"
   trayBox.checked = s.minimizeToTray
   trayBox.addEventListener("change", () => send({ type: "set-minimize-to-tray", on: trayBox.checked }))
@@ -1901,6 +2019,17 @@ function button(text: string, onClick: () => void, kind = ""): HTMLButtonElement
   return node
 }
 
+function fold(id: string, className = "fold"): HTMLDetailsElement {
+  const node = el("details", className) as HTMLDetailsElement
+  node.dataset.fold = id
+  node.open = foldIsOpen(id, [...openFolds])
+  node.addEventListener("toggle", () => {
+    if (node.open) openFolds.add(id)
+    else openFolds.delete(id)
+  })
+  return node
+}
+
 function el(tagName: string, className?: string, text?: string): HTMLElement {
   const node = document.createElement(tagName)
   if (className) node.className = className
@@ -1943,7 +2072,7 @@ function chartCard(s: Snapshot): HTMLElement {
   if (s.charts.aa.length < 2) card.append(el("p", "muted", "Ability point lines draw a chart once two of them are in the log."))
   if (s.charts.listCount) card.append(el("p", "faint", `The wiki lists ${formatNumber(s.charts.listCount)} abilities. The log records points gained and spent, not which abilities you own.`))
   if (s.charts.notes.length) {
-    const notes = el("details", "fold")
+    const notes = fold("aa-notes")
     notes.append(el("summary", "", "AA notes from the wiki"))
     for (const line of s.charts.notes) notes.append(el("p", "faint", line))
     card.append(notes)
@@ -2263,10 +2392,28 @@ function openItemTip(name: string, x: number, y: number) {
     paintTip()
     return
   }
-  void api?.command({ type: "lookup-item", name })
+  if (tipTimer) clearTimeout(tipTimer)
+  tipTimer = setTimeout(() => {
+    tipTimer = null
+    if (hoverName !== name) return
+    void requestItemTip(name)
+  }, ITEM_HOVER_MS)
+}
+
+async function requestItemTip(name: string) {
+  const note = api?.lookupItem
+    ? await api.lookupItem(name)
+    : (await api?.command({ type: "lookup-item", name }))?.itemNote ?? null
+  if (!note || hoverName !== name) return
+  rememberNote(note)
+  paintTip()
 }
 
 function closeItemTip() {
+  if (tipTimer) {
+    clearTimeout(tipTimer)
+    tipTimer = null
+  }
   if (rendering) return
   hoverName = null
   document.getElementById("item-tip")?.remove()
@@ -2327,7 +2474,9 @@ declare global {
     lorekeeper?: {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+      onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
+      lookupItem?: (name: string) => Promise<ItemNote | null>
     }
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void

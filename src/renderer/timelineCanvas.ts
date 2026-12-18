@@ -1,5 +1,11 @@
 import type { TimelineMark } from "../shared/fold"
-import { fitWindow, groupLanes, hitRadius, panWindow, zoomWindow } from "../shared/timeline"
+import { fitWindow, formatTimelineClock, groupLanes, hitRadius, panWindow, zoomWindow } from "../shared/timeline"
+
+let dragging = false
+
+export function timelineDragActive(): boolean {
+  return dragging
+}
 
 let saved: { start: number; end: number } | null = null
 let savedKey = ""
@@ -132,6 +138,7 @@ export function mountFightTimeline(marks: TimelineMark[], empty: string): HTMLEl
   canvas.addEventListener("pointerdown", (ev) => {
     const view = windowOf()
     drag = { x: ev.clientX, start: view.start, end: view.end }
+    dragging = true
     canvas.setPointerCapture(ev.pointerId)
   })
   canvas.addEventListener("pointermove", (ev) => {
@@ -175,6 +182,11 @@ export function mountFightTimeline(marks: TimelineMark[], empty: string): HTMLEl
   })
   canvas.addEventListener("pointerup", () => {
     drag = null
+    dragging = false
+  })
+  canvas.addEventListener("pointercancel", () => {
+    drag = null
+    dragging = false
   })
   canvas.addEventListener("pointerleave", () => {
     if (!drag) tip.hidden = true
@@ -185,12 +197,7 @@ export function mountFightTimeline(marks: TimelineMark[], empty: string): HTMLEl
 }
 
 function clock(t: number): string {
-  const d = new Date(t)
-  if (Number.isNaN(d.getTime())) return ""
-  const hh = String(d.getUTCHours()).padStart(2, "0")
-  const mm = String(d.getUTCMinutes()).padStart(2, "0")
-  const ss = String(d.getUTCSeconds()).padStart(2, "0")
-  return `${hh}:${mm}:${ss}`
+  return formatTimelineClock(t)
 }
 
 function short(name: string): string {

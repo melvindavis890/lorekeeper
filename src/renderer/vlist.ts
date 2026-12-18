@@ -37,7 +37,21 @@ export function openAlertMenu(x: number, y: number, onPick: () => void) {
   setTimeout(() => document.addEventListener("mousedown", closer), 0)
 }
 
-export function mountVirtualList(rows: LogRow[], onAlert: (text: string) => void, height = 320): HTMLElement {
+/** Spacer height is known before scrollTop is restored, or the browser clamps it to 0. */
+export function orderedVirtualScroll(contentHeight: number, viewHeight: number, requested: number): { spacerHeight: number; scrollTop: number } {
+  const spacerHeight = Math.max(0, contentHeight)
+  const max = Math.max(0, spacerHeight - Math.max(0, viewHeight))
+  const scrollTop = requested > 0 ? Math.min(requested, max) : 0
+  return { spacerHeight, scrollTop }
+}
+
+export function mountVirtualList(
+  rows: LogRow[],
+  onAlert: (text: string) => void,
+  height = 320,
+  initialScroll = 0,
+  onScroll?: (top: number) => void
+): HTMLElement {
   const scroller = document.createElement("div")
   scroller.className = "vlog"
   scroller.style.height = `${height}px`
@@ -56,8 +70,16 @@ export function mountVirtualList(rows: LogRow[], onAlert: (text: string) => void
     windowEl.replaceChildren()
     for (let i = start; i < end; i++) windowEl.append(rowView(rows[i], onAlert))
   }
-  scroller.addEventListener("scroll", paint)
-  requestAnimationFrame(paint)
+  scroller.addEventListener("scroll", () => {
+    onScroll?.(scroller.scrollTop)
+    paint()
+  })
+  requestAnimationFrame(() => {
+    const placed = orderedVirtualScroll(rows.length * ROW, scroller.clientHeight || height, initialScroll)
+    spacer.style.height = `${placed.spacerHeight}px`
+    scroller.scrollTop = placed.scrollTop
+    paint()
+  })
   return scroller
 }
 

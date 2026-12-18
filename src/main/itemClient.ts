@@ -7,11 +7,11 @@ export class ItemClient {
   private worker: Worker | null = null
   private ready: Promise<void> = Promise.resolve()
   private seq = 0
-  private pending = new Map<number, (note: ItemNote) => void>()
+  private pending = new Map<number, { resolve: (note: ItemNote) => void; reject: (err: Error) => void }>()
   private failed = false
   private book = new ItemUseBook()
 
-  constructor(private file: string) {}
+  constructor(private file: string, private workerPath: string | null = null) {}
 
   /** Parse off the main thread when a worker is available. */
   warmup(): Promise<void> {
@@ -26,7 +26,8 @@ export class ItemClient {
         await this.ready
         return await this.ask(name)
       } catch {
-        this.failed = true
+        // A dead worker should respawn on the next lookup. A live worker that failed stays down.
+        if (this.worker) this.failed = true
       }
     }
     return this.lookupLocal(name)
@@ -35,13 +36,21 @@ export class ItemClient {
   close() {
     const worker = this.worker
     this.worker = null
+    this.failPending(new Error("item worker closed"))
+    // The worker's exit rejects the startup promise. Swallow it so close is quiet.
+    void this.ready.catch(() => undefined)
     void worker?.terminate()
+  }
+
+  private failPending(err: Error) {
+    const waiters = [...this.pending.values()]
     this.pending.clear()
+    for (const waiter of waiters) waiter.reject(err)
   }
 
   private ensureWorker() {
     if (this.worker || this.failed) return
-    const script = workerScript()
+    const script = this.workerPath || workerScript()
     const modulePath = itemModule()
     if (!script || !modulePath || !existsSync(this.file)) {
       this.failed = true
@@ -51,23 +60,44 @@ export class ItemClient {
       const worker = new Worker(script, { workerData: { file: this.file, modulePath } })
       this.worker = worker
       this.ready = new Promise((resolve, reject) => {
+        let settled = false
+        const settleReject = (err: Error) => {
+          if (settled) return
+          settled = true
+          reject(err)
+        }
+        const fail = (err: Error) => {
+          this.failed = true
+          if (this.worker === worker) this.worker = null
+          this.failPending(err)
+          settleReject(err)
+        }
         const onMessage = (msg: { type?: string; id?: number; note?: ItemNote }) => {
           if (msg?.type === "ready") {
-            resolve()
+            if (!settled) {
+              settled = true
+              resolve()
+            }
             return
           }
           if (msg?.type === "note" && typeof msg.id === "number" && msg.note) {
             const done = this.pending.get(msg.id)
             if (done) {
               this.pending.delete(msg.id)
-              done(msg.note)
+              done.resolve(msg.note)
             }
           }
         }
         worker.on("message", onMessage)
-        worker.once("error", (err) => {
-          this.failed = true
-          reject(err)
+        worker.on("error", (err) => fail(err instanceof Error ? err : new Error(String(err))))
+        worker.on("exit", (code) => {
+          if (this.worker === worker) this.worker = null
+          if (code === 0 && this.pending.size === 0) {
+            this.failed = false
+            settleReject(new Error(`item worker exited (${code})`))
+            return
+          }
+          fail(new Error(`item worker exited (${code})`))
         })
       })
     } catch {
@@ -79,9 +109,14 @@ export class ItemClient {
     const worker = this.worker
     if (!worker) return Promise.reject(new Error("no item worker"))
     const id = ++this.seq
-    return new Promise((resolve) => {
-      this.pending.set(id, resolve)
-      worker.postMessage({ type: "lookup", id, name })
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      try {
+        worker.postMessage({ type: "lookup", id, name })
+      } catch (err) {
+        this.pending.delete(id)
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
     })
   }
 

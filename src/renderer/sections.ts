@@ -61,6 +61,178 @@ export function shortcutSectionId(key: string, sections: Section[] = SECTIONS): 
   return main[index]?.id ?? null
 }
 
+export type FocusZone = "page" | "typing" | "button" | "scrollable" | "editable" | "control"
+
+/** Arrow keys change sections on the page, including the sidebar section buttons. */
+export function arrowMovesSection(key: string, zone: FocusZone): boolean {
+  if (key !== "ArrowUp" && key !== "ArrowDown") return false
+  return zone === "page"
+}
+
+/**
+ * Live snapshots pause while a text, search, or number field is being edited.
+ * A focused select does not pause them; only an open menu does.
+ */
+export function holdsTyping(tag: string, type?: string): boolean {
+  if (tag === "TEXTAREA") return true
+  if (tag !== "INPUT") return false
+  const kind = (type || "text").toLowerCase()
+  return kind === "text" || kind === "search" || kind === "number"
+}
+
+/** Select, range, and checkbox keep their own arrow keys. They are not the page. */
+export function isArrowControl(tag: string, type?: string): boolean {
+  if (tag === "SELECT") return true
+  if (tag !== "INPUT") return false
+  const kind = (type || "").toLowerCase()
+  return kind === "range" || kind === "checkbox"
+}
+
+export interface SelectUi {
+  open: boolean
+  pending: boolean
+}
+
+export type SelectEvent =
+  | { type: "pointerdown"; tag: string }
+  | { type: "keydown"; tag: string; key: string; altKey?: boolean }
+  | { type: "pointermove" }
+  | { type: "change"; tag: string }
+  | { type: "blur"; tag: string }
+  | { type: "focusout"; tag: string }
+  | { type: "timeout" }
+  | { type: "snapshot" }
+
+/** A silent Escape still releases the hold after the pointer has been still this long. */
+export const SELECT_OPEN_MS = 2500
+
+/** Space, F4, and Alt+Arrow open a native select menu. */
+export function opensSelectMenu(key: string, altKey = false): boolean {
+  if (key === " " || key === "Spacebar" || key === "F4") return true
+  return altKey && (key === "ArrowDown" || key === "ArrowUp")
+}
+
+/**
+ * An open menu holds live redraws. Choosing a value, leaving the control,
+ * any later key, or any pointer press closes it and flushes a skipped snapshot.
+ * Moving the pointer does not close it; it only restarts the safety timer.
+ */
+export function stepSelectUi(state: SelectUi, event: SelectEvent): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  const keep = { state, flush: false, armTimer: false }
+  if (event.type === "snapshot") {
+    if (!state.open) return keep
+    return { state: { open: true, pending: true }, flush: false, armTimer: false }
+  }
+  if (event.type === "pointerdown") {
+    if (state.open) return closeSelect(state)
+    if (event.tag === "SELECT") return openSelect(state)
+    return keep
+  }
+  if (event.type === "keydown" && event.tag === "SELECT" && opensSelectMenu(event.key, event.altKey)) {
+    return openSelect(state)
+  }
+  if (event.type === "keydown" && state.open) return closeSelect(state)
+  if (event.type === "pointermove" && state.open) {
+    return { state, flush: false, armTimer: true }
+  }
+  if (event.type === "timeout" && state.open) return closeSelect(state)
+  const closes =
+    (event.type === "change" || event.type === "blur" || event.type === "focusout") && event.tag === "SELECT"
+  if (closes && state.open) return closeSelect(state)
+  return keep
+}
+
+function openSelect(state: SelectUi): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  return { state: { open: true, pending: state.pending }, flush: false, armTimer: true }
+}
+
+function closeSelect(state: SelectUi): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  return { state: { open: false, pending: false }, flush: state.pending, armTimer: false }
+}
+
+export interface PointerCatch {
+  pointerDown: boolean
+  afterPointer: boolean
+}
+
+/** A redraw during a press must wait until after click. A keyboard blur does not. */
+export type CatchRedraw = "now" | "after-click" | "none"
+
+export function notePointerDown(state: PointerCatch): PointerCatch {
+  return { ...state, pointerDown: true }
+}
+
+export function noteFocusOut(state: PointerCatch, catches: boolean): { state: PointerCatch; redraw: CatchRedraw } {
+  if (!catches) return { state, redraw: "none" }
+  if (state.pointerDown) return { state: { ...state, afterPointer: true }, redraw: "none" }
+  return { state, redraw: "now" }
+}
+
+/** Tab moves focus after focusout returns, so a keyboard catch-up is a macrotask. */
+export function focusCatchSchedule(redraw: CatchRedraw): "timeout" | "none" {
+  return redraw === "now" ? "timeout" : "none"
+}
+
+/** A live snapshot during a press must not replace the click target. */
+export function noteLiveRedraw(state: PointerCatch): { state: PointerCatch; paint: boolean } {
+  if (!state.pointerDown) return { state, paint: true }
+  return { state: { ...state, afterPointer: true }, paint: false }
+}
+
+/** The select hold flushed by the pointer press itself must not replace the click target. */
+export function noteSelectFlush(state: PointerCatch, flush: boolean): { state: PointerCatch; redraw: CatchRedraw } {
+  if (!flush) return { state, redraw: "none" }
+  if (state.pointerDown) return { state: { ...state, afterPointer: true }, redraw: "none" }
+  return { state, redraw: "now" }
+}
+
+export function notePointerUp(state: PointerCatch): { state: PointerCatch; redraw: CatchRedraw } {
+  const redraw = state.afterPointer ? "after-click" : "none"
+  return { state: { pointerDown: false, afterPointer: false }, redraw }
+}
+
+export function zoneForField(input: {
+  tag: string
+  type?: string
+  editable?: boolean
+  nav?: boolean
+  button?: boolean
+  scrollable?: boolean
+}): FocusZone {
+  if (input.editable) return "editable"
+  if (input.nav) return "page"
+  if (holdsTyping(input.tag, input.type)) return "typing"
+  if (isArrowControl(input.tag, input.type)) return "control"
+  if (input.button) return "button"
+  if (input.scrollable) return "scrollable"
+  return "page"
+}
+
+/** A pointer-up redraws only after a slider or timeline drag, not after every click. */
+export function pointerReleaseRenders(dragged: boolean): boolean {
+  return dragged
+}
+
+/** Leaving a text field or a menu catches the snapshots that waited. */
+export function blurCatchesUp(tag: string, type?: string): boolean {
+  if (tag === "SELECT") return true
+  return holdsTyping(tag, type)
+}
+
+export function focusZoneOf(target: EventTarget | null): FocusZone {
+  if (!(target instanceof HTMLElement)) return "page"
+  const tag = target.tagName
+  const type = target instanceof HTMLInputElement ? target.type : undefined
+  return zoneForField({
+    tag,
+    type,
+    editable: target.isContentEditable,
+    nav: Boolean(target.closest(".nav-btn")),
+    button: target instanceof HTMLButtonElement || Boolean(target.closest("button, a")),
+    scrollable: Boolean(target.closest(".vlog, .switcher-menu, [role='listbox'], [role='list']"))
+  })
+}
+
 export function moveSectionId(currentId: string, direction: -1 | 1, sections: Section[] = SECTIONS): string {
   const order = navOrder(sections)
   if (!order.length) return currentId

@@ -202,6 +202,8 @@ export interface Snapshot {
   setupShare: string
   alertShares: Record<string, string>
   alertTick: { id: number; plays: AlertPlay[] }
+  /** Numbered batches since the last few alerts. The renderer plays any id it has not heard. */
+  alertQueue: { id: number; plays: AlertPlay[] }[]
   overlayLook: OverlayLook
   raids: RaidBoard
   raidWeek: {

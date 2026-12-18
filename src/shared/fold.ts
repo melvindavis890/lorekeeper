@@ -324,6 +324,16 @@ export class Session {
 
   private youKey: string
   private warderRe: RegExp
+  private rev = 0
+
+  /** Changes when the log mutates this session. Snapshot sections key off it. */
+  get revision(): number {
+    return this.rev
+  }
+
+  private bumpRevision() {
+    this.rev += 1
+  }
 
   constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
     this.character = character || "You"
@@ -354,10 +364,12 @@ export class Session {
 
   /** A timestamped line that is not a parsed event. Idle gaps count these too. */
   noteStamp(t: number) {
+    this.bumpRevision()
     this.touchClock(t, false)
   }
 
   setLinks(links: BuffProcIndex) {
+    this.bumpRevision()
     this.links = links
   }
 
@@ -394,6 +406,7 @@ export class Session {
 
   /** Merge an older pass. A newer /who, level, or zone already on this session is left as it is. */
   absorbHistory(slice: HistorySlice) {
+    this.bumpRevision()
     const base = this.prefixFights.length
     const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
     this.prefixFights = [...this.prefixFights, ...older]
@@ -568,6 +581,7 @@ export class Session {
   }
 
   setProcRule(rule: ProcRule) {
+    this.bumpRevision()
     this.rememberRule(rule)
     for (const tally of [this.session, ...this.fights]) {
       const row = tally.procs.get(spellKey(rule.name))
@@ -584,6 +598,7 @@ export class Session {
   }
 
   apply(ev: LogEvent) {
+    this.bumpRevision()
     ev = interpretEvent(ev, this.links, this.buffRanks)
     this.touchClock(ev.t, ev.kind === "login")
     if (ev.kind === "login") return

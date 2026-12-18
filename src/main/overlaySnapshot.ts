@@ -8,6 +8,21 @@ const OVERLAY_LINE_CAP = 240
  * loot history, and the progress tracker stay on the main window. The DPS and
  * buff overlays never read `snapshot.epics`, `snapshot.loot`, or `snapshot.progression`.
  */
+/**
+ * Alerts always go to the main window, even while it is hidden.
+ * History backfill keeps overlays on the fast tick and holds the heavy main view for a second.
+ */
+export function snapshotDelivery(
+  mainVisible: boolean,
+  openOverlays: number,
+  opts?: { history?: boolean; sinceFullMainMs?: number }
+): { build: boolean; main: boolean; overlays: boolean; alerts: boolean } {
+  const overlays = openOverlays > 0
+  const held = opts?.history === true && (opts.sinceFullMainMs ?? 0) < 1000
+  const main = mainVisible && !held
+  return { build: main || overlays, main, overlays, alerts: true }
+}
+
 export function thinOverlaySnapshot(full: Snapshot): Snapshot {
   const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
     ...detail,

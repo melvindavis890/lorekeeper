@@ -5,8 +5,8 @@ import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
-import { thinOverlaySnapshot } from "./overlaySnapshot"
-import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
+import { snapshotDelivery, thinOverlaySnapshot } from "./overlaySnapshot"
+import { allowAppNavigation, blockNewWindow, focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
 import {
@@ -92,20 +92,37 @@ app.whenReady().then(async () => {
       send()
     })
   }
-  const send = () => {
+  let lastFullMain = 0
+  const send = (forceFull = false) => {
+    const openOverlays = liveOverlays().filter((win) => !win.isDestroyed() && win.isVisible())
+    const visible = !main.isDestroyed() && main.isVisible()
+    const sinceFull = forceFull ? 1000 : Date.now() - lastFullMain
+    const delivery = snapshotDelivery(visible, openOverlays.length, {
+      history: host.loadingHistory,
+      sinceFullMainMs: sinceFull
+    })
+    if (!main.isDestroyed() && delivery.alerts) main.webContents.send("alerts", host.alertPulse())
+    if (!delivery.build) return
     const snapshot = host.snapshot()
-    if (!main.isDestroyed()) main.webContents.send("snapshot", snapshot)
+    if (delivery.main && !main.isDestroyed()) {
+      main.webContents.send("snapshot", snapshot)
+      lastFullMain = Date.now()
+    }
+    if (!delivery.overlays) return
     // Overlays draw a few numbers and recent lines. The breakdown marks and a
     // full fight log stay on the main window so a long fight does not hitch the overlay.
     const thin = thinOverlaySnapshot(snapshot)
-    for (const win of liveOverlays()) {
-      if (!win.isDestroyed()) win.webContents.send("snapshot", thin)
-    }
+    for (const win of openOverlays) win.webContents.send("snapshot", thin)
   }
+  main.on("show", () => send(true))
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send
   host.onQuit = () => exitForUpdate()
+  ipcMain.handle("lookup-item", async (_event, name: unknown) => {
+    if (typeof name !== "string" || !name.trim()) return null
+    return host.lookupItem(name)
+  })
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
@@ -219,8 +236,10 @@ app.whenReady().then(async () => {
     })
   }
   if (!host.overlays) setOverlaysOpen(false)
+  const trayReady = installTray(host, main, setOverlaysOpen, { lock: setOverlayLocked, reset: resetOverlayPositions })
+  flushOnExit = () => host.flushSettings()
   main.on("close", (event) => {
-    const plan = planMainClose({ minimizeToTray: host.minimizeToTray, quitting })
+    const plan = planMainClose({ minimizeToTray: host.minimizeToTray, quitting, trayReady })
     if (plan.hide) {
       event.preventDefault()
       main.hide()
@@ -234,7 +253,6 @@ app.whenReady().then(async () => {
     closeOverlayWindows()
     host.flushSettings()
   })
-  installTray(host, main, setOverlaysOpen, { lock: setOverlayLocked, reset: resetOverlayPositions })
   if (frameBenchSeconds > 0 && benchOut) {
     await loaded(main)
     await loaded(dps)
@@ -312,7 +330,14 @@ let trayMenu: Menu | null = null
  * app.quit() can be cancelled when a window hides to the tray, and a detached
  * cmd child keeps a console alive. Drop the tray and windows, then exit.
  */
+let flushOnExit: () => void = () => {}
+
 function exitForUpdate() {
+  try {
+    flushOnExit()
+  } catch {
+    // A settings write must not keep the installer from starting.
+  }
   performUpdateShutdown({
     markQuitting: () => {
       quitting = true
@@ -337,10 +362,10 @@ function installTray(
   main: BrowserWindow,
   setOpen: (open: boolean) => void,
   overlays: { lock: (locked: boolean) => void; reset: () => void }
-) {
+): boolean {
   try {
     const image = loadTrayImage()
-    if (image.isEmpty()) return
+    if (image.isEmpty()) return false
     tray = new Tray(image)
     tray.setToolTip("Lorekeeper")
     paintTray = () => {
@@ -370,8 +395,11 @@ function installTray(
     }
     paintTray()
     tray.on("click", () => showMain(main))
+    return true
   } catch (err) {
     console.error(err)
+    tray = null
+    return false
   }
 }
 
@@ -400,8 +428,16 @@ function createMain(): BrowserWindow {
     autoHideMenuBar: true,
     webPreferences: prefs()
   })
+  guardWindow(win)
   win.loadFile(path.join(__dirname, "../renderer/index.html"))
   return win
+}
+
+function guardWindow(win: BrowserWindow) {
+  win.webContents.on("will-navigate", (event, url) => {
+    if (!allowAppNavigation(url, win.webContents.getURL())) event.preventDefault()
+  })
+  win.webContents.setWindowOpenHandler(() => blockNewWindow())
 }
 
 const BOUNDS_DEBOUNCE_MS = 250
@@ -432,6 +468,7 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
   if (bounds.x !== saved.x || bounds.y !== saved.y || bounds.width !== saved.width || bounds.height !== saved.height) {
     host.rememberOverlayBounds(panel, bounds)
   }
+  guardWindow(win)
   win.loadFile(path.join(__dirname, "../renderer/overlay.html"), { query: { panel } })
   return win
 }

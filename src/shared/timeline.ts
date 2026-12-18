@@ -58,3 +58,13 @@ export function zoomWindow(start: number, end: number, cursor: number, factor: n
 export function panWindow(start: number, end: number, deltaMs: number): { start: number; end: number } {
   return { start: start + deltaMs, end: end + deltaMs }
 }
+
+/** Axis labels use the computer's local clock. `t` is a unix millisecond stamp. */
+export function formatTimelineClock(t: number): string {
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return ""
+  const hh = String(d.getHours()).padStart(2, "0")
+  const mm = String(d.getMinutes()).padStart(2, "0")
+  const ss = String(d.getSeconds()).padStart(2, "0")
+  return `${hh}:${mm}:${ss}`
+}

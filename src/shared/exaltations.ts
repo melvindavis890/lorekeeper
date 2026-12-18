@@ -376,11 +376,13 @@ export interface PlanInput {
   build?: ExaltBuild | null
   dismissed?: string[]
   extras?: ChaseEntry[]
+  /** Pass a gear read cached for this inventory export. Otherwise the items are read here. */
+  gear?: { worn: WornPlanSlot[]; owned: OwnedExaltation[] }
 }
 
 export function planExaltations(input: PlanInput): ExaltationPlan {
   const trio = input.classes.map((name) => canonicalClass(name) || name).filter(Boolean).slice(0, 3)
-  const { worn, owned } = readGear(input.items)
+  const { worn, owned } = input.gear ?? readGear(input.items)
   const claimed = new Set<string>()
   const drafts: { slot: WornPlanSlot; kind: ExaltKind; choice: Choice | null; forced: boolean; conflict: string | null }[] = []
   for (const slot of worn) {
