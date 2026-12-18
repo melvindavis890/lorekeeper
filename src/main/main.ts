@@ -5,6 +5,7 @@ import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
+import { thinOverlaySnapshot } from "./overlaySnapshot"
 import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
@@ -18,7 +19,6 @@ import {
   type DeskDisplay,
   type OverlayPanel
 } from "../shared/overlayBounds"
-import { thinOverlaySnapshot } from "./overlaySnapshot"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
 
