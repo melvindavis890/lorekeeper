@@ -7,6 +7,7 @@ import { Session } from "../src/shared/fold"
 import { parseInventory } from "../src/shared/inventory"
 import { layoutInventory } from "../src/shared/inventoryLayout"
 import { Host, releaseHistoryBook } from "../src/main/host"
+import { alignLogCut } from "../src/shared/history"
 import { lineStartInWindow } from "../src/shared/logRead"
 import { parseLine } from "../src/shared/parse"
 import { noteProgressCharacter, progressChrome, progressControlId, setProgressChromeForTest } from "../src/renderer/progressionView"
@@ -451,6 +452,18 @@ describe("progress regressions", () => {
 })
 
 describe("XP already in the log at startup", () => {
+  it("keeps the file's first line when the cut lands inside it", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-xp-first-"))
+    const file = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const first = "You gain experience! (4%)"
+    writeFileSync(file, `${first}\nYou gain party experience!!\n`)
+    const cut = Math.floor(first.length / 2)
+    expect(cut).toBeGreaterThan(0)
+    expect(cut).toBeLessThan(64 * 1024)
+    await expect(alignLogCut(file, cut)).resolves.toEqual({ start: 0, partial: false })
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   it("finds the line that contains a tail cut", () => {
     const text = Buffer.from("aaa\nbbbb\ncc")
     expect(lineStartInWindow(text, 0, text.length)).toBe(9)

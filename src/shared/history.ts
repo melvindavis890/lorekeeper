@@ -30,7 +30,11 @@ export async function alignLogCut(file: string, cut: number): Promise<{ start: n
     const buf = Buffer.allocUnsafe(lookbehind)
     const read = await fh.read(buf, 0, lookbehind, cut - lookbehind)
     const start = lineStartInWindow(buf.subarray(0, read.bytesRead), cut - lookbehind, cut)
-    if (start == null) return { start: cut, partial: true }
+    if (start == null) {
+      // The window reached byte 0, so this is the file's first line, not a fragment.
+      if (cut - lookbehind === 0) return { start: 0, partial: false }
+      return { start: cut, partial: true }
+    }
     return { start, partial: false }
   } finally {
     await fh.close()

@@ -515,9 +515,9 @@ def main() -> None:
     ordered = sorted(effects.values(), key=lambda row: (row["kind"], row["name"].lower()))
     payload = {
         "meta": {
-            "title": "Lorekeeper exaltation catalog",
+            "title": "Chronicle exaltation catalog",
             "license": "Derived from the EverQuest Legends Wiki (https://eqlwiki.com), CC BY-SA 4.0. Credit the EverQuest Legends Wiki and link the source pages.",
-            "disclaimer": "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not affiliated with Daybreak.",
+            "disclaimer": "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not affiliated with Daybreak.",
             "sources": [
                 "https://eqlwiki.com/Exaltations",
                 "https://eqlwiki.com/Category:Focus_Effects",
@@ -550,7 +550,7 @@ def main() -> None:
         ],
         "rules": [
             "An exaltation keeps the class and slot limits of its source item, and those limits replace the destination item's limits with the overlap.",
-            "Lorekeeper only recommends an exaltation when every one of your three classes can still wear the destination item.",
+            "Chronicle only recommends an exaltation when every one of your three classes can still wear the destination item.",
             "A primary-only source cannot be planned into the secondary slot.",
         ],
         "effects": ordered,
