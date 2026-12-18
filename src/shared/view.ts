@@ -157,6 +157,8 @@ export interface Snapshot {
   logProcs: ProcRow[]
   buffs: BuffView[]
   loot: LootRow[]
+  /** Play session open in the loaded log. Loot rows carry the session they dropped in. */
+  playSession: { id: number; start: number }
   leveling: {
     pending: string[]
     included: string[]

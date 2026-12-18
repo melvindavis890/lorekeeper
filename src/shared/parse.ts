@@ -20,6 +20,7 @@ export interface LogEventBase {
 
 export type LogEvent =
   | (LogEventBase & { kind: "zone"; zone: ZoneHit })
+  | (LogEventBase & { kind: "login" })
   | (LogEventBase & {
       kind: "damage"
       source: string
@@ -129,6 +130,7 @@ const MISS_SELF = /^You try to ([a-z]+) (.+?), but (.+)$/
 const DEATH_YOU = /^You have slain (.+)!$/
 const DEATH = /^(.+) has been slain by (.+)!$/
 const ZONE = /^You have entered (.+)\.$/
+const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
 const LOOT_DASH = /^--You have looted (?:(\d+) )?(.+) from (.+)'s corpse\.--$/
 const LOOT_SOLD = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and sold it for (.+)\.$/
 const LOOT_STORED = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and stored it in your (.+)$/
@@ -223,6 +225,7 @@ export function parseLine(line: string): LogEvent | null {
   const tell = TELL_IN.exec(body) || TELL_IN_DQ.exec(body)
   if (tell) return { ...base, kind: "tell", from: tell[1].trim(), message: tell[2] }
   if (CHAT.test(body)) return null
+  if (LOGIN.test(body)) return { ...base, kind: "login" }
 
   const zone = ZONE.exec(body)
   if (zone) {

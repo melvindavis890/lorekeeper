@@ -412,7 +412,8 @@ export class Host {
       fightCount: listed.length,
       logProcs: whole.procs,
       buffs,
-      loot: this.session.loot.slice(-80).reverse(),
+      loot: this.session.loot.slice().reverse(),
+      playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
       leveling: this.leveling(),
       epics: this.epics(),
       patches: {
@@ -1276,6 +1277,7 @@ export class Host {
     if (cutoff && t && t < cutoff) return
     const ev = parseLine(trimmed)
     if (!ev) {
+      if (t) session.noteStamp(t)
       const body = stripStamp(trimmed)
       timers.onFadeLine(body, t)
       timers.onLandLine(body, t)
@@ -1321,7 +1323,10 @@ export class Host {
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT
-      if (t) this.lastT = t
+      if (t) {
+        this.lastT = t
+        this.session.noteStamp(t)
+      }
       this.timers.onFadeLine(body, t)
       this.timers.onLandLine(body, t)
       this.onBerserkLine(body, t)
