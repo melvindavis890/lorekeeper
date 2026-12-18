@@ -1,10 +1,17 @@
 # Lorekeeper - EQL Epic Weapons dataset
 
+## Re-running the scraper
+
+`npm run scrape:epics -- --all` fetches every class in `EPIC_CLASS_REGISTRY` from the EverQuest Legends Wiki and rewrites `data/epics.json`. `npm run scrape:epics -- --classes "Paladin,Monk"` refreshes a subset. `npm run scrape:epics -- --offline` rebuilds the file from the wikitext already saved in `data/epic-wiki/` and does not use the network.
+
+The script reads each EQL page first. If that page's checklist is only a pointer and it links to `wiki.project1999.com`, the script fetches that page, saves it next to the EQL text, and records both URLs. Raw wikitext stays in `data/epic-wiki/` with the fetch time in each guide's `scraped_at`. Item names, NPCs, and zones come from the checklist. A phrase the wiki does not give (`his Head`, `Journal`, `small gem`) stays ambiguous. A walkthrough on the same page can supply a name the checklist only calls "his ring", "her diary", or "Scale".
+
+The wiki text is CC BY-SA 4.0. Credit the EverQuest Legends Wiki and keep the data file under that license.
+
 Files:
-- epics.json - structured dataset (16 classes)
-- epics.md - readable version
-- raw/ - downloaded wiki source (wikitext) used to build the data
-- build*.py, render.py - scripts that regenerate epics.json / epics.md
+- epics.json - structured dataset for all 16 classes, rewritten by `scripts/scrape-epics.mjs`.
+- data/epic-wiki/ - wikitext from the last scrape, including a deferred Project 1999 page when one was used
+- src/shared/epicWiki.ts - checklist parser and the class/URL registry
 
 ## Wiki and license
 - Primary source: **EverQuest Legends Wiki**, https://eqlwiki.com (community-run; recognized by the EQL community team, not operated by Daybreak/Game Jawn).

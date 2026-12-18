@@ -14,7 +14,7 @@ import {
 } from "../shared/buffprocs"
 import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
 import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
-import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
+import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
@@ -763,7 +763,11 @@ export class Host {
       const merged = mergeWikiRefresh(guide, checklist)
       this.guides = this.guides.map((g) => (g.class === className ? merged.guide : g))
       this.epicNote = merged.note
-      writeFileSync(path.join(this.opts.userData, "epics-refresh.json"), JSON.stringify(this.guides))
+      const bundled = JSON.parse(readFileSync(path.join(this.opts.dataDir, "epics.json"), "utf8")) as EpicGuide[]
+      writeFileSync(path.join(this.opts.userData, "epics-refresh.json"), JSON.stringify({
+        bundledRevision: epicBundleRevision(bundled),
+        guides: this.guides
+      }))
     } catch (err) {
       this.epicNote = err instanceof Error ? err.message : "The wiki refresh failed. The bundled steps are unchanged."
     }
@@ -1593,33 +1597,7 @@ export class Host {
       if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
-      const done = this.settings.epicDone[className] || {}
-      const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, this.recentLines)
-      classes.push({
-        className,
-        epicName: guide.epic_name,
-        reward: guide.final_reward,
-        unverified: steps.filter((s) => !s.step.verified).length,
-        steps: steps.map((row) => ({
-          n: row.step.n,
-          title: row.step.title,
-          npc: row.step.npc,
-          zone: row.step.zone,
-          instructions: row.step.instructions,
-          verified: row.step.verified,
-          ready: row.ready,
-          done: row.done,
-          logHits: row.logHits,
-          items: row.items.map((item) => ({
-            name: item.name,
-            need: item.need,
-            have: item.have,
-            places: item.places,
-            match: item.match,
-            how: item.how
-          }))
-        }))
-      })
+      classes.push(this.guideView(guide))
     }
     return { credit: EPIC_CREDIT, note: this.epicNote, classes }
   }
@@ -1630,7 +1608,7 @@ export class Host {
 
   private guideView(guide: EpicGuide): Snapshot["epics"]["classes"][number] {
     const done = this.settings.epicDone[guide.class] || {}
-    const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[guide.class] || {}, this.recentLines)
+      const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[guide.class] || {}, this.recentLines, this.inventoryUpdated)
     return {
       className: guide.class,
       epicName: guide.epic_name,
@@ -1652,9 +1630,21 @@ export class Host {
           have: item.have,
           places: item.places,
           match: item.match,
-          how: item.how
-        }))
-      }))
+          how: item.how,
+          ambiguous: Boolean(item.ambiguous)
+        })),
+        optional: Boolean(row.step.optional),
+        ambiguous: Boolean(row.step.ambiguous),
+        notes: [...(row.step.notes ? [row.step.notes] : []), ...(row.step.ambiguity_notes || [])],
+        bullets: row.step.bullets || [],
+        sourceUrl: row.step.source_url,
+        auto: Boolean(row.auto),
+        autoReason: row.autoReason || null
+      })),
+      sourceUrl: guide.source_urls[0] || "",
+      scrapedAt: guide.scraped_at || null,
+      eqlNotes: guide.eql_notes || [],
+      checklistNotes: guide.checklist_notes || []
     }
   }
 
@@ -1705,7 +1695,7 @@ export class Host {
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
-      for (const row of progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, [])) {
+      for (const row of progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, [], this.inventoryUpdated)) {
         const key = `${className}:${row.step.n}`
         if (row.ready && !row.done && !this.announced.has(key)) {
           this.announced.add(key)
@@ -2266,8 +2256,8 @@ function normalizeTrio(value: unknown): [string, string, string] | null {
 function loadGuides(dataDir: string, userData: string): EpicGuide[] {
   const bundled = JSON.parse(readFileSync(path.join(dataDir, "epics.json"), "utf8")) as EpicGuide[]
   try {
-    const saved = JSON.parse(readFileSync(path.join(userData, "epics-refresh.json"), "utf8")) as EpicGuide[]
-    if (Array.isArray(saved) && saved.length >= bundled.length) return saved
+    const saved = JSON.parse(readFileSync(path.join(userData, "epics-refresh.json"), "utf8")) as unknown
+    return guidesFromRefresh(saved, bundled)
   } catch {
     // The bundled quest file is the source until a refresh is saved.
   }
