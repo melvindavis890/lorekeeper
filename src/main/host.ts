@@ -43,7 +43,6 @@ import {
   DEFAULT_LOG_DIR,
   DISCLAIMER,
   type Command,
-  type EpicClassView,
   type LogChoice,
   type Snapshot,
   type SpellView
@@ -1592,14 +1591,23 @@ export class Host {
 
   private epics(): Snapshot["epics"] {
     this.noteReady()
-    const classes: EpicClassView[] = []
+    // Every bundled class guide is listed so Epic steps can show all 16.
+    // Active classes stay first. Ready notes stay on the active trio.
+    const seen = new Set<string>()
+    const ordered: EpicGuide[] = []
     for (const className of this.activeClasses()) {
-      if (!className) continue
-      const guide = this.guides.find((g) => g.class === className)
+      if (!className || seen.has(className)) continue
+      const guide = this.guides.find((row) => row.class === className)
       if (!guide) continue
-      classes.push(this.guideView(guide))
+      seen.add(className)
+      ordered.push(guide)
     }
-    return { credit: EPIC_CREDIT, note: this.epicNote, classes }
+    for (const guide of this.guides) {
+      if (seen.has(guide.class)) continue
+      seen.add(guide.class)
+      ordered.push(guide)
+    }
+    return { credit: EPIC_CREDIT, note: this.epicNote, classes: ordered.map((guide) => this.guideView(guide)) }
   }
 
   private keyViews(): Snapshot["kunarkKeys"] {
