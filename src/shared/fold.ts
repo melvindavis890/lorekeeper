@@ -28,6 +28,13 @@ export interface HistorySlice {
   raidMentions: RaidMention[]
   levelMarks: LevelMark[]
   aaMarks: AaMark[]
+  /** Last timestamped line in this pass, so a play session can continue across a prepend. */
+  lastEventT: number
+  /** Play session open at the end of this pass. */
+  playSessionId: number
+  playSessionStart: number
+  /** How the first play session in this pass began. */
+  playOpenedBy: "start" | "login"
 }
 
 export interface ProcRule {
@@ -141,6 +148,12 @@ export interface LootRow {
   disposition: "kept" | "sold" | "depot" | "collections"
   from: string
   t: number
+  /** Zone label at the moment the drop was logged. Empty when the log had not entered a zone yet. */
+  zone: string
+  /** Play session this drop belongs to. Older history is renumbered so ids do not collide. */
+  sessionId: number
+  /** Epoch ms when that play session began. */
+  sessionStart: number
 }
 
 export interface Detail {
@@ -226,6 +239,9 @@ class Tally {
 const QUIET_MS = 12000
 const PET_LOOKBACK_MS = 5000
 const MAX_RECENT = 40
+/** A new play session starts after this much silence between timestamped log lines. */
+const PLAY_GAP_MS = 30 * 60 * 1000
+const LOOT_CAP = 5000
 
 function keyOf(name: string): string {
   return name.toLowerCase()
@@ -246,6 +262,15 @@ export class Session {
   whoClasses: string[] = []
   coinCopper = 0
   loot: LootRow[] = []
+  private playId = 1
+  private nextPlayId = 2
+  private playStart = 0
+  private lastEventT = 0
+  private firstEventT = 0
+  private openedBy: "start" | "login" = "start"
+  /** Play sessions that began on a login line. Leading zone backfill stops at these. */
+  private loginSessions = new Set<number>()
+  private sawEvent = false
   alerts: string[] = []
   zoneMarks: ZoneMark[] = []
   raidMentions: RaidMention[] = []
@@ -297,6 +322,19 @@ export class Session {
     this.compact = true
   }
 
+  get playSessionId(): number {
+    return this.playId
+  }
+
+  get playSessionStart(): number {
+    return this.playStart
+  }
+
+  /** A timestamped line that is not a parsed event. Idle gaps count these too. */
+  noteStamp(t: number) {
+    this.touchClock(t, false)
+  }
+
   setLinks(links: BuffProcIndex) {
     this.links = links
   }
@@ -324,7 +362,11 @@ export class Session {
       zoneMarks: this.zoneMarks.map((mark) => ({ ...mark })),
       raidMentions: this.raidMentions.map((mark) => ({ ...mark })),
       levelMarks: this.levelMarks.map((mark) => ({ ...mark, classes: [...mark.classes] })),
-      aaMarks: this.aaMarks.map((mark) => ({ ...mark }))
+      aaMarks: this.aaMarks.map((mark) => ({ ...mark })),
+      lastEventT: this.lastEventT,
+      playSessionId: this.playId,
+      playSessionStart: this.playStart,
+      playOpenedBy: this.openedBy
     }
   }
 
@@ -339,10 +381,7 @@ export class Session {
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
-    if (slice.loot.length) {
-      this.loot = [...slice.loot, ...this.loot]
-      if (this.loot.length > 500) this.loot.splice(0, this.loot.length - 500)
-    }
+    this.takeOlderLoot(slice)
     for (const proc of slice.procs) this.mergeProc(proc)
     for (const cast of slice.casts) this.casts.add(cast)
     for (const [key, rank] of slice.buffRanks) {
@@ -367,6 +406,117 @@ export class Session {
     }
     if (slice.levelMarks?.length) this.levelMarks = [...slice.levelMarks, ...this.levelMarks]
     if (slice.aaMarks?.length) this.aaMarks = [...slice.aaMarks, ...this.aaMarks]
+  }
+
+  /**
+   * Prepend loot from an older pass. A play session that runs across the cut keeps one id
+   * and the earlier start. Other older sessions are renumbered so they never share an id
+   * with loot already on this session. Zone labels stay on the row they were stamped on.
+   */
+  private takeOlderLoot(slice: HistorySlice) {
+    const olderLast = slice.lastEventT || 0
+    const liveFirst = this.firstEventT
+    const continuous =
+      olderLast > 0 &&
+      liveFirst > 0 &&
+      liveFirst >= olderLast &&
+      liveFirst - olderLast < PLAY_GAP_MS &&
+      this.openedBy !== "login" &&
+      slice.playSessionStart > 0
+
+    if (continuous) {
+      for (const row of this.loot) {
+        if (row.sessionId === 1) row.sessionStart = slice.playSessionStart
+      }
+      if (this.playId === 1) this.playStart = slice.playSessionStart
+    }
+    this.backfillLeadingZones(slice)
+    if (!slice.loot.length) return
+
+    const map = this.remapOlderSessions(slice, continuous)
+    const olderRows: LootRow[] = slice.loot.map((row) => ({
+      item: row.item,
+      count: row.count,
+      disposition: row.disposition,
+      from: row.from,
+      t: row.t,
+      zone: row.zone || "",
+      sessionId: map.get(row.sessionId) ?? row.sessionId,
+      sessionStart: row.sessionStart || 0
+    }))
+    this.loot = [...olderRows, ...this.loot]
+    this.trimLoot()
+  }
+
+  private remapOlderSessions(slice: HistorySlice, continuous: boolean): Map<number, number> {
+    const order: number[] = []
+    for (const row of slice.loot) {
+      if (!order.includes(row.sessionId)) order.push(row.sessionId)
+    }
+    const used = new Set<number>([this.playId])
+    for (const row of this.loot) used.add(row.sessionId)
+    const map = new Map<number, number>()
+    if (continuous) {
+      map.set(slice.playSessionId, 1)
+      used.add(1)
+    }
+    const fresh = order.filter((id) => !map.has(id))
+    let cursor = Math.min(0, ...used) - fresh.length
+    for (const id of fresh) {
+      while (used.has(cursor)) cursor++
+      map.set(id, cursor)
+      used.add(cursor)
+      cursor++
+    }
+    return map
+  }
+
+  /**
+   * The live tail is read before older history, so drops before its first zone line
+   * have an empty zone. Fill those from the zone the older pass ended in, and stop
+   * at the first drop that already has a zone or belongs to a session opened by login.
+   */
+  private backfillLeadingZones(slice: HistorySlice) {
+    const label = slice.zone ? zoneLabel(slice.zone) : ""
+    if (!label) return
+    for (const row of this.loot) {
+      if (this.loginSessions.has(row.sessionId)) break
+      if (row.zone) break
+      row.zone = label
+    }
+  }
+
+  private trimLoot() {
+    if (this.loot.length > LOOT_CAP) this.loot.splice(0, this.loot.length - LOOT_CAP)
+  }
+
+  private touchClock(t: number, login: boolean) {
+    if (!t || t < 0) return
+    if (!this.sawEvent) {
+      this.sawEvent = true
+      this.firstEventT = t
+      this.playId = 1
+      this.nextPlayId = 2
+      this.playStart = t
+      this.openedBy = login ? "login" : "start"
+      if (login) this.loginSessions.add(this.playId)
+      this.lastEventT = t
+      return
+    }
+    if (t === this.lastEventT && this.playStart === t) {
+      if (login && this.openedBy === "start" && this.playId === 1 && this.firstEventT === t) {
+        this.openedBy = "login"
+        this.loginSessions.add(this.playId)
+      }
+      return
+    }
+    const gap = t > this.lastEventT && t - this.lastEventT >= PLAY_GAP_MS
+    if (login || gap) {
+      this.playId = this.nextPlayId++
+      this.playStart = t
+      if (login) this.loginSessions.add(this.playId)
+    }
+    if (t >= this.lastEventT) this.lastEventT = t
   }
 
   private takeRaidMention(mark: RaidMention): boolean {
@@ -413,6 +563,8 @@ export class Session {
 
   apply(ev: LogEvent) {
     ev = interpretEvent(ev, this.links, this.buffRanks)
+    this.touchClock(ev.t, ev.kind === "login")
+    if (ev.kind === "login") return
     if (ev.kind === "zone") {
       this.closeFight()
       this.dropCharmsOnZone()
@@ -490,8 +642,17 @@ export class Session {
       return
     }
     if (ev.kind === "loot") {
-      this.loot.push({ item: ev.item, count: ev.count, disposition: ev.disposition, from: ev.from, t: ev.t })
-      if (this.loot.length > 500) this.loot.splice(0, this.loot.length - 500)
+      this.loot.push({
+        item: ev.item,
+        count: ev.count,
+        disposition: ev.disposition,
+        from: ev.from,
+        t: ev.t,
+        zone: this.zone ? zoneLabel(this.zone) : "",
+        sessionId: this.playId,
+        sessionStart: this.playStart || ev.t
+      })
+      this.trimLoot()
       return
     }
     if (ev.kind === "xp") {

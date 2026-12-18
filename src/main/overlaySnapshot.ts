@@ -3,8 +3,9 @@ import type { Snapshot } from "../shared/view"
 const OVERLAY_LINE_CAP = 240
 
 /**
- * Overlays draw a few numbers, buffs, and recent lines. Epic guides stay on the
- * main window. The DPS and buff overlays never read `snapshot.epics`.
+ * Overlays draw a few numbers, buffs, and recent lines. Epic guides and the
+ * loot history stay on the main window. The DPS and buff overlays never read
+ * `snapshot.epics` or `snapshot.loot`.
  */
 export function thinOverlaySnapshot(full: Snapshot): Snapshot {
   const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
@@ -15,6 +16,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
   return {
     ...full,
     gear: null,
+    loot: [],
     meter: thinDetail(full.meter),
     zoneDetail: thinDetail(full.zoneDetail),
     epics: { credit: "", note: null, classes: [] }
