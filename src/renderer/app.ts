@@ -28,7 +28,12 @@ import {
   focusZoneOf,
   pointerReleaseRenders,
   SELECT_OPEN_MS,
+  noteFocusOut,
+  notePointerDown,
+  notePointerUp,
+  noteSelectFlush,
   stepSelectUi,
+  type PointerCatch,
   type SelectUi,
   moveSectionId,
   navOrder,
@@ -98,6 +103,7 @@ let tipLog = ""
 let pointerDrag = false
 let selectUi: SelectUi = { open: false, pending: false }
 let selectTimer: ReturnType<typeof setTimeout> | null = null
+let pointerCatch: PointerCatch = { pointerDown: false, afterPointer: false }
 
 function clearSelectTimer() {
   if (!selectTimer) return
@@ -118,7 +124,10 @@ function applySelect(event: Parameters<typeof stepSelectUi>[1]) {
   selectUi = next.state
   if (next.armTimer) armSelectTimer()
   else if (!next.state.open) clearSelectTimer()
-  if (next.flush) render(false)
+  if (!next.flush) return
+  const caught = noteSelectFlush(pointerCatch, true)
+  pointerCatch = caught.state
+  if (caught.redraw === "now") render(false)
 }
 let rememberedVlogScroll = 0
 const openFolds = new Set<string>()
@@ -140,6 +149,7 @@ window.addEventListener("unhandledrejection", (event) => {
   reportRendererError(message)
 })
 window.addEventListener("pointerdown", (event) => {
+  pointerCatch = notePointerDown(pointerCatch)
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   if (target.closest("input[type='range'], canvas.timeline")) pointerDrag = true
@@ -153,25 +163,34 @@ window.addEventListener("pointermove", () => {
   if (!selectUi.open) return
   applySelect({ type: "pointermove" })
 })
-window.addEventListener("pointerup", () => {
-  const dragged = pointerDrag || timelineDragActive()
-  pointerDrag = false
-  if (pointerReleaseRenders(dragged)) render(false)
-})
-window.addEventListener("pointercancel", () => {
-  pointerDrag = false
-})
+window.addEventListener("pointerup", () => finishPointer())
+window.addEventListener("pointercancel", () => finishPointer())
 window.addEventListener("focusout", (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   if (target.tagName === "SELECT") applySelect({ type: "focusout", tag: "SELECT" })
   if (rendering) return
   const type = target instanceof HTMLInputElement ? target.type : undefined
-  if (!blurCatchesUp(target.tagName, type)) return
-  queueMicrotask(() => {
-    if (!rendering) render(false)
-  })
+  const caught = noteFocusOut(pointerCatch, blurCatchesUp(target.tagName, type))
+  pointerCatch = caught.state
+  if (caught.redraw === "now") {
+    queueMicrotask(() => {
+      if (!rendering) render(false)
+    })
+  }
 })
+
+function finishPointer() {
+  const dragged = pointerDrag || timelineDragActive()
+  pointerDrag = false
+  const released = notePointerUp(pointerCatch)
+  pointerCatch = released.state
+  if (released.redraw === "after-click") {
+    setTimeout(() => render(false), 0)
+    return
+  }
+  if (pointerReleaseRenders(dragged)) render(false)
+}
 api?.onSnapshot((next) => {
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""

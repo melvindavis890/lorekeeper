@@ -150,6 +150,36 @@ function closeSelect(state: SelectUi): { state: SelectUi; flush: boolean; armTim
   return { state: { open: false, pending: false }, flush: state.pending, armTimer: false }
 }
 
+export interface PointerCatch {
+  pointerDown: boolean
+  afterPointer: boolean
+}
+
+/** A redraw during a press must wait until after click. A keyboard blur does not. */
+export type CatchRedraw = "now" | "after-click" | "none"
+
+export function notePointerDown(state: PointerCatch): PointerCatch {
+  return { ...state, pointerDown: true }
+}
+
+export function noteFocusOut(state: PointerCatch, catches: boolean): { state: PointerCatch; redraw: CatchRedraw } {
+  if (!catches) return { state, redraw: "none" }
+  if (state.pointerDown) return { state: { ...state, afterPointer: true }, redraw: "none" }
+  return { state, redraw: "now" }
+}
+
+/** The select hold flushed by the pointer press itself must not replace the click target. */
+export function noteSelectFlush(state: PointerCatch, flush: boolean): { state: PointerCatch; redraw: CatchRedraw } {
+  if (!flush) return { state, redraw: "none" }
+  if (state.pointerDown) return { state: { ...state, afterPointer: true }, redraw: "none" }
+  return { state, redraw: "now" }
+}
+
+export function notePointerUp(state: PointerCatch): { state: PointerCatch; redraw: CatchRedraw } {
+  const redraw = state.afterPointer ? "after-click" : "none"
+  return { state: { pointerDown: false, afterPointer: false }, redraw }
+}
+
 export function zoneForField(input: {
   tag: string
   type?: string

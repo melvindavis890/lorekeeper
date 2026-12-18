@@ -11,7 +11,7 @@ import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
 import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
-import { SELECT_OPEN_MS, stepSelectUi, type SelectUi } from "../src/renderer/sections"
+import { noteFocusOut, notePointerDown, notePointerUp, noteSelectFlush, SELECT_OPEN_MS, stepSelectUi, type PointerCatch, type SelectUi } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -306,6 +306,25 @@ describe("speech, arrows, and publish pace", () => {
     expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "F4" }).armTimer).toBe(true)
     expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown", altKey: true }).state.open).toBe(true)
     expect(stepSelectUi(idle, { type: "pointermove" }).state.open).toBe(false)
+  })
+
+  it("defers a pointer blur until after click and catches a keyboard blur immediately", () => {
+    const idle: PointerCatch = { pointerDown: false, afterPointer: false }
+    const pressed = notePointerDown(idle)
+    const blurred = noteFocusOut(pressed, true)
+    expect(blurred.redraw).toBe("none")
+    expect(blurred.state.afterPointer).toBe(true)
+    const released = notePointerUp(blurred.state)
+    expect(released.redraw).toBe("after-click")
+    expect(released.state).toEqual(idle)
+
+    const selectPress = notePointerDown(idle)
+    const flushed = noteSelectFlush(selectPress, true)
+    expect(flushed.redraw).toBe("none")
+    expect(notePointerUp(flushed.state).redraw).toBe("after-click")
+    expect(noteSelectFlush(idle, true).redraw).toBe("now")
+    expect(noteFocusOut(idle, true).redraw).toBe("now")
+    expect(noteFocusOut(pressed, false).redraw).toBe("none")
   })
 
   it("slows snapshots while a log is loading", () => {
