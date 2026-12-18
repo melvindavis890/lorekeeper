@@ -42,7 +42,8 @@ let pendingAlertReveal = false
 let tab = "meter"
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
-let petsOpen = false
+const openPetRows = new Set<string>()
+let actorFilter: "all" | "players" = "all"
 let breakdownScope: "fight" | "zone" = "fight"
 let lineFilter: LineFilter = "all"
 let invQuery = ""
@@ -1762,9 +1763,13 @@ function emptyLog(s: Snapshot): HTMLElement {
 
 function damageTable(detail: Snapshot["meter"]): HTMLElement {
   const card = el("section", "card")
-  card.append(el("p", "kicker", "Damage by source"))
-  if (!detail.actors.length) {
-    card.append(el("p", "muted", "Nothing in this view yet."))
+  const title = el("div", "spread")
+  title.append(el("p", "kicker", "Damage by source"))
+  if (detail.actors.length) title.append(actorFilters())
+  card.append(title)
+  const actors = detail.actors.filter((actor) => actorFilter === "all" || actor.role !== "npc")
+  if (!actors.length) {
+    card.append(el("p", "muted", detail.actors.length ? "No players in this view yet." : "Nothing in this view yet."))
     return card
   }
   const table = document.createElement("table")
@@ -1776,15 +1781,23 @@ function damageTable(detail: Snapshot["meter"]): HTMLElement {
     head.append(cell)
   }
   table.append(head)
-  for (const actor of detail.actors) {
+  for (const actor of actors) {
     const tr = document.createElement("tr")
+    tr.dataset.role = actor.role
     const name = document.createElement("td")
-    name.textContent = actor.you ? "You" : actor.name
-    if (actor.you && actor.pets.length) {
+    const who = actor.you ? "You" : actor.name
+    name.append(el("span", "", who))
+    name.append(roleTag(actor.role))
+    const petKey = actor.you ? "You" : actor.name
+    const petsOpen = openPetRows.has(petKey)
+    if (actor.pets.length) {
       const toggle = el("button", "texty", petsOpen ? "Hide pets" : "Show pets") as HTMLButtonElement
       toggle.type = "button"
+      toggle.setAttribute("aria-expanded", petsOpen ? "true" : "false")
+      toggle.setAttribute("aria-label", `${petsOpen ? "Hide" : "Show"} pets for ${who}`)
       toggle.addEventListener("click", () => {
-        petsOpen = !petsOpen
+        if (openPetRows.has(petKey)) openPetRows.delete(petKey)
+        else openPetRows.add(petKey)
         render()
       })
       name.append(toggle)
@@ -1797,7 +1810,7 @@ function damageTable(detail: Snapshot["meter"]): HTMLElement {
       tr.append(cell)
     }
     table.append(tr)
-    if (actor.you && petsOpen) {
+    if (actor.pets.length && petsOpen) {
       for (const pet of actor.pets) {
         const row = document.createElement("tr")
         row.className = "pet"
@@ -1816,6 +1829,24 @@ function damageTable(detail: Snapshot["meter"]): HTMLElement {
   }
   card.append(table)
   return card
+}
+
+function actorFilters(): HTMLElement {
+  const filters = el("div", "row filters")
+  for (const [id, label] of [["all", "All"], ["players", "Players"]] as const) {
+    const node = button(label, () => {
+      actorFilter = id
+      render()
+    }, "ghost")
+    node.setAttribute("aria-pressed", actorFilter === id ? "true" : "false")
+    filters.append(node)
+  }
+  return filters
+}
+
+function roleTag(role: "player" | "pet" | "npc"): HTMLElement {
+  const label = role === "player" ? "Player" : role === "pet" ? "Pet" : "NPC"
+  return tag(label, role === "player" ? "good role" : "role")
 }
 
 function infoButton(text: string): HTMLButtonElement {
