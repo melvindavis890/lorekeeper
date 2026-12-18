@@ -1,5 +1,5 @@
 import type { GearPick, GearSlotRow, MoteRow, ProgressRow, ProgressSortKey, ProgressSummary, SkillRow } from "../shared/progression"
-import { matchesQuery, perHour, sortProgressRows } from "../shared/progression"
+import { matchesQuery, perHour, sortProgressRows, tradeskillBoard } from "../shared/progression"
 import { formatDuration, formatXp } from "../shared/text"
 import type { Snapshot } from "../shared/view"
 
@@ -23,8 +23,38 @@ const filters: Record<Pane, string> = { xp: "", motes: "", skills: "", gear: "" 
 const openMotes = new Set<string>()
 let viewNode: HTMLElement | null = null
 let viewKey = ""
+let boundCharacter = ""
+
+/** Drop filters and expanded mote rows when the log's character changes. */
+export function noteProgressCharacter(character: string, logPath: string | null) {
+  const next = `${character}\0${logPath || ""}`
+  if (next === boundCharacter) return
+  boundCharacter = next
+  filters.xp = ""
+  filters.motes = ""
+  filters.skills = ""
+  filters.gear = ""
+  openMotes.clear()
+  viewNode = null
+  viewKey = ""
+}
+
+export function progressChrome(): { filters: Record<Pane, string>; openMotes: string[] } {
+  return { filters: { ...filters }, openMotes: [...openMotes] }
+}
+
+export function setProgressChromeForTest(filter: string, mote: string) {
+  filters.motes = filter
+  openMotes.add(mote)
+}
+
+export function progressControlId(group: string, name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+  return `progress-${group}-${slug || "item"}`
+}
 
 export function progressionView(s: Snapshot, redraw: () => void): HTMLElement {
+  noteProgressCharacter(s.character, s.logPath)
   const key = [
     s.character,
     s.logPath || "",
@@ -57,7 +87,7 @@ function renderProgress(s: Snapshot, redraw: () => void): HTMLElement {
   head.append(choices(PANES, pane, (next) => {
     pane = next
     redraw()
-  }))
+  }, "tab"))
   wrap.append(head)
   if (pane === "xp") wrap.append(xpPane(data, redraw))
   else if (pane === "motes") wrap.append(motePane(data, redraw))
@@ -77,7 +107,7 @@ function xpPane(data: Snapshot["progression"], redraw: () => void): HTMLElement 
   bar.append(choices([["day", "By day"], ["zone", "By zone"]], group, (next) => {
     group = next
     redraw()
-  }))
+  }, "group"))
   bar.append(filterField("xp", "Filter days or zones", redraw))
   stack.append(bar)
   const rows = sortProgressRows(
@@ -126,7 +156,7 @@ function progressTable(rows: ProgressRow[], redraw: () => void): HTMLElement {
     sortHeader("pct", "Percent", redraw),
     sortHeader("aa", "AA", redraw),
     sortHeader("levels", "Levels", redraw),
-    sortHeader("losses", "Lost", redraw),
+    sortHeader("losses", "XP lost", redraw),
     sortHeader("active", "Active", redraw)
   )
   head.append(tr)
@@ -154,8 +184,7 @@ function sortHeader(key: ProgressSortKey, label: string, redraw: () => void): HT
   th.scope = "col"
   if (sortKey === key) th.setAttribute("aria-sort", sortDir < 0 ? "descending" : "ascending")
   const button = el("button", "ghost th-btn", `${label}${sortKey === key ? (sortDir < 0 ? " ↓" : " ↑") : ""}`) as HTMLButtonElement
-  button.type = "button"
-  button.addEventListener("click", () => {
+  bindPress(button, progressControlId("sort", key), () => {
     if (sortKey === key) sortDir = sortDir === 1 ? -1 : 1
     else {
       sortKey = key
@@ -188,7 +217,8 @@ function motePane(data: Snapshot["progression"], redraw: () => void): HTMLElemen
         moteDir = next === "name" ? 1 : -1
       }
       redraw()
-    }
+    },
+    "mote-sort"
   ))
   bar.append(filterField("motes", "Filter motes and fragments", redraw))
   stack.append(bar)
@@ -242,8 +272,7 @@ function moteTable(rows: MoteRow[], redraw: () => void): HTMLElement {
     const action = document.createElement("td")
     if (row.zones.length) {
       const button = el("button", "ghost", openMotes.has(row.name) ? "Hide zones" : "Zones") as HTMLButtonElement
-      button.type = "button"
-      button.addEventListener("click", () => {
+      bindPress(button, progressControlId("zones", row.name), () => {
         if (openMotes.has(row.name)) openMotes.delete(row.name)
         else openMotes.add(row.name)
         redraw()
@@ -269,10 +298,17 @@ function moteTable(rows: MoteRow[], redraw: () => void): HTMLElement {
 function skillPane(data: Snapshot["progression"], redraw: () => void): HTMLElement {
   const stack = el("div", "stack")
   stack.append(filterField("skills", "Filter tradeskills", redraw))
+  const board = tradeskillBoard(data.skills, filters.skills)
+  if (board.state === "empty") {
+    stack.append(el("p", "muted", "No tradeskill lines yet."))
+    return stack
+  }
+  if (board.state === "filtered") {
+    stack.append(el("p", "muted", "Nothing matches that filter."))
+    return stack
+  }
   const grid = el("div", "skill-grid")
-  const rows = data.skills.filter((row) => matchesQuery(row.name, filters.skills))
-  if (!rows.length) stack.append(el("p", "muted", data.skills.length ? "Nothing matches that filter." : "No tradeskill lines yet."))
-  for (const row of rows) grid.append(skillCard(row))
+  for (const row of board.rows) grid.append(skillCard(row))
   stack.append(grid)
   return stack
 }
@@ -379,16 +415,37 @@ function filterField(id: Pane, placeholder: string, redraw: () => void): HTMLInp
   return field
 }
 
-function choices<T extends string>(items: [T, string][], current: T, pick: (next: T) => void): HTMLElement {
+function choices<T extends string>(items: [T, string][], current: T, pick: (next: T) => void, groupName: string): HTMLElement {
   const row = el("div", "row filters")
   for (const [id, label] of items) {
     const button = el("button", "ghost", label) as HTMLButtonElement
-    button.type = "button"
     button.setAttribute("aria-pressed", current === id ? "true" : "false")
-    button.addEventListener("click", () => pick(id))
+    bindPress(button, progressControlId(groupName, id), () => pick(id))
     row.append(button)
   }
   return row
+}
+
+/**
+ * Act on pointerdown so a snapshot redraw between mousedown and mouseup cannot drop the press.
+ * Keyboard activation still arrives as a click, and that click is ignored when the pointer already ran.
+ */
+function bindPress(button: HTMLButtonElement, id: string, run: () => void) {
+  button.id = id
+  button.type = "button"
+  let fromPointer = false
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return
+    fromPointer = true
+    run()
+  })
+  button.addEventListener("click", () => {
+    if (fromPointer) {
+      fromPointer = false
+      return
+    }
+    run()
+  })
 }
 
 function formatCount(value: number): string {

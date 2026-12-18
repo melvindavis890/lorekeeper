@@ -226,6 +226,7 @@ export class Host {
   private readError: string | null = null
   private inventoryPath: string | null = null
   private inventoryItems: InventoryItem[] = []
+  private inventoryRevision = 0
   private inventoryUpdated: number | null = null
   private spellbookFiles: string[] = []
   private spellbookNames = new Set<string>()
@@ -516,7 +517,8 @@ export class Host {
         loot: this.session.loot,
         classes: classes.filter((name) => name.length > 0),
         hints: this.equipHints,
-        inventoryPrompt: inventoryPrompt(this.inventoryPath, age)
+        inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
+        inventoryRevision: this.inventoryRevision
       })
     }
   }
@@ -891,6 +893,7 @@ export class Host {
     this.session.setLinks(this.links)
     this.retimer()
     if (this.inventoryText) this.rebuildGear()
+    else this.inventoryRevision += 1
   }
 
   private retimer() {
@@ -1064,6 +1067,7 @@ export class Host {
         const parsed = parseInventory(text, st.mtimeMs)
         this.inventoryPath = inv
         this.inventoryItems = parsed.items
+        this.inventoryRevision += 1
         this.inventoryUpdated = st.mtimeMs
         this.inventoryBytes = st.size
         this.inventoryText = text
@@ -1093,6 +1097,7 @@ export class Host {
   private rebuildGear() {
     if (!this.inventoryText) {
       this.gear = null
+      this.inventoryRevision += 1
       return
     }
     try {
@@ -1100,6 +1105,7 @@ export class Host {
     } catch {
       this.gear = null
     }
+    this.inventoryRevision += 1
   }
 
   private async rebuildGearAsync() {
@@ -1115,6 +1121,7 @@ export class Host {
     } catch {
       this.gear = null
     }
+    this.inventoryRevision += 1
   }
 
   private armInventoryWatch() {
@@ -1356,7 +1363,7 @@ export class Host {
         this.readError = err instanceof Error ? `Older history could not be read. ${err.message}` : "Older history could not be read."
       }
     } finally {
-      this.historyProgression = null
+      this.historyProgression = releaseHistoryBook(this.historyProgression, older)
       if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
       if (gen === this.historyGen) {
         this.historyLoading = false
@@ -2183,6 +2190,11 @@ export class Host {
       return { key, setShare: "", setupShare: "", alertShares }
     }
   }
+}
+
+/** A history scan that finishes after a newer one has started must not clear the newer book. */
+export function releaseHistoryBook<T>(current: T | null, finished: T): T | null {
+  return current === finished ? null : current
 }
 
 function youName(name: string, character: string): boolean {

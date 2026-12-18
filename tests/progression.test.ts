@@ -6,12 +6,15 @@ import { aaTemplatesFromJson, configureAaTemplates } from "../src/shared/aa"
 import { Session } from "../src/shared/fold"
 import { parseInventory } from "../src/shared/inventory"
 import { layoutInventory } from "../src/shared/inventoryLayout"
-import { Host } from "../src/main/host"
+import { Host, releaseHistoryBook } from "../src/main/host"
 import { parseLine } from "../src/shared/parse"
+import { noteProgressCharacter, progressChrome, progressControlId, setProgressChromeForTest } from "../src/renderer/progressionView"
 import {
   buildEquipIndex,
   buildGearBoard,
+  currencyKey,
   currencyKind,
+  tradeskillBoard,
   holdingPlace,
   localDay,
   logDay,
@@ -39,11 +42,14 @@ describe("progress log lines", () => {
     expect(at("You gain experience!!", DAY)).toMatchObject({ kind: "xp", party: false, raid: false, pct: undefined })
     expect(at("You gain party experience!!", DAY)).toMatchObject({ kind: "xp", party: true, raid: false })
     expect(at("You gain raid experience!!", DAY)).toMatchObject({ kind: "xp", party: false, raid: true })
+    expect(at("You gained raid experience!", DAY)).toMatchObject({ kind: "xp", party: false, raid: true })
     expect(at("You gain experience! (4%)", DAY)).toMatchObject({ kind: "xp", party: false, pct: 4 })
     expect(at("You gain party experience! (1.5%)", DAY)).toMatchObject({ kind: "xp", party: true, pct: 1.5 })
     expect(at("You have lost experience.", DAY)).toMatchObject({ kind: "xp", lost: true })
+    expect(at("You have lost experience!", DAY)).toMatchObject({ kind: "xp", lost: true })
     expect(at("You have gained a level! Welcome to level 12!", DAY)).toMatchObject({ kind: "level", level: 12 })
     expect(at("You have lost a level! You are now level 11!", DAY)).toMatchObject({ kind: "level-down", level: 11 })
+    expect(at("You have lost a level! You are now level 11.", DAY)).toMatchObject({ kind: "level-down", level: 11 })
     expect(at("You have become better at Jewelry Making! (125)", DAY)).toMatchObject({ kind: "skill", skill: "Jewelry Making", level: 125 })
     expect(at("You have become better at Make Poison! (20)", DAY)).toMatchObject({ kind: "skill", skill: "Make Poison", level: 20 })
     expect(at("You gained reward experience from a quest!", DAY)).toMatchObject({ kind: "xp", reward: "a quest" })
@@ -79,7 +85,8 @@ describe("progress totals", () => {
       ["Fri Dec 18 21:05:00 2026", "You gain experience! (2%)"]
     ])
     book.sealLeading()
-    const view = book.view(emptyInput("2026-12-18"))
+    const input = emptyInput("2026-12-18")
+    const view = book.view(input)
     expect(view.all).toMatchObject({ xpEvents: 5, xpPct: 6, xpLosses: 1, aa: 3, levelUps: 1, levelDowns: 1, activeMs: 300_000 })
     expect(view.today).toEqual(view.all)
     expect(view.session.xpEvents).toBe(5)
@@ -88,7 +95,7 @@ describe("progress totals", () => {
     expect(cabilis).toMatchObject({ xpEvents: 4, xpPct: 4, aa: 3, levelUps: 1, levelDowns: 1, activeMs: 240_000 })
     expect(field).toMatchObject({ xpEvents: 1, xpPct: 2, activeMs: 60_000 })
     expect(view.days.map((row) => row.label)).toEqual(["2026-12-18"])
-    const again = book.view(emptyInput("2026-12-18"))
+    const again = book.view(input)
     expect(again).toBe(view)
   })
 
@@ -114,6 +121,11 @@ describe("progress totals", () => {
     ]
     expect(sortProgressRows(rows, "xp", -1).map((row) => row.label)).toEqual(["Field", "Cabilis"])
     expect(sortProgressRows(rows, "aa", -1)[0].label).toBe("Cabilis")
+    const losses: ProgressRow[] = [
+      { key: "low", label: "Low", xpEvents: 0, xpPct: 0, xpLosses: 1, aa: 0, levelUps: 0, levelDowns: 9, activeMs: 0 },
+      { key: "high", label: "High", xpEvents: 0, xpPct: 0, xpLosses: 4, aa: 0, levelUps: 0, levelDowns: 0, activeMs: 0 }
+    ]
+    expect(sortProgressRows(losses, "losses", -1).map((row) => row.label)).toEqual(["High", "Low"])
     expect(matchesQuery("The Field of Bone", "field")).toBe(true)
     expect(matchesQuery("Cabilis", "field")).toBe(false)
     expect(logDay("Fri Dec 18 21:00:00 2026")).toBe("2026-12-18")
@@ -143,9 +155,11 @@ describe("progress totals", () => {
 describe("motes, fragments, and tradeskills", () => {
   it("groups exact names and ignores words that only contain the letters", () => {
     expect(currencyKind("Mote of Potential")).toBe("mote")
-    expect(currencyKind("Glowing Mote")).toBe("mote")
+    expect(currencyKind("a Mote of Potential")).toBe("mote")
     expect(currencyKind("Fragment of the Beyond")).toBe("fragment")
     expect(currencyKind("Fragments of Potential")).toBe("fragment")
+    expect(currencyKind("Torn Fragment of Parchment")).toBeNull()
+    expect(currencyKind("Glowing Mote")).toBeNull()
     expect(currencyKind("Remote Control")).toBeNull()
     expect(currencyKind("Smote")).toBeNull()
     expect(holdingPlace("Ear")).toBe("worn")
@@ -163,9 +177,10 @@ describe("motes, fragments, and tradeskills", () => {
       "Hoard 1\tFragment of the Beyond\t8\t8\t11",
       "General 1-Slot2\tRemote Control\t5\t1\t11"
     ].join("\n")).items
-    expect(ownedCurrencies(items).get("Mote of Potential")).toEqual({ worn: 3, bags: 5, bank: 0 })
-    expect(ownedCurrencies(items).get("Fragment of the Beyond")).toEqual({ worn: 0, bags: 0, bank: 4 })
-    expect(ownedCurrencies(items).has("Remote Control")).toBe(false)
+    expect(ownedCurrencies(items).get(currencyKey("Mote of Potential"))).toEqual({ name: "Mote of Potential", worn: 3, bags: 5, bank: 0 })
+    expect(ownedCurrencies(items).get(currencyKey("Fragment of the Beyond"))).toEqual({ name: "Fragment of the Beyond", worn: 0, bags: 0, bank: 4 })
+    expect(ownedCurrencies(items).has(currencyKey("Remote Control"))).toBe(false)
+    expect(ownedCurrencies(items).has(currencyKey("Torn Fragment of Parchment"))).toBe(false)
 
     const book = new ProgressionBook("Rahh")
     feed(book, [
@@ -196,6 +211,9 @@ describe("motes, fragments, and tradeskills", () => {
     expect(baking?.recent.map((gain) => gain.level)).toEqual([16, 15])
     expect(view.skills.find((row) => row.name === "Blacksmithing")?.highest).toBeNull()
     expect(view.skills.some((row) => row.name === "1H Blunt")).toBe(false)
+    expect(view.skills.some((row) => row.name === "Smithing")).toBe(false)
+    expect(tradeskillBoard(view.skills, "").state).toBe("list")
+    expect(tradeskillBoard(view.skills.map((row) => ({ ...row, highest: null, session: 0, today: 0, recent: [] })), "").state).toBe("empty")
   })
 
   it("trusts the AA template once and does not add the loose reading on top", () => {
@@ -303,6 +321,134 @@ describe("progress on a loaded log", () => {
   })
 })
 
+describe("progress regressions", () => {
+  it("merges a looted 'a Mote of Potential' with the inventory name", () => {
+    const items = parseInventory([
+      "Location\tName\tID\tCount\tSlots",
+      "General 1-Slot1\tMote of Potential\t1\t4\t11"
+    ].join("\n")).items
+    const book = new ProgressionBook("Rahh")
+    feed(book, [
+      ["Fri Dec 18 21:00:00 2026", "You have entered Cabilis."],
+      ["Fri Dec 18 21:00:10 2026", "--You have looted a Mote of Potential from a skeleton's corpse.--"]
+    ])
+    book.sealLeading()
+    const view = book.view({ ...emptyInput("2026-12-18"), inventory: items })
+    const rows = view.motes.filter((row) => row.kind === "mote")
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ name: "Mote of Potential", owned: 4, bags: 4, session: 1, total: 1 })
+  })
+
+  it("rebuilds the gear board when a same-length worn item or a bag item is replaced", () => {
+    const book = new ProgressionBook("Rahh")
+    const hints = buildEquipIndex([
+      { sources: [{ item: "Sword of A", classes: ["ALL"], slots: ["Primary"], url: "https://eqlwiki.com/Sword_of_A" }] },
+      { sources: [{ item: "Sword of BB", classes: ["ALL"], slots: ["Primary"], url: "https://eqlwiki.com/Sword_of_BB" }] }
+    ])
+    const worn = (name: string) => layoutInventory(`Location\tName\tID\tCount\tSlots\nChest\t${name}\t1\t1\t11`)
+    const flames = worn("Cloak of Flames")
+    const frost = worn("Cloak of Frost!")
+    const input = emptyInput("2026-12-18")
+    const first = book.view({ ...input, gear: flames, hints })
+    const second = book.view({ ...input, gear: frost, hints })
+    expect(first.gear.slots.find((slot) => slot.label === "Chest")?.name).toBe("Cloak of Flames")
+    expect(second.gear.slots.find((slot) => slot.label === "Chest")?.name).toBe("Cloak of Frost!")
+    expect(second).not.toBe(first)
+    const again = book.view({ ...input, gear: frost, hints })
+    expect(again).toBe(second)
+
+    const bag = (name: string) => layoutInventory([
+      "Location\tName\tID\tCount\tSlots",
+      "General 1\tPouch\t1\t1\t40",
+      `General 1-Slot1\t${name}\t2\t1\t11`
+    ].join("\n"))
+    const swordA = bag("Sword of A")
+    const swordB = bag("Sword of BB")
+    const held = book.view({ ...input, gear: swordA, hints, inventoryRevision: 1 })
+    const swapped = book.view({ ...input, gear: swordB, hints, inventoryRevision: 1 })
+    expect(held.gear.bagged.map((row) => row.name)).toEqual(["Sword of A"])
+    expect(swapped.gear.bagged.map((row) => row.name)).toEqual(["Sword of BB"])
+    const bumped = book.view({ ...input, gear: swordB, hints, inventoryRevision: 2 })
+    expect(bumped).not.toBe(swapped)
+    expect(bumped.gear.bagged.map((row) => row.name)).toEqual(["Sword of BB"])
+  })
+
+  it("leaves pre-zone experience in Unknown zone unless the pass opened with a login", () => {
+    const book = new ProgressionBook("Rahh")
+    feed(book, [
+      ["Fri Dec 18 21:00:00 2026", "You gain experience!!"],
+      ["Fri Dec 18 21:01:00 2026", "You gain experience!!"],
+      ["Fri Dec 18 21:01:00 2026", "You have entered Plane of Knowledge."]
+    ])
+    book.sealLeading()
+    const view = book.view(emptyInput("2026-12-18"))
+    expect(view.zones.find((row) => row.label === "Unknown zone")).toMatchObject({ xpEvents: 2, activeMs: 60_000 })
+    expect(view.zones.find((row) => row.label === "Plane of Knowledge")?.xpEvents ?? 0).toBe(0)
+
+    const logged = new ProgressionBook("Rahh")
+    feed(logged, [
+      ["Fri Dec 18 22:00:00 2026", "Welcome to EverQuest!"],
+      ["Fri Dec 18 22:00:30 2026", "You gain experience!!"],
+      ["Fri Dec 18 22:01:00 2026", "You have entered Plane of Knowledge."]
+    ])
+    logged.sealLeading()
+    const afterLogin = logged.view(emptyInput("2026-12-18"))
+    expect(afterLogin.zones.find((row) => row.label === "Plane of Knowledge")?.xpEvents).toBe(1)
+    expect(afterLogin.zones.find((row) => row.label === "Unknown zone")).toBeUndefined()
+  })
+
+  it("splits active time across local midnight", () => {
+    const book = new ProgressionBook("Rahh")
+    feed(book, [
+      ["Fri Dec 18 23:59:40 2026", "You have entered Cabilis."],
+      ["Sat Dec 19 00:00:10 2026", "You gain experience!!"]
+    ])
+    const view = book.view(emptyInput("2026-12-19"))
+    expect(view.days.find((row) => row.label === "2026-12-18")?.activeMs).toBe(20_000)
+    expect(view.days.find((row) => row.label === "2026-12-19")?.activeMs).toBe(10_000)
+    expect(view.all.activeMs).toBe(30_000)
+  })
+
+  it("does not rebuild the snapshot for active time that stays inside the same displayed second", () => {
+    const book = new ProgressionBook("Rahh")
+    const stamp = "Fri Dec 18 21:00:00 2026"
+    book.note(at("You have entered Cabilis.", stamp))
+    const start = at("You have entered Cabilis.", stamp).t
+    const input = emptyInput("2026-12-18")
+    book.touch(start + 200, stamp)
+    const first = book.view(input)
+    book.touch(start + 400, stamp)
+    const second = book.view(input)
+    expect(second).toBe(first)
+    book.touch(start + 1200, stamp)
+    const third = book.view(input)
+    expect(third).not.toBe(first)
+    expect(third.all.activeMs).toBe(1200)
+  })
+
+  it("keeps a newer history book when an older scan finishes", () => {
+    const older = { id: 1 }
+    const newer = { id: 2 }
+    expect(releaseHistoryBook(older, older)).toBeNull()
+    expect(releaseHistoryBook(newer, older)).toBe(newer)
+  })
+
+  it("resets progress filters and expanded motes when the character changes", () => {
+    noteProgressCharacter("Rahh", "eqlog_Rahh_freeport.txt")
+    setProgressChromeForTest("potential", "Mote of Potential")
+    expect(progressChrome().filters.motes).toBe("potential")
+    expect(progressChrome().openMotes).toContain("Mote of Potential")
+    noteProgressCharacter("Rahh", "eqlog_Rahh_freeport.txt")
+    expect(progressChrome().filters.motes).toBe("potential")
+    noteProgressCharacter("Mira", "eqlog_Mira_freeport.txt")
+    expect(progressChrome().filters).toEqual({ xp: "", motes: "", skills: "", gear: "" })
+    expect(progressChrome().openMotes).toEqual([])
+    expect(progressControlId("tab", "xp")).toBe("progress-tab-xp")
+    expect(progressControlId("sort", "losses")).toBe("progress-sort-losses")
+    expect(progressControlId("zones", "Mote of Potential")).toBe("progress-zones-mote-of-potential")
+  })
+})
+
 function emptyInput(today: string) {
   return {
     today,
@@ -311,7 +457,8 @@ function emptyInput(today: string) {
     loot: [],
     classes: ["Shadow Knight"],
     hints: new Map(),
-    inventoryPrompt: null
+    inventoryPrompt: null,
+    inventoryRevision: 0
   }
 }
 

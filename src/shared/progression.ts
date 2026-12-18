@@ -21,7 +21,6 @@ export const TRADESKILLS = [
   "Make Poison",
   "Pottery",
   "Research",
-  "Smithing",
   "Tailoring",
   "Tinkering"
 ] as const
@@ -148,6 +147,7 @@ export interface EquipHint {
 }
 
 export interface OwnedCurrency {
+  name: string
   worn: number
   bags: number
   bank: number
@@ -161,6 +161,8 @@ export interface ProgressViewInput {
   classes: string[]
   hints: Map<string, EquipHint>
   inventoryPrompt: string | null
+  /** Bumped on every inventory load or gear rebuild. Identity checks cover swaps the counter has not seen yet. */
+  inventoryRevision: number
 }
 
 interface Tally {
@@ -196,10 +198,24 @@ export function canonicalTradeskill(name: string): string | null {
   return TRADE_KEY.get(name.trim().toLowerCase()) ?? null
 }
 
-/** Word match, so "Remote" is not a mote and "Smote" is not a fragment. */
+/** Merge key for a mote or fragment. Strips the leading article and the same punctuation as item lookup. */
+export function currencyKey(name: string): string {
+  return normalizeItemName(name)
+}
+
+/** Display name: the inventory spelling, without a leading "a" or "an". */
+export function currencyLabel(name: string): string {
+  return name.trim().replace(/^(?:a|an)\s+/i, "").trim()
+}
+
+/**
+ * Progression motes and fragments only. The normalized name has to start with
+ * "mote(s) of" or "fragment(s) of", so a quest item such as "Torn Fragment of Parchment" is not counted.
+ */
 export function currencyKind(name: string): "mote" | "fragment" | null {
-  if (/\bmotes?\b/i.test(name)) return "mote"
-  if (/\bfragments?\b/i.test(name)) return "fragment"
+  const key = currencyKey(name)
+  if (/^motes? of /.test(key)) return "mote"
+  if (/^fragments? of /.test(key)) return "fragment"
   return null
 }
 
@@ -217,10 +233,10 @@ export function ownedCurrencies(items: InventoryItem[]): Map<string, OwnedCurren
     if (!currencyKind(item.name) || item.count <= 0) continue
     const place = holdingPlace(item.location)
     if (!place) continue
-    const name = item.name.trim()
-    const row = map.get(name) || { worn: 0, bags: 0, bank: 0 }
+    const key = currencyKey(item.name)
+    const row = map.get(key) || { name: currencyLabel(item.name), worn: 0, bags: 0, bank: 0 }
     row[place] += item.count
-    map.set(name, row)
+    map.set(key, row)
   }
   return map
 }
@@ -246,7 +262,7 @@ export function sortProgressRows(rows: ProgressRow[], key: ProgressSortKey, dir:
     if (key === "pct") return row.xpPct
     if (key === "aa") return row.aa
     if (key === "levels") return row.levelUps
-    if (key === "losses") return row.xpLosses + row.levelDowns
+    if (key === "losses") return row.xpLosses
     return row.activeMs
   }
   return [...rows].sort((a, b) => {
@@ -256,6 +272,14 @@ export function sortProgressRows(rows: ProgressRow[], key: ProgressSortKey, dir:
     if (cmp) return cmp * dir
     return a.label.localeCompare(b.label)
   })
+}
+
+/** Empty when nothing has skill-ups yet. The grid always lists every tradeskill once one has. */
+export function tradeskillBoard(skills: SkillRow[], query: string): { state: "empty" | "filtered" | "list"; rows: SkillRow[] } {
+  if (!skills.some((row) => row.highest != null)) return { state: "empty", rows: [] }
+  const rows = skills.filter((row) => matchesQuery(row.name, query))
+  if (!rows.length) return { state: "filtered", rows: [] }
+  return { state: "list", rows }
 }
 
 export function matchesQuery(text: string, query: string): boolean {
@@ -333,8 +357,14 @@ export class ProgressionBook {
   private skillDay = new Map<string, number>()
   private skillSession = new Map<string, number>()
   private recentSkills: SkillGain[] = []
+  private moteLabels = new Map<string, string>()
   private cached: ProgressionSnapshot | null = null
   private cacheKey = ""
+  private gearBoard: GearBoard | null = null
+  private gearKey = ""
+  private gearObject: InventoryLayout | null | undefined = undefined
+  private inventoryObject: InventoryItem[] | undefined = undefined
+  private lootObject: LootRow[] | undefined = undefined
 
   constructor(private character = "You") {}
 
@@ -383,21 +413,30 @@ export class ProgressionBook {
     this.record(ev)
   }
 
-  /** Attribute lines from before the first zone to that zone. History calls absorb instead. */
+  /**
+   * Lines from before the first zone stay in Unknown zone.
+   * A pass that opened on a login line is the exception: those lines belong to the first zone entered after login.
+   */
   sealLeading() {
     if (this.flushed) return
-    this.flushLeading(this.firstZone || UNKNOWN)
+    const zone = this.startedLogin && this.firstZone ? this.firstZone : UNKNOWN
+    this.flushLeading(zone)
     this.dirty()
   }
 
   absorb(older: ProgressionBook, continuous: boolean) {
     older.sealLeading()
-    const backfill = !this.startedLogin && older.zone ? older.zone : this.firstZone || UNKNOWN
+    const backfill = this.startedLogin && this.firstZone
+      ? this.firstZone
+      : !this.startedLogin && older.zone
+        ? older.zone
+        : UNKNOWN
     this.flushLeading(backfill)
     for (const [key, row] of older.all) addInto(this.take(this.all, key), row)
     for (const [name, level] of older.skills) this.skills.set(name, Math.max(this.skills.get(name) || 0, level))
     for (const [key, count] of older.skillDay) this.skillDay.set(key, (this.skillDay.get(key) || 0) + count)
     this.recentSkills = [...older.recentSkills, ...this.recentSkills].sort((a, b) => a.t - b.t).slice(-RECENT_CAP)
+    for (const [key, label] of older.moteLabels) this.rememberLabel(key, label)
     if (continuous) {
       for (const [zone, row] of older.session) addInto(this.take(this.session, zone), row)
       for (const [name, count] of older.skillSession) this.skillSession.set(name, (this.skillSession.get(name) || 0) + count)
@@ -414,28 +453,80 @@ export class ProgressionBook {
   }
 
   view(input: ProgressViewInput): ProgressionSnapshot {
+    const activeSeconds = this.displayedActiveSeconds()
     const last = input.loot.length ? input.loot[input.loot.length - 1] : undefined
     const key = [
       this.revision,
+      activeSeconds,
       input.today,
       this.sessionStart,
-      input.classes.join("/"),
+      input.classes.join("\u0001"),
       input.hints.size,
-      input.gear?.total ?? -1,
-      gearSig(input.gear),
+      input.inventoryRevision,
       input.loot.length,
       last?.t ?? 0,
       last?.item ?? "",
-      inventorySig(input.inventory),
+      last?.count ?? 0,
       input.inventoryPrompt || ""
-    ].join("|")
-    if (this.cached && this.cacheKey === key) return this.cached
+    ].join("\u0002")
+    if (
+      this.cached &&
+      this.cacheKey === key &&
+      this.gearObject === input.gear &&
+      this.inventoryObject === input.inventory &&
+      this.lootObject === input.loot
+    ) return this.cached
+    const gear = this.cachedGear(input, last)
     this.cacheKey = key
-    this.cached = this.build(input, key)
+    this.gearObject = input.gear
+    this.inventoryObject = input.inventory
+    this.lootObject = input.loot
+    this.cached = this.build(input, key, gear)
     return this.cached
   }
 
-  private build(input: ProgressViewInput, stamp: string): ProgressionSnapshot {
+  private cachedGear(input: ProgressViewInput, last: LootRow | undefined): GearBoard {
+    const key = [
+      input.inventoryRevision,
+      input.classes.join("\u0001"),
+      input.hints.size,
+      input.loot.length,
+      last?.t ?? 0,
+      last?.item ?? "",
+      last?.count ?? 0,
+      this.sessionStart,
+      input.inventoryPrompt || ""
+    ].join("\u0002")
+    if (
+      this.gearBoard &&
+      this.gearKey === key &&
+      this.gearObject === input.gear &&
+      this.inventoryObject === input.inventory &&
+      this.lootObject === input.loot
+    ) return this.gearBoard
+    this.gearBoard = buildGearBoard({
+      gear: input.gear,
+      loot: input.loot,
+      classes: input.classes,
+      hints: input.hints,
+      sessionStart: this.sessionStart,
+      inventoryPrompt: input.inventoryPrompt
+    })
+    this.gearKey = key
+    this.gearObject = input.gear
+    this.inventoryObject = input.inventory
+    this.lootObject = input.loot
+    return this.gearBoard
+  }
+
+  private displayedActiveSeconds(): number {
+    let ms = 0
+    for (const row of this.all.values()) ms += row.activeMs
+    for (const row of this.leading.values()) ms += row.activeMs
+    return Math.round(ms / 1000)
+  }
+
+  private build(input: ProgressViewInput, stamp: string, gear: GearBoard): ProgressionSnapshot {
     const days = new Map<string, Tally>()
     const zones = new Map<string, Tally>()
     const drops = new Map<string, Drop>()
@@ -454,12 +545,12 @@ export class ProgressionBook {
 
     const owned = ownedCurrencies(input.inventory)
     const names = new Set<string>([...owned.keys(), ...drops.keys()])
-    const motes: MoteRow[] = [...names].sort((a, b) => a.localeCompare(b)).map((name) => {
-      const hold = owned.get(name) || { worn: 0, bags: 0, bank: 0 }
-      const drop = drops.get(name) || { total: 0, session: 0, today: 0, zones: new Map() }
-      const kind = currencyKind(name) || "mote"
+    const motes: MoteRow[] = [...names].sort((a, b) => a.localeCompare(b)).map((key) => {
+      const hold = owned.get(key) || { name: this.moteLabels.get(key) || key, worn: 0, bags: 0, bank: 0 }
+      const drop = drops.get(key) || { total: 0, session: 0, today: 0, zones: new Map() }
+      const kind = currencyKind(hold.name) || "mote"
       return {
-        name,
+        name: hold.name,
         kind,
         worn: hold.worn,
         bags: hold.bags,
@@ -485,14 +576,7 @@ export class ProgressionBook {
       zones: [...zones.entries()].map(([label, row]) => rowOf(label, row)),
       motes,
       skills: tradeskillRows(this.skills, this.skillSession, this.skillDay, this.recentSkills, input.today),
-      gear: buildGearBoard({
-        gear: input.gear,
-        loot: input.loot,
-        classes: input.classes,
-        hints: input.hints,
-        sessionStart: this.sessionStart,
-        inventoryPrompt: input.inventoryPrompt
-      }),
+      gear,
       activeGapMs: ACTIVE_GAP_MS,
       note: PROGRESS_NOTE
     }
@@ -513,7 +597,11 @@ export class ProgressionBook {
     if (t < this.lastT) return
     const gap = t - this.lastT
     if (gap >= PLAY_GAP_MS) this.rollSession(t)
-    else if (gap > 0 && gap <= ACTIVE_GAP_MS && this.lastDay) this.addActive(this.lastDay, this.lastZone, gap)
+    else if (gap > 0 && gap <= ACTIVE_GAP_MS && this.lastDay) {
+      const nextDay = day || this.lastDay
+      if (nextDay !== this.lastDay) this.splitActive(this.lastDay, nextDay, this.lastZone, gap, stamp)
+      else this.addActive(this.lastDay, this.lastZone, gap)
+    }
     this.lastT = t
     if (day) this.lastDay = day
     this.lastZone = this.seenZone ? this.zone : ""
@@ -562,9 +650,26 @@ export class ProgressionBook {
       return
     }
     if (ev.kind === "loot" && currencyKind(ev.item) && ev.count > 0) {
-      const item = ev.item.trim()
-      this.edit((row) => row.motes.set(item, (row.motes.get(item) || 0) + ev.count))
+      const key = currencyKey(ev.item)
+      this.rememberLabel(key, currencyLabel(ev.item))
+      this.edit((row) => row.motes.set(key, (row.motes.get(key) || 0) + ev.count))
     }
+  }
+
+  private rememberLabel(key: string, label: string) {
+    const prev = this.moteLabels.get(key)
+    if (!prev || prev === key) this.moteLabels.set(key, label)
+  }
+
+  private splitActive(beforeDay: string, afterDay: string, zone: string, gap: number, stamp: string) {
+    const after = timeOfDayMs(stamp)
+    if (after == null || after > gap) {
+      this.addActive(beforeDay, zone, gap)
+      return
+    }
+    const before = gap - after
+    if (before > 0) this.addActive(beforeDay, zone, before)
+    if (after > 0) this.addActive(afterDay, zone, after)
   }
 
   private edit(fn: (row: Tally) => void) {
@@ -588,7 +693,6 @@ export class ProgressionBook {
       this.take(this.all, `${day}\t${zone}`).activeMs += ms
       this.take(this.session, zone).activeMs += ms
     }
-    this.dirty()
   }
 
   private setZone(label: string) {
@@ -833,18 +937,8 @@ interface Drop {
   zones: Map<string, number>
 }
 
-function inventorySig(items: InventoryItem[]): string {
-  let hash = items.length
-  for (const item of items) {
-    if (!currencyKind(item.name)) continue
-    hash = (hash * 33 + item.count + item.name.length + item.location.length) | 0
-  }
-  return String(hash)
-}
-
-function gearSig(gear: InventoryLayout | null): string {
-  if (!gear) return "0"
-  let hash = gear.worn.length
-  for (const slot of gear.worn) hash = (hash * 33 + (slot.item ? slot.item.name.length + slot.item.count : 1)) | 0
-  return String(hash)
+function timeOfDayMs(stamp: string): number | null {
+  const match = stamp.match(/(\d{2}):(\d{2}):(\d{2})/)
+  if (!match) return null
+  return ((Number(match[1]) * 60 + Number(match[2])) * 60 + Number(match[3])) * 1000
 }
