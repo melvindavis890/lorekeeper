@@ -7,31 +7,47 @@ const AGENT = `Lorekeeper/${APP_VERSION} (unofficial fan log tracker; low-freque
 export interface HttpResult {
   status: number
   body: string
+  etag: string | null
 }
 
 /** Update checks keep the status code. Redirects stay on the GitHub allowlist. */
-export function getResponse(url: string, timeoutMs = 20000, redirects = 4): Promise<HttpResult> {
-  return requestUrl(url, timeoutMs, redirects).then((result) => ({ status: result.status, body: result.body.toString("utf8") }))
+export function getResponse(
+  url: string,
+  timeoutMs = 20000,
+  redirects = 4,
+  headers: Record<string, string> = {}
+): Promise<HttpResult> {
+  return requestUrl(url, timeoutMs, redirects, headers).then((result) => ({
+    status: result.status,
+    body: result.body.toString("utf8"),
+    etag: result.etag
+  }))
 }
 
 export function getBuffer(url: string, timeoutMs = 120000, redirects = 4): Promise<{ status: number; body: Buffer }> {
-  return requestUrl(url, timeoutMs, redirects)
+  return requestUrl(url, timeoutMs, redirects).then((result) => ({ status: result.status, body: result.body }))
 }
 
-function requestUrl(url: string, timeoutMs: number, redirects: number): Promise<{ status: number; body: Buffer }> {
+function requestUrl(
+  url: string,
+  timeoutMs: number,
+  redirects: number,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; body: Buffer; etag: string | null }> {
   if (!allowedUpdateUrl(url)) return Promise.reject(new Error("That download URL is not allowed."))
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { "User-Agent": AGENT, Accept: "application/octet-stream, application/json" } }, (res) => {
+    const req = https.get(url, { headers: { "User-Agent": AGENT, Accept: "application/octet-stream, application/json", ...headers } }, (res) => {
       const code = res.statusCode || 0
+      const etag = typeof res.headers.etag === "string" ? res.headers.etag : null
       if (code >= 300 && code < 400 && res.headers.location && redirects > 0) {
         res.resume()
         const next = new URL(res.headers.location, url).toString()
-        requestUrl(next, timeoutMs, redirects - 1).then(resolve, reject)
+        requestUrl(next, timeoutMs, redirects - 1, headers).then(resolve, reject)
         return
       }
       const chunks: Buffer[] = []
       res.on("data", (chunk) => chunks.push(chunk as Buffer))
-      res.on("end", () => resolve({ status: code, body: Buffer.concat(chunks) }))
+      res.on("end", () => resolve({ status: code, body: Buffer.concat(chunks), etag }))
       res.on("error", reject)
     })
     req.setTimeout(timeoutMs, () => req.destroy(new Error("The request timed out.")))

@@ -60,6 +60,23 @@ export function shortcutSectionId(key: string, sections: Section[] = SECTIONS): 
   return main[index]?.id ?? null
 }
 
+export type FocusZone = "page" | "typing" | "button" | "scrollable" | "editable"
+
+/** Arrow keys change sections only when focus is on the page itself. */
+export function arrowMovesSection(key: string, zone: FocusZone): boolean {
+  if (key !== "ArrowUp" && key !== "ArrowDown") return false
+  return zone === "page"
+}
+
+export function focusZoneOf(target: EventTarget | null): FocusZone {
+  if (!(target instanceof HTMLElement)) return "page"
+  if (target.isContentEditable) return "editable"
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return "typing"
+  if (target instanceof HTMLButtonElement || target.closest("button, a")) return "button"
+  if (target.closest(".vlog, .switcher-menu, [role='listbox'], [role='list']")) return "scrollable"
+  return "page"
+}
+
 export function moveSectionId(currentId: string, direction: -1 | 1, sections: Section[] = SECTIONS): string {
   const order = navOrder(sections)
   if (!order.length) return currentId

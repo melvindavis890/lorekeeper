@@ -9,7 +9,8 @@ import {
   type AlertTrigger,
   type CommonCode
 } from "../shared/alerts"
-import { clampPitch, clampSpeechRate, resolveVoice, type SpeechPrefs } from "../shared/speech"
+import { pendingAlertPlays } from "../shared/alertQueue"
+import { clampPitch, clampSpeechRate, resolveVoice, speechPlan, type SpeechPrefs } from "../shared/speech"
 import type { Command, Snapshot } from "../shared/view"
 
 const ui = {
@@ -41,12 +42,15 @@ export function noteAlertDraft(snap: Snapshot): boolean {
 }
 
 export function playPending(snap: Snapshot) {
-  const tick = snap.alertTick
-  if (!tick || tick.id === ui.heard) return
-  const fresh = ui.heard >= 0
-  ui.heard = tick.id
-  if (!fresh) return
-  for (const play of tick.plays) perform(play, snap.speech)
+  const queue = snap.alertQueue?.length ? snap.alertQueue : snap.alertTick ? [snap.alertTick] : []
+  if (ui.heard < 0) {
+    ui.heard = queue.length ? queue[queue.length - 1].id : 0
+    return
+  }
+  const next = pendingAlertPlays(ui.heard, queue)
+  if (next.heard === ui.heard) return
+  ui.heard = next.heard
+  for (const play of next.plays) perform(play, snap.speech)
 }
 
 let onVoices: (() => void) | null = null
@@ -64,12 +68,14 @@ export function watchVoices(refresh?: () => void) {
   voicesHooked = true
   const note = () => {
     if (voiceNames().length > 0) voiceCatalogReady = true
+    flushSpeech()
     onVoices?.()
   }
   synth.addEventListener("voiceschanged", note)
   if (voiceNames().length > 0) voiceCatalogReady = true
   else window.setTimeout(() => {
     voiceCatalogReady = true
+    flushSpeech()
     onVoices?.()
   }, 600)
 }
@@ -508,27 +514,39 @@ function playOf(rule: AlertRule, master: number): AlertPlay {
   }
 }
 
-function perform(play: AlertPlay, speech: SpeechPrefs) {
+const waitingSpeech: { play: AlertPlay; speech: SpeechPrefs }[] = []
+
+function flushSpeech() {
+  const queued = waitingSpeech.splice(0)
+  for (const item of queued) perform(item.play, item.speech, "speech")
+}
+
+function perform(play: AlertPlay, speech: SpeechPrefs, phase: "all" | "speech" = "all") {
   const volume = Math.max(0, Math.min(1, play.volume))
-  if (play.action === "sound" || play.action === "both") {
+  if (phase === "all" && (play.action === "sound" || play.action === "both")) {
     const audio = new Audio(SOUND_URL[play.sound])
     audio.volume = volume
     void audio.play().catch(() => undefined)
   }
   if ((play.action === "speech" || play.action === "both") && play.speech) {
     const prefs = speech || { voice: "", rate: 1, pitch: 1 }
+    const synth = "speechSynthesis" in window ? window.speechSynthesis : null
     const names = voiceNames()
-    if (!("speechSynthesis" in window) || names.length === 0) {
+    const plan = speechPlan(Boolean(synth), names.length, voiceCatalogReady)
+    if (plan === "wait") {
+      waitingSpeech.push({ play, speech: prefs })
+      watchVoices()
+      return
+    }
+    if (plan === "unavailable" || !synth) {
       ui.speechNote = "No speech voices are installed on this computer."
       renderSoon()
       return
     }
-    const synth = window.speechSynthesis
     if (ui.speechNote) {
       ui.speechNote = ""
       renderSoon()
     }
-    synth.cancel()
     const utter = new SpeechSynthesisUtterance(play.speech)
     utter.volume = volume
     utter.rate = clampSpeechRate(play.rate ?? prefs.rate)

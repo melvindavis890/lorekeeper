@@ -37,7 +37,13 @@ export function openAlertMenu(x: number, y: number, onPick: () => void) {
   setTimeout(() => document.addEventListener("mousedown", closer), 0)
 }
 
-export function mountVirtualList(rows: LogRow[], onAlert: (text: string) => void, height = 320): HTMLElement {
+export function mountVirtualList(
+  rows: LogRow[],
+  onAlert: (text: string) => void,
+  height = 320,
+  initialScroll = 0,
+  onScroll?: (top: number) => void
+): HTMLElement {
   const scroller = document.createElement("div")
   scroller.className = "vlog"
   scroller.style.height = `${height}px`
@@ -56,8 +62,14 @@ export function mountVirtualList(rows: LogRow[], onAlert: (text: string) => void
     windowEl.replaceChildren()
     for (let i = start; i < end; i++) windowEl.append(rowView(rows[i], onAlert))
   }
-  scroller.addEventListener("scroll", paint)
-  requestAnimationFrame(paint)
+  scroller.addEventListener("scroll", () => {
+    onScroll?.(scroller.scrollTop)
+    paint()
+  })
+  requestAnimationFrame(() => {
+    if (initialScroll > 0) scroller.scrollTop = initialScroll
+    paint()
+  })
   return scroller
 }
 

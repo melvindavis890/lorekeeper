@@ -20,25 +20,36 @@ export class PatchBook {
   cards: PatchView[] = []
   error: string | null = null
   loading = false
+  private flight: Promise<void> | null = null
 
   constructor(private file: string) {
     this.cards = readCache(file)
   }
 
-  async refresh(firstLaunch: boolean, onCard: (maxEpoch: number) => void): Promise<void> {
+  refresh(firstLaunch: boolean, onCard: (maxEpoch: number) => void, fetchText: (url: string) => Promise<string> = getText): Promise<void> {
+    if (this.flight) return this.flight
+    this.flight = this.runRefresh(firstLaunch, onCard, fetchText).finally(() => {
+      this.flight = null
+    })
+    return this.flight
+  }
+
+  private async runRefresh(firstLaunch: boolean, onCard: (maxEpoch: number) => void, fetchText: (url: string) => Promise<string>): Promise<void> {
     this.loading = true
     this.error = null
     try {
-      const html = await getText(LIST)
+      const html = await fetchText(LIST)
       const list = parsePatchList(html)
       const maxEpoch = list.reduce((m, row) => Math.max(m, row.startDateEpoch), 0)
       if (firstLaunch) onCard(maxEpoch)
-      const have = new Set(this.cards.map((card) => card.pageName))
+      this.cards = this.cards.filter((card) => card.source !== "wiki" && !card.pageName.startsWith("wiki-"))
+      const have = new Set(this.cards.filter((card) => !card.partial).map((card) => card.pageName))
       const fresh = list.filter((row) => !have.has(row.pageName))
       for (const row of fresh) {
         await delay(400)
+        this.cards = this.cards.filter((card) => card.pageName !== row.pageName)
         try {
-          const article = await getText(row.url)
+          const article = await fetchText(row.url)
           const card = excerptFromArticle(article, row)
           this.cards.push({ ...card, startDateEpoch: row.startDateEpoch, isNew: false })
           this.write()
@@ -64,9 +75,10 @@ export class PatchBook {
       this.write()
     } catch (err) {
       const message = friendlySiteError(err instanceof Error ? err.message : "The patch list could not be read.")
-      if (!this.cards.length) {
+      const official = this.cards.some((card) => card.source !== "wiki")
+      if (!official) {
         try {
-          const raw = await getText(WIKI)
+          const raw = await fetchText(WIKI)
           const parsed = JSON.parse(raw) as { parse?: { wikitext?: { "*"?: string } } }
           const text = parsed.parse?.wikitext?.["*"] || ""
           this.cards = excerptsFromWiki(text).map((card: PatchCard, i) => ({

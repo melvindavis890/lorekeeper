@@ -1,4 +1,5 @@
 import type { ExaltKind, PlanPick } from "../shared/exaltations"
+import { debounce } from "../shared/debounce"
 import type { Command, Snapshot } from "../shared/view"
 
 type Send = (cmd: Command) => void
@@ -229,7 +230,7 @@ export function questView(s: Snapshot, send: Send, redraw: () => void): HTMLElem
   return wrap
 }
 
-function pushQuest(send: Send) {
+const pushQuestSoon = debounce((send: Send) => {
   send({
     type: "search-quests",
     text: questText,
@@ -238,6 +239,10 @@ function pushQuest(send: Send) {
     item: questItem,
     includeVelious: questVelious
   })
+}, 200)
+
+function pushQuest(send: Send) {
+  pushQuestSoon(send)
 }
 
 function questCard(quest: Snapshot["quests"]["tracked"][number], send: Send): HTMLElement {

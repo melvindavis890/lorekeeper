@@ -14,7 +14,7 @@ import {
 } from "../shared/buffprocs"
 import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
 import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
-import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, mergeWikiRefresh, parseWikiChecklist, prefixEpicNote, progressWithLoot, type EpicGuide } from "../shared/epics"
+import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, guidesPreferRefresh, mergeWikiRefresh, parseWikiChecklist, prefixEpicNote, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
@@ -32,7 +32,13 @@ import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shar
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
 import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
-import { catalogFromJson, chaseKey, planExaltations, type ExaltBuild, type ExaltCatalog, type ExaltKind } from "../shared/exaltations"
+import { parseLogName } from "../shared/logName"
+export { parseLogName }
+import { AlertRing } from "../shared/alertQueue"
+import { ReadGeneration } from "../shared/readGen"
+import { invalidateLogList, listLogFiles } from "./logList"
+import { publishDelay } from "./publishPace"
+import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
 import { questMatchesZone, questsFromJson, questViews, searchQuests, setQuestDone, setQuestItem, togglePin, withKeyQuests, type QuestQuery, type QuestRecord } from "../shared/quests"
 import { applyFactionLines, clearFactionOverride, followRaceLog, raceViews, racesFromJson, setFaction, setRaceStep, setRaceUnlocked, parseFactionLine, type RaceUnlock } from "../shared/races"
@@ -43,7 +49,6 @@ import {
   DEFAULT_LOG_DIR,
   DISCLAIMER,
   type Command,
-  type LogChoice,
   type Snapshot,
   type SpellView
 } from "../shared/view"
@@ -72,7 +77,7 @@ import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSe
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
 import { writeCrash } from "./crashLog"
 import { ItemClient } from "./itemClient"
-import { readOverlayWindowSettings, readSettingsJson } from "./settingsFile"
+import { readOverlayWindowSettings, readSettingsJson, writeTextAtomic } from "./settingsFile"
 import {
   clampOverlayOpacity,
   DEFAULT_OVERLAY_BOUNDS,
@@ -233,7 +238,18 @@ export class Host {
   private epicNote: string | null = null
   private epicScope: "mine" | "all" = "mine"
   private epicCache: { key: string; value: Snapshot["epics"] } | null = null
+  private notedKey = ""
   private guidesStamp = 0
+  private exaltGear: { sig: string; gear: ReturnType<typeof readGear> } | null = null
+  private exaltCache: { key: string; value: ExaltationPlan } | null = null
+  private levelCache: { key: string; value: Snapshot["leveling"] } | null = null
+  private questCache: { key: string; value: Snapshot["quests"] } | null = null
+  private keyCache: { key: string; value: Snapshot["kunarkKeys"] } | null = null
+  private summaryCache: { rev: number; value: ReturnType<Session["fightSummaries"]> } | null = null
+  private detailCache = new Map<string, { rev: number; value: ReturnType<Session["detail"]> }>()
+  private lastSnap: Snapshot | null = null
+  private reads = new ReadGeneration()
+  private dirWatcher: ReturnType<typeof watch> | null = null
   private announced = new Set<string>()
   private alerts: string[] = []
   private dirtyTimer: NodeJS.Timeout | null = null
@@ -269,7 +285,8 @@ export class Host {
   private alertPreview: RulePreviewState | null = null
   private setupPreview: SetupPreviewState | null = null
   private alertCooldown = new Map<string, number>()
-  private alertTick: { id: number; plays: AlertPlay[] } = { id: 0, plays: [] }
+  private alertRing = new AlertRing<AlertPlay>(8)
+  private updateApplying = false
   private alertsArmed = false
   private acceptingCharm = false
   private stopCharmAlerts: (() => void) | null = null
@@ -308,7 +325,9 @@ export class Host {
     this.network = opts.network !== false
     this.book.load(this.settings.observed)
     const cached = readWikiCache(wikiCacheDir(opts.userData))
-    this.applyBundle(cached ?? bundledCatalog(opts.dataDir, opts.userData), Boolean(cached))
+    const bundle = cached ?? bundledCatalog(opts.dataDir, opts.userData)
+    bundle.epics = epicGuides(opts.dataDir, opts.userData, bundle.epics)
+    this.applyBundle(bundle, Boolean(cached))
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
@@ -332,6 +351,7 @@ export class Host {
   }
 
   async start() {
+    this.armDirWatch()
     this.bindLog()
     this.loadSideFiles()
     this.kickPoll()
@@ -358,7 +378,7 @@ export class Host {
 
   snapshot(): Snapshot {
     const now = this.clock()
-    const summaries = this.session.fightSummaries()
+    const summaries = this.fightSummaries()
     const listed = summaries.filter(listedFight)
     const open = this.session.openFightId()
     const openListed = open != null && listed.some((fight) => fight.id === open)
@@ -367,8 +387,8 @@ export class Host {
     else if (typeof this.pin === "number" && listed.some((fight) => fight.id === this.pin)) selected = this.pin
     else if (this.fileIsLive && openListed && open != null) selected = open
     else if (listed.length) selected = listed[listed.length - 1].id
-    const meterRaw = this.session.detail(selected)
-    const whole = selected === "session" ? meterRaw : this.session.detail("session")
+    const meterRaw = this.cachedDetail(selected)
+    const whole = selected === "session" ? meterRaw : this.cachedDetail("session")
     const activeMs = summaries.filter(combatFight).reduce((sum, fight) => sum + fight.duration, 0)
     const activeDps = activeMs > 0 ? whole.damage / (activeMs / 1000) : 0
     const meter = selected === "session" ? { ...meterRaw, dps: activeDps, duration: activeMs, label: "Active combat" } : meterRaw
@@ -383,7 +403,7 @@ export class Host {
       }))
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
-    const logs = listLogs(this.settings.logDir)
+    const logs = listLogFiles(this.settings.logDir)
     const levels = levelSeries(this.session.levelMarks)
     const aa = aaSeries(this.session.aaMarks)
     const raidHits = hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions)
@@ -392,7 +412,7 @@ export class Host {
     const week = weeklyLockouts(this.raidTargets, raidHits, this.settings.raidMarks, Date.now(), reset)
     const questBoard = this.questBoard()
     const raceRows = raceViews(this.raceList, applyFactionLines(this.settings.raceBook, this.raceList, this.factionLines))
-    return {
+    const snap: Snapshot = {
       theme: this.settings.theme,
       character: this.character,
       server: this.server,
@@ -479,7 +499,7 @@ export class Host {
       kunarkGap: KUNARK_GAP,
       disclaimer: DISCLAIMER,
       procTypes: ["weapon", "item", "invocation", "stance", "arte", "buff", "other", "unclassified"],
-      zoneDetail: this.session.detail("zone"),
+      zoneDetail: this.cachedDetail("zone"),
       ...this.alertSnapshot(),
       raids,
       raidWeek: { resetAt: week.resetAt, nextAt: week.nextAt, day: reset.day, hour: reset.hour, minute: reset.minute, byId: week.byId },
@@ -506,18 +526,24 @@ export class Host {
       overlayLocked: this.settings.overlayLocked,
       overlayOpacity: this.settings.overlayOpacity
     }
+    this.lastSnap = snap
+    return snap
   }
 
   async command(cmd: Command): Promise<Snapshot> {
+    let changed = true
+    let persist = true
     switch (cmd.type) {
       case "theme":
         this.settings.theme = cmd.theme
         break
       case "dismiss-settings-notice":
         this.settingsNotice = null
+        persist = false
         break
       case "select-fight":
         this.pin = cmd.id === "live" ? null : cmd.id
+        persist = false
         break
       case "select-log":
         this.settings.logPath = cmd.path
@@ -532,6 +558,8 @@ export class Host {
         break
       case "set-log-dir":
         this.settings.logDir = cmd.dir
+        invalidateLogList()
+        this.armDirWatch()
         if (this.settings.followNewest) {
           this.bindLog(true)
           await this.readFile(true)
@@ -617,6 +645,7 @@ export class Host {
         break
       }
       case "refresh-patches":
+        persist = false
         void this.patches.refresh(false, () => undefined).finally(() => this.publish())
         break
       case "seen-patches": {
@@ -625,14 +654,23 @@ export class Host {
         break
       }
       case "refresh-epic":
+        persist = false
         await this.refreshEpic(cmd.className)
         break
       case "open-external":
+      case "open-logs":
+      case "open-crash-notes":
+        changed = false
+        persist = false
+        break
       case "overlays":
+        break
       case "snapshot":
+        persist = false
         break
       case "create-alert-from-line":
         this.alertDraft = stageLineAlert(cmd.line)
+        persist = false
         break
       case "set-minimize-to-tray":
         this.settings.minimizeToTray = cmd.on
@@ -645,9 +683,8 @@ export class Host {
         break
       case "crash-note":
         writeCrash(this.opts.userData, "renderer", String(cmd.message || "").slice(0, 8000))
-        break
-      case "open-logs":
-      case "open-crash-notes":
+        changed = false
+        persist = false
         break
       case "set-overlay-look":
         this.settings.overlayLook = sanitizeLook(cmd.look)
@@ -667,19 +704,23 @@ export class Host {
       case "stage-alert": {
         const rule = coerceRule(cmd.rule)
         if (rule) this.alertDraft = rule
+        persist = false
         break
       }
       case "clear-alert-draft":
         this.alertDraft = null
+        persist = false
         break
       case "preview-alert-import":
         this.alertPreview = cmd.text.trim() ? previewRules(this.settings.alertRules, cmd.text) : null
+        persist = false
         break
       case "import-alerts":
         this.importAlerts(cmd.text)
         break
       case "preview-setup-import":
         this.setupPreview = cmd.text.trim() ? previewSetup(this.setupState(), cmd.text) : null
+        persist = false
         break
       case "import-setup":
         await this.importSetup(cmd.text)
@@ -689,8 +730,8 @@ export class Host {
         break
       case "lookup-item":
         this.itemNote = await this.lookupItem(cmd.name)
-        this.publish()
-        return this.snapshot()
+        persist = false
+        break
       case "search-quests":
         this.questQuery = {
           text: String(cmd.text || ""),
@@ -699,6 +740,7 @@ export class Host {
           item: String(cmd.item || ""),
           includeVelious: cmd.includeVelious === true
         }
+        persist = false
         break
       case "toggle-quest-pin":
         this.settings.questProgress = togglePin(this.settings.questProgress, cmd.id)
@@ -802,12 +844,15 @@ export class Host {
         break
       case "set-epic-scope":
         if (cmd.scope === "mine" || cmd.scope === "all") this.epicScope = cmd.scope
+        persist = false
         break
       default:
         break
     }
-    this.saveSoon()
+    if (persist) this.saveSoon()
+    if (!changed) return this.lastSnap ?? this.snapshot()
     this.publish()
+    if (cmd.type === "snapshot" && this.lastSnap) return this.lastSnap
     return this.snapshot()
   }
 
@@ -930,11 +975,12 @@ export class Host {
   private async refreshWiki() {
     if (!this.network || !this.settings.updateCheck) return
     try {
-      const bundle = await refreshWikiCache(wikiCacheDir(this.opts.userData), async (url) => {
-        const res = await getResponse(url)
-        return { status: res.status, body: res.body }
+      const bundle = await refreshWikiCache(wikiCacheDir(this.opts.userData), async (url, headers) => {
+        const res = await getResponse(url, 20000, 4, headers)
+        return { status: res.status, body: res.body, etag: res.etag }
       })
       if (!bundle) return
+      bundle.epics = epicGuides(this.opts.dataDir, this.opts.userData, bundle.epics)
       this.applyBundle(bundle, true)
       this.publish()
     } catch {
@@ -943,6 +989,7 @@ export class Host {
   }
 
   private async applyUpdate() {
+    if (this.updateApplying) return
     if (!this.updateRelease) return
     const target = updateTarget({
       platform: process.platform,
@@ -959,6 +1006,7 @@ export class Host {
       this.publish()
       return
     }
+    this.updateApplying = true
     this.updateDetail = "Downloading the update…"
     this.publish()
     try {
@@ -971,6 +1019,7 @@ export class Host {
       }
       this.onQuit?.()
     } catch (err) {
+      this.updateApplying = false
       this.updateStatus = "available"
       this.updateDetail = err instanceof Error ? err.message : "The update did not download."
       this.publish()
@@ -978,12 +1027,14 @@ export class Host {
   }
 
   private bindLog(force = false) {
-    const logs = listLogs(this.settings.logDir)
+    const logs = listLogFiles(this.settings.logDir, { maxAge: 0 })
     if (this.settings.followNewest && logs[0] && !this.opts.logPath) this.settings.logPath = logs[0].path
     const next = this.settings.logPath && existsSync(this.settings.logPath) ? this.settings.logPath : null
     const same = next === this.logPath
     this.logPath = next
     if (same && !force) return
+    this.reads.bump()
+    this.clearDerived()
     const parsed = next ? parseLogName(path.basename(next)) : null
     this.swapCharacter(parsed)
     this.character = parsed?.character || "You"
@@ -1201,7 +1252,9 @@ export class Host {
     this.publish()
     let historyFrom = 0
     let delegated = false
+    let aborted = false
     const gen = this.historyGen
+    const readGen = this.reads.current
     try {
       const st = statSync(this.logPath)
       if (!st.isFile()) {
@@ -1246,24 +1299,42 @@ export class Host {
         const end = st.size
         let count = 0
         while (pos < end) {
+          if (this.closed || !this.reads.isCurrent(readGen)) {
+            aborted = true
+            break
+          }
           const n = Math.min(2 * 1024 * 1024, end - pos)
           const buf = Buffer.allocUnsafe(n)
           const read = await fh.read(buf, 0, n, pos)
+          if (!this.reads.isCurrent(readGen) || this.closed) {
+            aborted = true
+            break
+          }
           if (!read.bytesRead) break
           pos += read.bytesRead
           const split = takeCompleteLines(this.pendingLine, buf.subarray(0, read.bytesRead), this.skippingLine)
           this.pendingLine = split.pending
           this.skippingLine = split.skipping
           for (const line of split.lines) {
+            if (!this.reads.isCurrent(readGen) || this.closed) {
+              aborted = true
+              break
+            }
             this.ingestLine(line, alerting)
             count++
             if (count % 5000 === 0) {
               this.progress = Math.round((pos / end) * 100)
               await new Promise((resolve) => setImmediate(resolve))
+              if (!this.reads.isCurrent(readGen) || this.closed) {
+                aborted = true
+                break
+              }
               this.publish()
             }
           }
+          if (aborted) break
         }
+        if (aborted) return
         this.offset = pos
       } finally {
         await fh.close()
@@ -1276,6 +1347,15 @@ export class Host {
     } finally {
       if (delegated || this.closed) {
         this.reading = false
+        return
+      }
+      if (aborted || !this.reads.isCurrent(readGen)) {
+        this.reading = false
+        const queued = this.readQueued
+        this.readQueued = null
+        if (queued === "reset") void this.readFile(true, false)
+        else if (queued === "live") void this.readFile(true, true)
+        else if (queued === "tail") void this.readFile(false)
         return
       }
       this.reading = false
@@ -1487,7 +1567,7 @@ export class Host {
         return
       }
       if (this.settings.followNewest && !this.opts.logPath) {
-        const newest = listLogs(this.settings.logDir)[0]
+        const newest = listLogFiles(this.settings.logDir, { maxAge: 0 })[0]
         if (newest && newest.path !== this.logPath) {
           this.settings.logPath = newest.path
           this.bindLog(true)
@@ -1585,6 +1665,32 @@ export class Host {
   }
 
   private leveling(): Snapshot["leveling"] {
+    const key = this.levelingKey()
+    if (this.levelCache?.key === key) return this.levelCache.value
+    const value = this.computeLeveling()
+    this.levelCache = { key, value }
+    return value
+  }
+
+  private levelingKey(): string {
+    let owned = 2166136261
+    for (const [name, rank] of this.ownedMap()) owned = Math.imul(owned ^ rank, 16777619) ^ mixSig(owned, name)
+    let books = 2166136261
+    for (const name of this.spellbookNames) books = mixSig(books, name)
+    return [
+      String(this.levelUsed()),
+      this.activeClasses().join("|"),
+      this.settings.loadoutMode,
+      this.settings.groupRecipient,
+      this.settings.keepScribed,
+      this.session.reincarnated ? "1" : "0",
+      String(this.book.revision),
+      String(owned >>> 0),
+      String(books >>> 0)
+    ].join("\u0001")
+  }
+
+  private computeLeveling(): Snapshot["leveling"] {
     const level = this.levelUsed()
     const classes = this.activeClasses().filter((name) => name.length > 0)
     const owned = this.ownedMap()
@@ -1665,6 +1771,55 @@ export class Host {
     return null
   }
 
+  private fightSummaries() {
+    const rev = this.session.revision
+    if (this.summaryCache?.rev === rev) return this.summaryCache.value
+    const value = this.session.fightSummaries()
+    this.summaryCache = { rev, value }
+    return value
+  }
+
+  private cachedDetail(id: number | "session" | "zone") {
+    const rev = this.session.revision
+    const key = String(id)
+    const hit = this.detailCache.get(key)
+    if (hit && hit.rev === rev) return hit.value
+    const value = this.session.detail(id)
+    this.detailCache.set(key, { rev, value })
+    if (this.detailCache.size > 16) {
+      for (const [rowKey, row] of this.detailCache) {
+        if (row.rev !== rev) this.detailCache.delete(rowKey)
+      }
+    }
+    return value
+  }
+
+  private clearDerived() {
+    this.epicCache = null
+    this.notedKey = ""
+    this.exaltGear = null
+    this.exaltCache = null
+    this.levelCache = null
+    this.questCache = null
+    this.keyCache = null
+    this.summaryCache = null
+    this.detailCache.clear()
+    this.lastSnap = null
+  }
+
+  private armDirWatch() {
+    this.dirWatcher?.close()
+    this.dirWatcher = null
+    const dir = this.settings.logDir
+    if (!dir || !existsSync(dir)) return
+    try {
+      this.dirWatcher = watch(dir, () => invalidateLogList())
+      this.dirWatcher.unref()
+    } catch {
+      this.dirWatcher = null
+    }
+  }
+
   private epics(): Snapshot["epics"] {
     const key = this.epicCacheKey()
     const cached = this.epicCache
@@ -1720,7 +1875,18 @@ export class Host {
   }
 
   private keyViews(): Snapshot["kunarkKeys"] {
-    return this.keyGuides.map((guide) => this.guideView(guide))
+    const key = [
+      String(this.guidesStamp),
+      String(this.inventoryUpdated ?? ""),
+      epicBagSig(this.inventoryItems),
+      lootBagSig(this.session.loot),
+      flagBagSig(this.settings.epicDone),
+      flagBagSig(this.settings.epicHoldOff)
+    ].join("\u0002")
+    if (this.keyCache?.key === key) return this.keyCache.value
+    const value = this.keyGuides.map((guide) => this.guideView(guide))
+    this.keyCache = { key, value }
+    return value
   }
 
   private guideView(guide: EpicGuide): Snapshot["epics"]["classes"][number] {
@@ -1766,7 +1932,20 @@ export class Host {
   }
 
   private exaltPlan() {
+    const gearSig = `${this.inventoryUpdated ?? ""}:${epicBagSig(this.inventoryItems)}`
+    if (!this.exaltGear || this.exaltGear.sig !== gearSig) {
+      this.exaltGear = { sig: gearSig, gear: readGear(this.inventoryItems) }
+    }
     const classes = this.activeClasses()
+    const key = JSON.stringify({
+      gearSig,
+      classes,
+      build: this.settings.exaltBuild,
+      builds: this.settings.exaltBuilds,
+      dismissed: this.settings.exaltDismissed,
+      extras: this.settings.exaltExtras
+    })
+    if (this.exaltCache?.key === key) return this.exaltCache.value
     const build = this.settings.exaltBuilds.find((row) => row.name === this.settings.exaltBuild) || null
     const plan = planExaltations({
       catalog: this.exaltCatalog,
@@ -1774,13 +1953,29 @@ export class Host {
       classes,
       build,
       dismissed: this.settings.exaltDismissed,
-      extras: this.settings.exaltExtras
+      extras: this.settings.exaltExtras,
+      gear: this.exaltGear.gear
     })
     plan.builds = this.settings.exaltBuilds.map((row) => row.name)
+    this.exaltCache = { key, value: plan }
     return plan
   }
 
   private questBoard(): Snapshot["quests"] {
+    const key = JSON.stringify({
+      zone: this.session.zone ? zoneLabel(this.session.zone) : "",
+      query: this.questQuery,
+      progress: this.settings.questProgress,
+      loot: lootBagSig(this.session.loot),
+      items: epicBagSig(this.inventoryItems)
+    })
+    if (this.questCache?.key === key) return this.questCache.value
+    const value = this.computeQuestBoard()
+    this.questCache = { key, value }
+    return value
+  }
+
+  private computeQuestBoard(): Snapshot["quests"] {
     const all = withKeyQuests(this.questRecords, this.keyGuides)
     const zone = this.session.zone ? zoneLabel(this.session.zone) : ""
     const trackedIds = new Set(this.settings.questProgress.pins)
@@ -1807,6 +2002,9 @@ export class Host {
   }
 
   private noteReady() {
+    const key = this.epicCacheKey()
+    if (key === this.notedKey) return
+    this.notedKey = key
     for (const className of this.activeClasses()) {
       if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
@@ -1832,10 +2030,11 @@ export class Host {
 
   private publish() {
     if (this.closed || this.dirtyTimer) return
+    const delay = publishDelay(this.reading || this.historyLoading)
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
       this.onChange?.()
-    }, 200)
+    }, delay)
     this.dirtyTimer.unref()
   }
 
@@ -1859,6 +2058,9 @@ export class Host {
     this.invWatch = null
     this.itemClient?.close()
     this.itemClient = null
+    this.dirWatcher?.close()
+    this.dirWatcher = null
+    this.reads.bump()
     this.settingsDirty = false
   }
 
@@ -1926,7 +2128,7 @@ export class Host {
     return this.skyCache
   }
 
-  private async lookupItem(name: string): Promise<ItemNote> {
+  async lookupItem(name: string): Promise<ItemNote> {
     const file = path.join(this.opts.dataDir, "item_uses.json")
     if (!this.itemClient) this.itemClient = new ItemClient(file)
     return this.itemClient.lookup(name)
@@ -2005,11 +2207,12 @@ export class Host {
   }
 
   private writeSettings() {
+    if (!this.settingsDirty) return
     if (this.boundKey) this.settings.characters[this.boundKey] = this.captureCharacter()
     this.settings.observed = this.book.all()
     this.settings.overlays = this.overlays
     try {
-      writeFileSync(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
+      writeTextAtomic(path.join(this.opts.userData, "settings.json"), JSON.stringify(this.settings, null, 2))
       this.settingsDirty = false
     } catch {
       // The directory can disappear when a test tears the host down.
@@ -2036,7 +2239,7 @@ export class Host {
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
-    this.alertTick = { id: this.alertTick.id + 1, plays }
+    this.alertRing.push(plays)
     this.publish()
   }
 
@@ -2110,7 +2313,8 @@ export class Host {
       setShare: shares.setShare,
       setupShare: shares.setupShare,
       alertShares: shares.alertShares,
-      alertTick: this.alertTick,
+      alertTick: this.alertRing.latest ?? { id: this.alertRing.headId, plays: [] },
+      alertQueue: this.alertRing.all(),
       overlayLook: this.settings.overlayLook
     }
   }
@@ -2164,36 +2368,6 @@ function stripStamp(line: string): string {
 function stampTime(line: string): number {
   const m = line.match(/^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\]/)
   return m ? parseTimestamp(m[1]) : 0
-}
-
-export function parseLogName(base: string): { character: string; server: string } | null {
-  const m = path.basename(base).match(/^eqlog_([^_]+)_([^.]+)\.txt$/i)
-  if (!m?.[1] || !m[2]) return null
-  return { character: m[1], server: m[2] }
-}
-
-function listLogs(dir: string): LogChoice[] {
-  if (!dir || !existsSync(dir)) return []
-  const out: LogChoice[] = []
-  let names: string[] = []
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return []
-  }
-  for (const name of names) {
-    const parsed = parseLogName(name)
-    if (!parsed) continue
-    try {
-      const full = path.join(dir, name)
-      const st = statSync(full)
-      out.push({ path: full, character: parsed.character, server: parsed.server, mtime: st.mtimeMs })
-    } catch {
-      // Skip a file that disappears mid-scan.
-    }
-  }
-  out.sort((a, b) => b.mtime - a.mtime)
-  return out
 }
 
 function findSpellbooks(dir: string, character: string, server: string | null): string[] {
@@ -2315,7 +2489,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
   if (loaded.reset) {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
-      writeFileSync(file, JSON.stringify(settings, null, 2))
+      writeTextAtomic(file, JSON.stringify(settings, null, 2))
     } catch {
       // Defaults stay in memory even if the reset cannot be written.
     }
@@ -2379,6 +2553,21 @@ function normalizeTrio(value: unknown): [string, string, string] | null {
   const names = value.map((v) => (typeof v === "string" ? normalizeClass(v) : null))
   if (names.some((n) => !n)) return null
   return [names[0]!, names[1]!, names[2]!]
+}
+
+function epicGuides(dataDir: string, userData: string, fallback: EpicGuide[]): EpicGuide[] {
+  let bundled = fallback
+  try {
+    bundled = JSON.parse(readFileSync(path.join(dataDir, "epics.json"), "utf8")) as EpicGuide[]
+  } catch {
+    bundled = fallback
+  }
+  try {
+    const saved = JSON.parse(readFileSync(path.join(userData, "epics-refresh.json"), "utf8")) as unknown
+    return guidesPreferRefresh(saved, bundled, fallback)
+  } catch {
+    return fallback
+  }
 }
 
 function loadGuides(dataDir: string, userData: string): EpicGuide[] {

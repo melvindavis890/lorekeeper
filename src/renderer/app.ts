@@ -18,17 +18,21 @@ import { filterSky, sortSky } from "../shared/sky"
 import { CLASSES } from "../shared/spells"
 import { slainNameCount } from "../shared/raids"
 import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
+import { createReportGuard } from "../shared/reportGuard"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
+  arrowMovesSection,
+  focusZoneOf,
   moveSectionId,
   navOrder,
   setCharacterSwitcher,
   shortcutSectionId,
   type Section
 } from "./sections"
-import { syncTimelineKey, mountFightTimeline } from "./timelineCanvas"
+import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "./renderHold"
+import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
@@ -84,18 +88,38 @@ let tipY = 0
 let rendering = false
 let overlayOpacityEngaged = false
 let tipLog = ""
+let pointerOnControl = false
+let rememberedVlogScroll = 0
+const openFolds = new Set<string>()
 const tipCache = new Map<string, ItemNote>()
+let tipTimer: ReturnType<typeof setTimeout> | null = null
 
 const api = window.lorekeeper
+const reportRendererError = createReportGuard((message) => {
+  void api?.command({ type: "crash-note", message })
+})
 
 window.addEventListener("error", (event) => {
   const message = event.error instanceof Error ? event.error.stack || event.error.message : event.message
-  void api?.command({ type: "crash-note", message: message || "renderer error" })
+  reportRendererError(message || "renderer error")
 })
 window.addEventListener("unhandledrejection", (event) => {
   const reason = event.reason
   const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
-  void api?.command({ type: "crash-note", message })
+  reportRendererError(message)
+})
+window.addEventListener("pointerdown", (event) => {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (target.closest("input, textarea, select, canvas.timeline")) pointerOnControl = true
+})
+window.addEventListener("pointerup", () => {
+  if (!pointerOnControl) return
+  pointerOnControl = false
+  render(false)
+})
+window.addEventListener("pointercancel", () => {
+  pointerOnControl = false
 })
 api?.onSnapshot((next) => {
   if (next.logPath !== tipLog) {
@@ -110,7 +134,7 @@ api?.onSnapshot((next) => {
   }
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
-  render()
+  render(true)
 })
 void api?.command({ type: "snapshot" })
 
@@ -147,12 +171,13 @@ window.__queueSetupImport = (text: string) => {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (isTypingTarget(event.target)) return
-  if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+  const zone = focusZoneOf(event.target)
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
     return
   }
+  if (zone === "typing" || zone === "editable") return
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
     const id = shortcutSectionId(event.key)
     if (!id) return
@@ -185,13 +210,10 @@ window.__hoverItem = async (name: string) => {
     tipX = 48
     tipY = 220
   }
-  const next = await api?.command({ type: "lookup-item", name })
-  if (next) {
-    snap = next
-    if (next.itemNote) rememberNote(next.itemNote)
-  }
+  await requestItemTip(name)
   render()
-  return Boolean(snap?.itemNote && !snap.itemNote.missing)
+  const note = tipCache.get(normalizeItemName(name))
+  return Boolean(note && !note.missing)
 }
 
 window.__hideTip = () => {
@@ -225,13 +247,16 @@ window.__summary = () => {
   }
 }
 
-function render() {
+function render(fromSnapshot = false) {
   if (rendering || overlayOpacityActive()) return
+  if (fromSnapshot && (pointerOnControl || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement)))) return
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
-  const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : ""
+  const active = document.activeElement
+  const focus = active instanceof HTMLElement ? active.id : ""
+  const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
   root.replaceChildren(shell())
@@ -260,9 +285,19 @@ function render() {
       field instanceof HTMLButtonElement
     ) {
       field.focus()
+      if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && caret) {
+        const next = caretWithin(caret, field.value.length)
+        if (next) field.setSelectionRange(next.start, next.end)
+      }
     }
   }
   paintTip()
+}
+
+function caretOf(active: Element | null): { start: number; end: number } | null {
+  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return null
+  if (active.selectionStart == null || active.selectionEnd == null) return null
+  return { start: active.selectionStart, end: active.selectionEnd }
 }
 
 function shell(): HTMLElement {
@@ -477,12 +512,6 @@ function setSidebarCollapsed(collapsed: boolean) {
   render()
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
-}
-
 function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
@@ -675,7 +704,9 @@ function eventLog(detail: Snapshot["meter"]): HTMLElement {
   card.append(mountVirtualList(lines.map((line) => ({
     text: line.raw,
     tag: line.who
-  })), askAlert, 320))
+  })), askAlert, 320, nextVlogScroll(rememberedVlogScroll, lines.length * 28), (top) => {
+    rememberedVlogScroll = top
+  }))
   return card
 }
 
@@ -712,7 +743,7 @@ function procs(s: Snapshot): HTMLElement {
     if (proc.note) source.append(infoButton(proc.note))
     if (proc.trigger || proc.note) card.append(source)
     if (proc.editable) {
-      const edit = el("details", "fold")
+      const edit = fold(`proc:${proc.name}`)
       edit.append(el("summary", "", "Edit"))
       edit.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
       card.append(edit)
@@ -762,19 +793,19 @@ function leveling(s: Snapshot): HTMLElement {
   wrap.append(controls)
   const load = s.leveling.loadout
   wrap.append(buffCard("Recommended loadout", load.recommended))
-  const soon = el("details", "fold")
+  const soon = fold("level-upgrades")
   soon.append(el("summary", "", `Upgrades coming${s.leveling.upgrades.length ? ` (${s.leveling.upgrades.length})` : ""}`))
   if (!s.leveling.upgrades.length) soon.append(el("p", "muted", "No better buff enters the loadout in the next five levels."))
   for (const buff of s.leveling.upgrades) soon.append(buffRow(buff))
   wrap.append(soon)
-  const unknown = el("details", "fold")
+  const unknown = fold("level-unknown")
   unknown.append(el("summary", "", `Stacking unknown${load.stackingUnknown.length ? ` (${load.stackingUnknown.length})` : ""}`))
   if (!load.stackingUnknown.length) unknown.append(el("p", "muted", "Every listed buff has a stacking line."))
   for (const buff of load.stackingUnknown) unknown.append(buffRow(buff))
   wrap.append(unknown)
   const extra = [...load.shortDuration, ...load.healOverTime, ...load.petBuffs]
   if (extra.length) {
-    const other = el("details", "fold")
+    const other = fold("level-extra")
     other.append(el("summary", "", `Short buffs, heals, and pets (${extra.length})`))
     for (const buff of extra) other.append(buffRow(buff))
     wrap.append(other)
@@ -1857,6 +1888,17 @@ function button(text: string, onClick: () => void, kind = ""): HTMLButtonElement
   return node
 }
 
+function fold(id: string, className = "fold"): HTMLDetailsElement {
+  const node = el("details", className) as HTMLDetailsElement
+  node.dataset.fold = id
+  node.open = foldIsOpen(id, [...openFolds])
+  node.addEventListener("toggle", () => {
+    if (node.open) openFolds.add(id)
+    else openFolds.delete(id)
+  })
+  return node
+}
+
 function el(tagName: string, className?: string, text?: string): HTMLElement {
   const node = document.createElement(tagName)
   if (className) node.className = className
@@ -2219,10 +2261,28 @@ function openItemTip(name: string, x: number, y: number) {
     paintTip()
     return
   }
-  void api?.command({ type: "lookup-item", name })
+  if (tipTimer) clearTimeout(tipTimer)
+  tipTimer = setTimeout(() => {
+    tipTimer = null
+    if (hoverName !== name) return
+    void requestItemTip(name)
+  }, ITEM_HOVER_MS)
+}
+
+async function requestItemTip(name: string) {
+  const note = api?.lookupItem
+    ? await api.lookupItem(name)
+    : (await api?.command({ type: "lookup-item", name }))?.itemNote ?? null
+  if (!note || hoverName !== name) return
+  rememberNote(note)
+  paintTip()
 }
 
 function closeItemTip() {
+  if (tipTimer) {
+    clearTimeout(tipTimer)
+    tipTimer = null
+  }
   if (rendering) return
   hoverName = null
   document.getElementById("item-tip")?.remove()
@@ -2284,6 +2344,7 @@ declare global {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
+      lookupItem?: (name: string) => Promise<ItemNote | null>
     }
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void

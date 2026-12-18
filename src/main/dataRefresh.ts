@@ -39,22 +39,57 @@ export function readWikiCache(dir: string): CatalogBundle | null {
   }
 }
 
+export const WIKI_REFRESH_TTL_MS = 12 * 60 * 60 * 1000
+
+export interface WikiFetchResult {
+  status: number
+  body: string
+  etag?: string | null
+}
+
+export type WikiFetch = (url: string, headers?: Record<string, string>) => Promise<WikiFetchResult>
+
+interface RefreshMeta {
+  checkedAt: number
+  etags: Record<string, string>
+}
+
+export function wikiRefreshDue(checkedAt: number | null, now: number, ttl = WIKI_REFRESH_TTL_MS): boolean {
+  if (checkedAt == null || !Number.isFinite(checkedAt)) return true
+  return now - checkedAt >= ttl
+}
+
+export function wikiMetaPath(dir: string): string {
+  return path.join(dir, "refresh-meta.json")
+}
+
 export async function refreshWikiCache(
   dir: string,
-  fetchText: (url: string) => Promise<{ status: number; body: string }>
+  fetchText: WikiFetch,
+  opts?: { now?: number; ttlMs?: number }
 ): Promise<CatalogBundle | null> {
-  const schemaRes = await fetchText(`${DATA_RAW}/schema.json`)
-  if (schemaRes.status !== 200) return null
-  let schema: unknown
-  try {
-    schema = JSON.parse(schemaRes.body) as unknown
-  } catch {
-    return null
-  }
-  if (!payloadOk("schema.json", schema)) return null
-  const files = new Map<string, unknown>([["schema.json", schema]])
-  for (const name of DATA_FILES) {
-    const res = await fetchText(`${DATA_RAW}/${name}`)
+  const now = opts?.now ?? Date.now()
+  const ttl = opts?.ttlMs ?? WIKI_REFRESH_TTL_MS
+  const meta = readMeta(dir)
+  if (!wikiRefreshDue(meta?.checkedAt ?? null, now, ttl) && readWikiCache(dir)) return null
+  const names = ["schema.json", ...DATA_FILES]
+  const files = new Map<string, unknown>()
+  const etags: Record<string, string> = { ...(meta?.etags ?? {}) }
+  let anyNew = false
+  for (const name of names) {
+    const headers: Record<string, string> = {}
+    const previous = etags[name]
+    const onDisk = path.join(dir, name)
+    if (previous && existsSync(onDisk)) headers["If-None-Match"] = previous
+    const res = await fetchText(`${DATA_RAW}/${name}`, headers)
+    if (res.status === 304 && existsSync(onDisk)) {
+      try {
+        files.set(name, JSON.parse(readFileSync(onDisk, "utf8")) as unknown)
+      } catch {
+        return null
+      }
+      continue
+    }
     if (res.status !== 200) return null
     let value: unknown
     try {
@@ -64,15 +99,45 @@ export async function refreshWikiCache(
     }
     if (!payloadOk(name, value)) return null
     files.set(name, value)
+    if (res.etag) etags[name] = res.etag
+    anyNew = true
+  }
+  if (!anyNew) {
+    writeMeta(dir, { checkedAt: now, etags })
+    return null
   }
   const tmp = `${dir}.partial`
   rmSync(tmp, { recursive: true, force: true })
   mkdirSync(tmp, { recursive: true })
   for (const [name, value] of files) writeFileSync(path.join(tmp, name), JSON.stringify(value))
   mkdirSync(dir, { recursive: true })
-  for (const name of ["schema.json", ...DATA_FILES]) {
-    renameSync(path.join(tmp, name), path.join(dir, name))
-  }
+  for (const name of names) renameSync(path.join(tmp, name), path.join(dir, name))
   rmSync(tmp, { recursive: true, force: true })
+  writeMeta(dir, { checkedAt: now, etags })
   return existsSync(path.join(dir, "schema.json")) ? readWikiCache(dir) : null
+}
+
+function readMeta(dir: string): RefreshMeta | null {
+  try {
+    const raw = JSON.parse(readFileSync(wikiMetaPath(dir), "utf8")) as Partial<RefreshMeta>
+    if (!raw || typeof raw.checkedAt !== "number") return null
+    const etags: Record<string, string> = {}
+    if (raw.etags && typeof raw.etags === "object") {
+      for (const [key, value] of Object.entries(raw.etags)) {
+        if (typeof value === "string" && value) etags[key] = value
+      }
+    }
+    return { checkedAt: raw.checkedAt, etags }
+  } catch {
+    return null
+  }
+}
+
+function writeMeta(dir: string, meta: RefreshMeta) {
+  try {
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    writeFileSync(wikiMetaPath(dir), JSON.stringify(meta))
+  } catch {
+    // A missed meta file only means the next launch checks again.
+  }
 }

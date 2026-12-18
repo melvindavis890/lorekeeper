@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync } from "node:fs"
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import {
   clampOverlayOpacity,
   parseOverlayBounds,
@@ -29,6 +29,18 @@ export function readOverlayWindowSettings(raw: unknown): OverlayWindowSettings {
  * caller starts from defaults. A readable older file is returned as-is so
  * the caller can fill new fields.
  */
+/** Write the whole file, then rename it into place so a crash cannot leave a half-written settings.json. */
+export function writeTextAtomic(file: string, text: string) {
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, text)
+  try {
+    renameSync(tmp, file)
+  } catch {
+    rmSync(file, { force: true })
+    renameSync(tmp, file)
+  }
+}
+
 export function readSettingsJson(file: string): { raw: Record<string, unknown>; reset: boolean } {
   if (!existsSync(file)) return { raw: {}, reset: false }
   try {

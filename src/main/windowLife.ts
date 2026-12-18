@@ -10,10 +10,33 @@ export interface MainClosePlan {
   closeOverlays: boolean
 }
 
-export function planMainClose(opts: { minimizeToTray: boolean; quitting: boolean }): MainClosePlan {
+export function planMainClose(opts: { minimizeToTray: boolean; quitting: boolean; trayReady?: boolean }): MainClosePlan {
+  const trayReady = opts.trayReady !== false
   if (opts.quitting) return { hide: false, closeOverlays: true }
-  if (opts.minimizeToTray) return { hide: true, closeOverlays: false }
+  if (opts.minimizeToTray && trayReady) return { hide: true, closeOverlays: false }
   return { hide: false, closeOverlays: true }
+}
+
+/**
+ * A dropped log or an external link must not navigate the window.
+ * Same-document reloads of the loaded file stay allowed.
+ */
+export function allowAppNavigation(targetUrl: string, currentUrl: string): boolean {
+  if (!targetUrl || !currentUrl) return false
+  try {
+    const next = new URL(targetUrl)
+    const from = new URL(currentUrl)
+    if (next.protocol !== from.protocol) return false
+    if (next.protocol === "file:") return decodeURIComponent(next.pathname) === decodeURIComponent(from.pathname)
+    return next.origin === from.origin && next.pathname === from.pathname
+  } catch {
+    return false
+  }
+}
+
+/** `window.open` and `target=_blank` stay inside the app. External links use the system browser. */
+export function blockNewWindow(): { action: "deny" } {
+  return { action: "deny" }
 }
 
 /**

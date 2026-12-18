@@ -477,13 +477,21 @@ export function epicBundleRevision(guides: EpicGuide[]): string {
   return hash.toString(16)
 }
 
+/**
+ * A saved checklist wins over both the bundled file and a wiki-data cache.
+ * `fallback` is what to show when the refresh does not belong to this bundle.
+ */
+export function guidesPreferRefresh(saved: unknown, bundled: EpicGuide[], fallback: EpicGuide[]): EpicGuide[] {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return fallback
+  const record = saved as { bundledRevision?: unknown; guides?: unknown }
+  if (record.bundledRevision !== epicBundleRevision(bundled)) return fallback
+  if (!Array.isArray(record.guides) || record.guides.length === 0) return fallback
+  return record.guides as EpicGuide[]
+}
+
 /** A saved refresh replaces the bundle only when it was built from this same bundle. */
 export function guidesFromRefresh(saved: unknown, bundled: EpicGuide[]): EpicGuide[] {
-  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return bundled
-  const record = saved as { bundledRevision?: unknown, guides?: unknown }
-  if (record.bundledRevision !== epicBundleRevision(bundled)) return bundled
-  if (!Array.isArray(record.guides) || record.guides.length === 0) return bundled
-  return record.guides as EpicGuide[]
+  return guidesPreferRefresh(saved, bundled, bundled)
 }
 
 export const EPIC_CREDIT =

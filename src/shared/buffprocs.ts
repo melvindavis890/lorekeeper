@@ -230,8 +230,11 @@ const OBSERVED_MIN = 3
 
 export class DurationBook {
   private rows = new Map<string, ObservedDuration>()
+  /** Bumps when a sample is stored so loadout caches can invalidate. */
+  revision = 0
 
   load(rows: ObservedDuration[]) {
+    this.revision += 1
     this.rows.clear()
     for (const row of rows) {
       const clean = row.samples.filter((n) => n >= 8 && n <= 4 * 3600)
@@ -242,6 +245,7 @@ export class DurationBook {
 
   add(base: string, rank: number | null, seconds: number) {
     if (seconds < 8 || seconds > 4 * 3600) return
+    this.revision += 1
     const key = durationKey(base, rank)
     const row = this.rows.get(key) || { base: spellBaseOf(base), rank, samples: [] }
     row.samples.push(Math.round(seconds))

@@ -53,6 +53,19 @@ export interface ResolvedVoice {
  * An empty installed list means the catalog has not arrived yet, unless
  * `catalogReady` says the computer has finished reporting its voices.
  */
+export type SpeechPlan = "speak" | "wait" | "unavailable"
+
+/**
+ * `getVoices()` is often empty until `voiceschanged`. Waiting avoids a silent first alert.
+ * After the catalog has arrived with nothing in it, speech is unavailable.
+ */
+export function speechPlan(hasSynth: boolean, voiceCount: number, catalogReady: boolean): SpeechPlan {
+  if (!hasSynth) return "unavailable"
+  if (voiceCount > 0) return "speak"
+  if (!catalogReady) return "wait"
+  return "unavailable"
+}
+
 export function resolveVoice(wanted: string | null, fallback: string, installed: readonly string[], catalogReady = false): ResolvedVoice {
   const name = (wanted && wanted.trim()) || fallback.trim()
   if (!name) return { voice: null, missing: false }
