@@ -96,10 +96,15 @@ export interface SelectUi {
 export type SelectEvent =
   | { type: "pointerdown"; tag: string }
   | { type: "keydown"; tag: string; key: string; altKey?: boolean }
+  | { type: "pointermove"; buttons: number }
   | { type: "change"; tag: string }
   | { type: "blur"; tag: string }
   | { type: "focusout"; tag: string }
+  | { type: "timeout" }
   | { type: "snapshot" }
+
+/** A menu that never reports closing still releases the hold. */
+export const SELECT_OPEN_MS = 2500
 
 /** Space, F4, and Alt+Arrow open a native select menu. */
 export function opensSelectMenu(key: string, altKey = false): boolean {
@@ -108,27 +113,39 @@ export function opensSelectMenu(key: string, altKey = false): boolean {
 }
 
 /**
- * An open menu holds live redraws. Choosing an option, leaving the control,
- * or pressing Escape closes it and flushes a redraw that arrived while it was open.
+ * An open menu holds live redraws. A second click, the next key or pointer
+ * move after the popup closes, a value change, blur, or the safety timer
+ * releases the hold and flushes a redraw that arrived while it was open.
+ * `armTimer` means start or restart the safety timer.
  */
-export function stepSelectUi(state: SelectUi, event: SelectEvent): { state: SelectUi; flush: boolean } {
+export function stepSelectUi(state: SelectUi, event: SelectEvent): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  const keep = { state, flush: false, armTimer: false }
   if (event.type === "snapshot") {
-    if (!state.open) return { state, flush: false }
-    return { state: { open: true, pending: true }, flush: false }
+    if (!state.open) return keep
+    return { state: { open: true, pending: true }, flush: false, armTimer: false }
   }
   if (event.type === "pointerdown" && event.tag === "SELECT") {
-    return { state: { ...state, open: true }, flush: false }
+    if (state.open) return closeSelect(state)
+    return openSelect(state)
   }
   if (event.type === "keydown" && event.tag === "SELECT" && opensSelectMenu(event.key, event.altKey)) {
-    return { state: { ...state, open: true }, flush: false }
+    return openSelect(state)
   }
+  if (event.type === "keydown" && state.open) return closeSelect(state)
+  if (event.type === "pointermove" && state.open && event.buttons === 0) return closeSelect(state)
+  if (event.type === "timeout" && state.open) return closeSelect(state)
   const closes =
-    ((event.type === "change" || event.type === "blur" || event.type === "focusout") && event.tag === "SELECT") ||
-    (event.type === "keydown" && event.key === "Escape")
-  if (closes && state.open) {
-    return { state: { open: false, pending: false }, flush: state.pending }
-  }
-  return { state, flush: false }
+    (event.type === "change" || event.type === "blur" || event.type === "focusout") && event.tag === "SELECT"
+  if (closes && state.open) return closeSelect(state)
+  return keep
+}
+
+function openSelect(state: SelectUi): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  return { state: { open: true, pending: state.pending }, flush: false, armTimer: true }
+}
+
+function closeSelect(state: SelectUi): { state: SelectUi; flush: boolean; armTimer: boolean } {
+  return { state: { open: false, pending: false }, flush: state.pending, armTimer: false }
 }
 
 export function zoneForField(input: {

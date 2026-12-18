@@ -26,8 +26,8 @@ import {
   arrowMovesSection,
   blurCatchesUp,
   focusZoneOf,
-  opensSelectMenu,
   pointerReleaseRenders,
+  SELECT_OPEN_MS,
   stepSelectUi,
   type SelectUi,
   moveSectionId,
@@ -97,10 +97,27 @@ let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
 let selectUi: SelectUi = { open: false, pending: false }
+let selectTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearSelectTimer() {
+  if (!selectTimer) return
+  clearTimeout(selectTimer)
+  selectTimer = null
+}
+
+function armSelectTimer() {
+  clearSelectTimer()
+  selectTimer = setTimeout(() => {
+    selectTimer = null
+    applySelect({ type: "timeout" })
+  }, SELECT_OPEN_MS)
+}
 
 function applySelect(event: Parameters<typeof stepSelectUi>[1]) {
   const next = stepSelectUi(selectUi, event)
   selectUi = next.state
+  if (next.armTimer) armSelectTimer()
+  else if (!next.state.open) clearSelectTimer()
   if (next.flush) render(false)
 }
 let rememberedVlogScroll = 0
@@ -131,6 +148,10 @@ window.addEventListener("pointerdown", (event) => {
 window.addEventListener("change", (event) => {
   const target = event.target
   if (target instanceof HTMLSelectElement) applySelect({ type: "change", tag: "SELECT" })
+})
+window.addEventListener("pointermove", (event) => {
+  if (!selectUi.open) return
+  applySelect({ type: "pointermove", buttons: event.buttons })
 })
 window.addEventListener("pointerup", () => {
   const dragged = pointerDrag || timelineDragActive()
@@ -210,10 +231,7 @@ window.__queueSetupImport = (text: string) => {
 window.addEventListener("keydown", (event) => {
   const zone = focusZoneOf(event.target)
   const tag = event.target instanceof HTMLElement ? event.target.tagName : ""
-  if (tag === "SELECT" && opensSelectMenu(event.key, event.altKey)) {
-    applySelect({ type: "keydown", tag: "SELECT", key: event.key, altKey: event.altKey })
-  }
-  if (event.key === "Escape") applySelect({ type: "keydown", tag, key: "Escape" })
+  applySelect({ type: "keydown", tag, key: event.key, altKey: event.altKey })
   if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))

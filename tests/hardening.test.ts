@@ -10,7 +10,7 @@ import { ReadGeneration } from "../src/shared/readGen"
 import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
-import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, stepSelectUi, zoneForField, type SelectUi } from "../src/renderer/sections"
+import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, SELECT_OPEN_MS, stepSelectUi, zoneForField, type SelectUi } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -297,6 +297,31 @@ describe("speech, arrows, and publish pace", () => {
     expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown", altKey: true }).state.open).toBe(true)
     expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown" }).state.open).toBe(false)
     expect(stepSelectUi(idle, { type: "change", tag: "SELECT" }).flush).toBe(false)
+  })
+
+  it("releases a select that closes without a value change", () => {
+    const idle: SelectUi = { open: false, pending: false }
+    const opened = stepSelectUi(idle, { type: "pointerdown", tag: "SELECT" })
+    expect(opened.armTimer).toBe(true)
+    const held = stepSelectUi(opened.state, { type: "snapshot" })
+    const toggled = stepSelectUi(held.state, { type: "pointerdown", tag: "SELECT" })
+    expect(toggled.state).toEqual({ open: false, pending: false })
+    expect(toggled.flush).toBe(true)
+    expect(toggled.armTimer).toBe(false)
+
+    const afterKey = stepSelectUi(held.state, { type: "keydown", tag: "SELECT", key: "Enter" })
+    expect(afterKey.flush).toBe(true)
+    expect(afterKey.state.open).toBe(false)
+    const afterMove = stepSelectUi(held.state, { type: "pointermove", buttons: 0 })
+    expect(afterMove.flush).toBe(true)
+    expect(afterMove.state.open).toBe(false)
+    expect(stepSelectUi(held.state, { type: "pointermove", buttons: 1 }).state.open).toBe(true)
+
+    const timed = stepSelectUi(held.state, { type: "timeout" })
+    expect(timed.flush).toBe(true)
+    expect(timed.state).toEqual({ open: false, pending: false })
+    expect(SELECT_OPEN_MS).toBe(2500)
+    expect(stepSelectUi(opened.state, { type: "keydown", tag: "SELECT", key: " " }).armTimer).toBe(true)
   })
 
   it("slows snapshots while a log is loading", () => {
