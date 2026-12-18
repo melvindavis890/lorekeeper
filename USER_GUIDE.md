@@ -64,11 +64,11 @@ Procs from weapons, items, exaltations, invocations, and buffs, with counts, pro
 Your current and upcoming spells for your three classes and level, and a **Recommended loadout** of the best buffs that stack together, with a suggested quick-buff setup. **Upgrades coming** and **Stacking unknown** are collapsed below it. Charts show your level over time and AA over time. A class swap shows as a dashed break, not a level loss.
 
 ### Epics
-Epic quest steps for your classes, with the next step at the top and a "You have X of Y items" summary. Each step shows which required items you have and where they are. Press **Mark done** when you finish a step. Optional and finished steps stay collapsed. **Refresh from the wiki** fetches newer guide text, and steps the wiki has not confirmed are marked **Unverified**.
+Epic quest steps for your classes, with a checkbox on each step and a count of steps and tracked items. The checkbox is saved for that character. Lorekeeper matches `/outputfile inventory` (worn gear, bags, and bank, including stack counts) against the materials each step names. A checkmark on an item means that stack is already in the export. If every clearly named item is in hand, the step checks itself; uncheck it to hold that off. Optional and finished steps stay collapsed. The wiki link and scraped date sit under the epic name. **Refresh from the wiki** compares the live checklist headings. To pull a full new parse, run `npm run scrape:epics` (see `data/EPICS-DATASET.md`). A step whose wiki wording does not name an item is marked so, and that item does not check the step by itself.
 
 The **Plane of Sky** section lists every class's Sky tests and matches their required items against your inventory. Your classes are the default filter, and the list can be sorted by closest to done. Hover an item to see where it drops and its stats.
 
-**Kunark keys** lists the Old Sebilis key and the Veeshan's Peak key. Looting a required item ticks that step when the log line matches the item name. **Mark done** and **Mark not done** still work. Marking a step not done holds the automatic tick off.
+**Kunark keys** lists the Old Sebilis key and the Veeshan's Peak key. Looting a required item ticks that step when the log line matches the item name. The same checkbox marks a step done, and unchecking it holds the automatic tick off.
 
 ### Quests
 **Tracked** is the quests you pin. **Current zone** follows the zone in the log. **Browser** searches the wiki quest index by name, zone, quest giver, and item. Pin a quest to watch it. Looting a listed item ticks that item. Velious-era quests stay out of the idle list until you include them or search for them.

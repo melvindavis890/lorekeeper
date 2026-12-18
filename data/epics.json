@@ -2975,26 +2975,36 @@
   {
     "class": "Necromancer",
     "epic_name": "Scythe of the Shadowed Soul",
-    "final_reward": "Scythe of the Shadowed Soul (plus intermediate Twisted Bone Earring, Apprentice Ring)",
+    "final_reward": "Twisted Bone Earring, Apprentice Ring, Scythe of the Shadowed Soul",
     "source_urls": [
-      "https://eqlwiki.com/Necromancer_Epic_Quest",
-      "https://eqlwiki.com/Class_Epic_Quest_List",
-      "https://www.everquestlegends.com/news/eql-kunark-epics"
+      "https://eqlwiki.com/Necromancer_Epic_Quest"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
+    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "eql_notes": [],
+    "checklist_notes": [],
+    "authoritative": "https://eqlwiki.com/Necromancer_Epic_Quest",
+    "deferred_url": null,
     "steps": [
       {
         "n": 1,
         "title": "Symbol of the Apprentice",
-        "npc": "Venenzi Oberzendi (optional); Kazen Fecae; Sir Edwin Motte",
+        "npc": "Venenzi Oberzendi; Kazen Fecae; Sir Edwin Motte",
         "zone": "Nektulos Forest; Lake Rathetear",
         "location_hint": "",
-        "instructions": "Optional: hail Venenzi Oberzendi in Nektulos Forest and Kazen Fecae in Lake Rathetear. Kill Sir Edwin Motte and loot his Head; give the Head to Kazen Fecae for the Symbol of the Apprentice.",
+        "instructions": "",
+        "bullets": [
+          "(optional) Hail Venenzi Oberzendi in Nektulos Forest",
+          "(optional) Hail Kazen Fecae in Lake Rathetear",
+          "Kill Sir Edwin Motte and loot his Head",
+          "Give the Head to Kazen Fecae for the Symbol of the Apprentice"
+        ],
         "required_items": [
           {
-            "name": "Sir Edwin Motte's Head (wiki: 'his Head'; exact item name unverified)",
+            "name": "his Head",
             "count": 1,
-            "how_obtained": "Loot from Sir Edwin Motte"
+            "how_obtained": "Kill Sir Edwin Motte and loot his Head",
+            "ambiguous": true
           }
         ],
         "reward_items": [
@@ -3006,75 +3016,92 @@
         "log_hints": [],
         "verified": false,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"his Head\" and does not give an item name."
+        ],
+        "notes": ""
       },
       {
         "n": 2,
         "title": "Symbol of the Serpent",
-        "npc": "Venenzi Oberzendi; Emkel Kabae; Najena",
-        "zone": "Nektulos Forest; Lake Rathetear; Najena",
+        "npc": "Venenzi Oberzendi; Najena; Emkel Kabae",
+        "zone": "Nektulos Forest",
         "location_hint": "",
-        "instructions": "Give the Symbol to Venenzi Oberzendi for the Twisted Symbol of the Apprentice. Kill Najena and loot the Flowing Black Robe; give it to Venenzi for Rolling Stone Moss. Give Rolling Stone Moss and the Twisted Symbol of the Apprentice to Emkel Kabae in Lake Rathetear to receive Symbol of the Serpent.",
+        "instructions": "",
+        "bullets": [
+          "Give the Symbol to Venenzi Oberzendi in Nektulos Forest for the Twisted Symbol of the Apprentice",
+          "Kill Najena and loot the Flowing Black Robe",
+          "Give the Flowing Black Robe to Venenzi Oberzendi for Rolling Stone Moss",
+          "Head to Lake Rathetear, Give the Rolling Stone Moss and the Twisted Symbol of the Apprentice to Emkel Kabae.",
+          "Receive Symbol of the Serpent"
+        ],
         "required_items": [
           {
             "name": "Symbol of the Apprentice",
             "count": 1,
-            "how_obtained": "Step 1"
-          },
-          {
-            "name": "Twisted Symbol of the Apprentice",
-            "count": 1,
-            "how_obtained": "From Venenzi Oberzendi"
+            "how_obtained": "The checklist says \"Symbol\". Earlier on the page the item is Symbol of the Apprentice."
           },
           {
             "name": "Flowing Black Robe",
             "count": 1,
-            "how_obtained": "Loot from Najena (NPC)"
+            "how_obtained": "Kill Najena and loot the Flowing Black Robe"
           },
           {
             "name": "Rolling Stone Moss",
             "count": 1,
-            "how_obtained": "From Venenzi Oberzendi"
+            "how_obtained": "Head to Lake Rathetear, Give the Rolling Stone Moss and the Twisted Symbol of the Apprentice to Emkel Kabae."
+          },
+          {
+            "name": "Twisted Symbol of the Apprentice",
+            "count": 1,
+            "how_obtained": "Head to Lake Rathetear, Give the Rolling Stone Moss and the Twisted Symbol of the Apprentice to Emkel Kabae."
           }
         ],
-        "reward_items": [
-          "Symbol of the Serpent"
-        ],
-        "reward": [
-          "Symbol of the Serpent"
-        ],
+        "reward_items": [],
+        "reward": [],
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 3,
         "title": "Symbol of Testing",
-        "npc": "Ssessthrass; Emkel Kabae",
-        "zone": "Swamp of No Hope; Chardok; Lake Rathetear",
+        "npc": "Ssessthrass; Grand Herbalist Mak`ha; Royal Sarnak Herbalist; Emkel Kabae",
+        "zone": "Swamp of No Hope; Chardok",
         "location_hint": "",
-        "instructions": "Hail Ssessthrass in Swamp of No Hope and give him the Symbol of the Serpent for the Scaled Symbol of the Serpent. Kill Grand Herbalist Mak`ha or Royal Sarnak Herbalist in Chardok and loot the Manisi Herb. Give the Manisi Herb and Scaled Symbol of the Serpent to Ssessthrass for a Refined Manisi Herb; give that to Emkel Kabae for the Symbol of Testing.",
+        "instructions": "",
+        "bullets": [
+          "Hail Ssessthrass in Swamp of No Hope and give him the Symbol of the Serpent for the Scaled Symbol of the Serpent",
+          "Kill Grand Herbalist Mak`ha/Royal Sarnak Herbalist in Chardok and loot the Manisi Herb",
+          "Give the Manisi Herb and the Scaled Symbol of the Serpent to Ssessthrass for a Refined Mainsi Herb",
+          "Give the Refined Mainsi Herb to Emkel Kabae for the Symbol of Testing"
+        ],
         "required_items": [
           {
             "name": "Symbol of the Serpent",
             "count": 1,
-            "how_obtained": "Step 2"
-          },
-          {
-            "name": "Scaled Symbol of the Serpent",
-            "count": 1,
-            "how_obtained": "From Ssessthrass"
+            "how_obtained": "Hail Ssessthrass in Swamp of No Hope and give him the Symbol of the Serpent for the Scaled Symbol of the Serpent"
           },
           {
             "name": "Manisi Herb",
             "count": 1,
-            "how_obtained": "Loot from Grand Herbalist Mak`ha / Royal Sarnak Herbalist (Chardok)"
+            "how_obtained": "Kill Grand Herbalist Mak`ha/Royal Sarnak Herbalist in Chardok and loot the Manisi Herb"
           },
           {
-            "name": "Refined Manisi Herb",
+            "name": "Scaled Symbol of the Serpent",
             "count": 1,
-            "how_obtained": "From Ssessthrass"
+            "how_obtained": "Give the Manisi Herb and the Scaled Symbol of the Serpent to Ssessthrass for a Refined Mainsi Herb"
+          },
+          {
+            "name": "Refined Mainsi Herb",
+            "count": 1,
+            "how_obtained": "Give the Refined Mainsi Herb to Emkel Kabae for the Symbol of Testing"
           }
         ],
         "reward_items": [
@@ -3084,95 +3111,115 @@
           "Symbol of Testing"
         ],
         "log_hints": [
-          "You receive a Refined Manisi Herb.",
           "You receive a Symbol of Testing."
         ],
         "verified": true,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "notes": "Checklist writes 'Refined Mainsi Herb' once (typo); dialogue uses 'Refined Manisi Herb'.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 4,
         "title": "Symbol of Insanity",
-        "npc": "Kazen Fecae",
-        "zone": "Lake Rathetear",
-        "location_hint": "small inlet east of Emkel Kabae",
-        "instructions": "Give the Symbol of Testing to Kazen Fecae. Go to the small inlet east of Emkel Kabae and kill a bone golem, a failed apprentice, and A tortured soul; loot the Symbol of Insanity.",
+        "npc": "Kazen Fecae; a bone golem; a failed apprentice; A tortured soul",
+        "zone": "",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Give the Symbol of Testing to Kazen Fecae",
+          "Go to the small inlet east of Emkel Kabae and kill a bone golem",
+          "Kill a failed apprentice",
+          "Kill A tortured soul and loot the Symbol of Insanity"
+        ],
         "required_items": [
           {
             "name": "Symbol of Testing",
             "count": 1,
-            "how_obtained": "Step 3"
+            "how_obtained": "Give the Symbol of Testing to Kazen Fecae"
+          },
+          {
+            "name": "Symbol of Insanity",
+            "count": 1,
+            "how_obtained": "Kill A tortured soul and loot the Symbol of Insanity"
           }
         ],
-        "reward_items": [
-          "Symbol of Insanity"
-        ],
-        "reward": [
-          "Symbol of Insanity"
-        ],
+        "reward_items": [],
+        "reward": [],
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 5,
         "title": "Gzallk in a Box",
-        "npc": "Drendico Metalbones; Drakis Bloodcaster; Kazen Fecae; Gkzzallk",
-        "zone": "Timorous Deep; Plane of Sky; Plane of Hate; Plane of Fear",
+        "npc": "Drendico Metalbones; Keeper of Souls; Drakis Bloodcaster; Innoruuk; Cazic Thule; Kazen Fecae; Gkzzallk",
+        "zone": "Timorous Deep",
         "location_hint": "",
-        "instructions": "Give the Symbol of Insanity to Drendico Metalbones in Timorous Deep and receive the Journal. Obtain Cloak of Spiroc Feathers from the Necromancer Test of Power in Plane of Sky (kill Keeper of Souls for Black Silk Cape, collect Wind Rune Neza, turn both in to Drakis Bloodcaster). Get Eye of Innoruuk from Plane of Hate mini-bosses or Innoruuk; get Slime Blood of Cazic Thule from Cazic Thule or the Plane of Fear golems. Give Cloak of Spiroc Feathers, Eye of Innoruuk, Slime Blood of Cazic Thule and the Journal to Drendico Metalbones (receive Prepared Regents Box). Give that to Kazen Fecae (receive Tome of Instruction); give the Tome to Gkzzallk for Gkzzallk in a Box.",
+        "instructions": "",
+        "bullets": [
+          "Give the Symbol of Insanity to Drendico Metalbones in Timorous Deep and receive the Journal.",
+          "Collect Cloak of Spiroc Feathers from the Necromancer Test of Power.",
+          "Kill Keeper of Souls for the Black Silk Cape",
+          "Collect Wind Rune Neza from Plane of Sky kills.",
+          "Turn Black Silk Cape and 1 Wind Rune Neza in to Drakis Bloodcaster.",
+          "Kill Mini-Bosses or Innoruuk from Plane of Hate for the Eye of Innoruuk",
+          "Kill Cazic Thule or the golems from Plane of Fear for the Slime Blood of Cazic Thule",
+          "Give the Cloak of Spiroc Feathers, Eye of Innoruuk, Slime Blood of Cazic Thule, and Journal to Drendico Metalbones and receive the Prepared Regents Box",
+          "Give the Prepared Regents Box to Kazen Fecae for the Tome of Instruction",
+          "Give the Tome of Instruction to Gkzzallk for Gkzzallk in a Box"
+        ],
         "required_items": [
           {
             "name": "Symbol of Insanity",
             "count": 1,
-            "how_obtained": "Step 4"
-          },
-          {
-            "name": "Journal (exact name unverified)",
-            "count": 1,
-            "how_obtained": "From Drendico Metalbones"
-          },
-          {
-            "name": "Black Silk Cape",
-            "count": 1,
-            "how_obtained": "Loot from Keeper of Souls (Plane of Sky)"
-          },
-          {
-            "name": "Wind Rune Neza",
-            "count": 1,
-            "how_obtained": "Plane of Sky kills"
+            "how_obtained": "Give the Symbol of Insanity to Drendico Metalbones in Timorous Deep and receive the Journal."
           },
           {
             "name": "Cloak of Spiroc Feathers",
             "count": 1,
-            "how_obtained": "From Drakis Bloodcaster",
-            "item_id": "1278",
-            "item_id_source": "owner inventory export (exact name match)"
+            "how_obtained": "Collect Cloak of Spiroc Feathers from the Necromancer Test of Power."
+          },
+          {
+            "name": "Black Silk Cape",
+            "count": 1,
+            "how_obtained": "Kill Keeper of Souls for the Black Silk Cape"
+          },
+          {
+            "name": "Wind Rune Neza",
+            "count": 1,
+            "how_obtained": "Collect Wind Rune Neza from Plane of Sky kills."
           },
           {
             "name": "Eye of Innoruuk",
             "count": 1,
-            "how_obtained": "Plane of Hate mini-bosses or Innoruuk",
-            "item_id": "20656",
-            "item_id_source": "owner inventory export (exact name match)"
+            "how_obtained": "Kill Mini-Bosses or Innoruuk from Plane of Hate for the Eye of Innoruuk"
           },
           {
             "name": "Slime Blood of Cazic Thule",
             "count": 1,
-            "how_obtained": "Cazic Thule or Plane of Fear golems"
+            "how_obtained": "Kill Cazic Thule or the golems from Plane of Fear for the Slime Blood of Cazic Thule"
+          },
+          {
+            "name": "Journal",
+            "count": 1,
+            "how_obtained": "Give the Cloak of Spiroc Feathers, Eye of Innoruuk, Slime Blood of Cazic Thule, and Journal to Drendico Metalbones and receive the Prepared Regents Box",
+            "ambiguous": true
           },
           {
             "name": "Prepared Regents Box",
             "count": 1,
-            "how_obtained": "From Drendico Metalbones"
+            "how_obtained": "Give the Prepared Regents Box to Kazen Fecae for the Tome of Instruction"
           },
           {
             "name": "Tome of Instruction",
             "count": 1,
-            "how_obtained": "From Kazen Fecae"
+            "how_obtained": "Give the Tome of Instruction to Gkzzallk for Gkzzallk in a Box"
           }
         ],
         "reward_items": [
@@ -3182,28 +3229,32 @@
           "Gkzzallk in a Box"
         ],
         "log_hints": [
-          "You receive his journal.",
-          "You receive a Prepared Reagents Box.",
-          "You receive a Tome of Instruction.",
           "You receive \"Gkzzallk in a Box\"."
         ],
-        "verified": true,
+        "verified": false,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "notes": "Wiki inconsistency: checklist says 'Prepared Regents Box', dialogue says 'Prepared Reagents Box'. Exact name unverified.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"Journal\" and does not give an item name."
+        ],
+        "notes": "This checklist uses \"Regents\". Elsewhere on the page the spelling is \"Reagents\"."
       },
       {
         "n": 6,
-        "title": "Scythe of the Shadowed Soul (final)",
+        "title": "Scythe of the Shadowed Soul",
         "npc": "Kazen Fecae",
-        "zone": "Lake Rathetear",
+        "zone": "",
         "location_hint": "",
-        "instructions": "Give Gkzzallk in a Box to Kazen Fecae for Scythe of the Shadowed Soul.",
+        "instructions": "",
+        "bullets": [
+          "Give Gkzzallk in a Box to Kazen Fecae for Scythe of the Shadowed Soul"
+        ],
         "required_items": [
           {
             "name": "Gkzzallk in a Box",
             "count": 1,
-            "how_obtained": "Step 5"
+            "how_obtained": "Give Gkzzallk in a Box to Kazen Fecae for Scythe of the Shadowed Soul"
           }
         ],
         "reward_items": [
@@ -3217,7 +3268,10 @@
         ],
         "verified": true,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       }
     ]
   },
@@ -4142,82 +4196,53 @@
   {
     "class": "Shadow Knight",
     "epic_name": "Innoruuk's Curse",
-    "final_reward": "Innoruuk's Curse (plus intermediate Corrupted Ghoulbane, Will of Innoruuk, Head of the Valiant)",
+    "final_reward": "Corrupted Ghoulbane, Will of Innoruuk, Head of the Valiant, Innoruuk's Curse",
     "source_urls": [
       "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-      "https://eqlwiki.com/Class_Epic_Quest_List",
-      "https://www.everquestlegends.com/news/eql-kunark-epics"
+      "https://eqlwiki.com/Darkforge_Armor_Quests"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
+    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "eql_notes": [],
+    "checklist_notes": [
+      "NOTE::When doing any sort of turn in/hand in for this epic quest, whether it be spawning Kyrenna or turning in the Dark Shroud etc... MAKE 100% CERTAIN that you are indifferent to the NPC you are doing the hand in with. You can do this by putting the item(s) in the trade window, and then using the Hide skill or have someone cast invis (or IVU for Glohnor). Again, make absolutely certain that the npc cons indifferent to you before you click trade or the item(s) will be gobbled up. If for some reason you are already indifferent to the npc, best bet is to use hide/invis/ivu and consider another npc (or better still, a mob) to be sure.",
+      "* Kill Kurron Ni and Loot the Letter to Duriek ==== The Dusty Tome ==== * Give the letter to Duriek Bloodpool in Paineel * Hail Smaka in Neriak Foreign Quarter * Give Smaka 1000 Platinum for a Cough Elixir * Give the Cough Elixir to Duriek * Kill a ratman guard in The Hole and loot a Dusty Tome * Give the Dusty Tome to Duriek The Letter to Duriek and The Dusty Tome are NOT required portions of the quest"
+    ],
+    "authoritative": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
+    "deferred_url": null,
     "steps": [
       {
         "n": 1,
-        "title": "The Letter to Duriek (not required)",
+        "title": "The Letter to Duriek",
         "npc": "Kurron Ni",
-        "zone": "The Overthere",
-        "location_hint": "Overthere Outpost",
-        "instructions": "Hail Kurron Ni. Give him Darkforge Breastplate, Darkforge Greaves, Darkforge Helm and 900 Platinum (armor via Darkforge Armor Quests). Kill Kurron Ni and loot the Letter to Duriek.",
+        "zone": "Overthere Outpost",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Hail Kurron Ni in Overthere Outpost",
+          "Give Kurron Ni Darkforge Breastplate, Darkforge Greaves, Darkforge Helm and 900 Platinum. You can get the armor through the Darkforge Armor Quests.",
+          "Kill Kurron Ni and Loot the Letter to Duriek"
+        ],
         "required_items": [
           {
             "name": "Darkforge Breastplate",
             "count": 1,
-            "how_obtained": "Darkforge Armor Quests"
+            "how_obtained": "Give Kurron Ni Darkforge Breastplate, Darkforge Greaves, Darkforge Helm and 900 Platinum. You can get the armor through the Darkforge Armor Quests."
           },
           {
             "name": "Darkforge Greaves",
             "count": 1,
-            "how_obtained": "Darkforge Armor Quests"
+            "how_obtained": "Give Kurron Ni Darkforge Breastplate, Darkforge Greaves, Darkforge Helm and 900 Platinum. You can get the armor through the Darkforge Armor Quests."
           },
           {
             "name": "Darkforge Helm",
             "count": 1,
-            "how_obtained": "Darkforge Armor Quests"
+            "how_obtained": "Give Kurron Ni Darkforge Breastplate, Darkforge Greaves, Darkforge Helm and 900 Platinum. You can get the armor through the Darkforge Armor Quests."
           },
-          {
-            "name": "900 Platinum",
-            "count": 1,
-            "how_obtained": "Currency"
-          }
-        ],
-        "reward_items": [
-          "Letter to Duriek"
-        ],
-        "reward": [
-          "Letter to Duriek"
-        ],
-        "log_hints": [],
-        "verified": true,
-        "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "notes": "Wiki: 'The Letter to Duriek and The Dusty Tome are NOT required portions of the quest.'",
-        "source_type": "EQL wiki"
-      },
-      {
-        "n": 2,
-        "title": "The Dusty Tome (not required)",
-        "npc": "Duriek Bloodpool; Smaka; a ratman guard",
-        "zone": "Paineel; Neriak Foreign Quarter; The Hole",
-        "location_hint": "",
-        "instructions": "Give the letter to Duriek Bloodpool in Paineel. Hail Smaka and give 1000 Platinum for a Cough Elixir; give it to Duriek. Kill a ratman guard in The Hole, loot a Dusty Tome and give it to Duriek.",
-        "required_items": [
           {
             "name": "Letter to Duriek",
             "count": 1,
-            "how_obtained": "Step 1"
-          },
-          {
-            "name": "1000 Platinum",
-            "count": 1,
-            "how_obtained": "Given to Smaka"
-          },
-          {
-            "name": "Cough Elixir",
-            "count": 1,
-            "how_obtained": "From Smaka"
-          },
-          {
-            "name": "Dusty Tome",
-            "count": 1,
-            "how_obtained": "Loot from a ratman guard (The Hole)"
+            "how_obtained": "Kill Kurron Ni and Loot the Letter to Duriek"
           }
         ],
         "reward_items": [],
@@ -4225,62 +4250,113 @@
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "notes": "Not required per wiki.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": "900 platinum is in the checklist and is not an inventory row.",
+        "optional": true
+      },
+      {
+        "n": 2,
+        "title": "The Dusty Tome",
+        "npc": "Duriek Bloodpool; Smaka; Duriek; a ratman guard",
+        "zone": "Paineel; Neriak Foreign Quarter; The Hole",
+        "location_hint": "",
+        "instructions": "The Letter to Duriek and The Dusty Tome are NOT required portions of the quest. As noted above, ensure you hand your item(s) to the quest mob, hide, invis, or invis undead, verify an indifferent con, then give the quest items.",
+        "bullets": [
+          "Give the letter to Duriek Bloodpool in Paineel",
+          "Hail Smaka in Neriak Foreign Quarter",
+          "Give Smaka 1000 Platinum for a Cough Elixir",
+          "Give the Cough Elixir to Duriek",
+          "Kill a ratman guard in The Hole and loot a Dusty Tome",
+          "Give the Dusty Tome to Duriek"
+        ],
+        "required_items": [
+          {
+            "name": "Letter to Duriek",
+            "count": 1,
+            "how_obtained": "The checklist says \"letter\". Earlier on the page the item is Letter to Duriek."
+          },
+          {
+            "name": "Cough Elixir",
+            "count": 1,
+            "how_obtained": "Give the Cough Elixir to Duriek"
+          },
+          {
+            "name": "Dusty Tome",
+            "count": 1,
+            "how_obtained": "Kill a ratman guard in The Hole and loot a Dusty Tome"
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": "1000 platinum is in the checklist and is not an inventory row.",
+        "optional": true
       },
       {
         "n": 3,
         "title": "The Corrupted Ghoulbane",
-        "npc": "Teydar; Duriek Bloodpool",
-        "zone": "Upper Guk; Plane of Fear / Cazic-Thule; Plane of Sky; Rathe Mountains; Plane of Hate; Qeynos Aqueducts; Paineel",
-        "location_hint": "",
-        "instructions": "Loot Ghoulbane from The froglok shin lord (Upper Guk); Soul Leech, Dark Sword of Blood from Cazic-Thule (post Fear revamp: Fear golems Fright, Dread, Terror); Blade of Abrogation from Plane of Sky monsters; Drake Spine from Rharzar (Rathe Mountains); Decrepit Hide from An ashenbone drake (Plane of Hate). Buy a Platinum Bar and have an enchanter make an Enchanted Platinum Bar. Give Drake Spine, Decrepit Hide and Enchanted Platinum Bar to Teydar (must con indifferent) for Decrepit Sheath. Give Ghoulbane, Soul Leech, Blade of Abrogation and Decrepit Sheath to Duriek (indifferent) for Corrupted Ghoulbane.",
+        "npc": "The froglok shin lord; Cazic-Thule; Rharzar; An ashenbone drake; Teydar; Duriek",
+        "zone": "Ruins of Upper Guk; Plane of Sky; Rathe Mountains; Plane of Hate",
+        "location_hint": "(565, 63",
+        "instructions": "Quick way to raise your TrueSpirit faction\nYou can quickly raise your TrueSpirit faction by completing the Dark Shroud step of the Shadow Knight epic quest, described further down this page.\nGo to Kerra Isle and speak to Marl Kastane. He's inside a small hut in the village, around (565, 63). Ask him “What prophecy?” to receive a Seal of Kastane. You can repeat this dialogue to obtain multiple seals before leaving Kerra Isle — you don't have to make the trip to Paineel after each one.\nGive the seals to his brother, Gerot Kastane, in Paineel. Each turn-in gives +5 TrueSpirit faction.",
+        "bullets": [
+          "Kill the The froglok shin lord in Ruins of Upper Guk and loot The Ghoulbane",
+          "Kill Cazic-Thule and Loot The Soul Leech, Dark Sword of Blood (NOTE: Post Fear Revamp this now drops off Fear Golems Fright, Dread, and Terror)",
+          "Kill monsters in Plane of Sky for the Blade of Abrogation",
+          "Kill Rharzar in Rathe Mountains for a Drake Spine",
+          "Kill An ashenbone drakes in Plane of Hate for a Decrepit Hide",
+          "Buy a Platinum Bar and find an enchanter to make an Enchanted Platinum Bar",
+          "Open trade window, click Hide and make sure you con INDIFFERENT STATUS (Hiding is not needed if you have better faction). SUPER IMPORTANT! DO NOT HAND IN ITEMS W/O indifferent status or better. Teydar in the evil guild area of the Qeynos Aqueducts",
+          "Give the Drake Spine, Decrepit Hide and Enchanted Platinum Bar to Teydar for a Decrepit Sheath",
+          "Go to Duriek. Open trade window, click Hide and make sure you con INDIFFERENT STATUS (Hiding is not needed if you have better faction). SUPER IMPORTANT! DO NOT HAND IN ITEMS W/O indifferent status or better. Give the Ghoulbane, the Soul Leech, Dark Sword of Blood, the Blade of Abrogation and the Decrepit Sheath to Duriek for the Corrupted Ghoulbane."
+        ],
         "required_items": [
           {
             "name": "Ghoulbane",
             "count": 1,
-            "how_obtained": "The froglok shin lord (Upper Guk)",
-            "item_id": "5403",
-            "item_id_source": "owner inventory export (exact name match)"
+            "how_obtained": "Kill the The froglok shin lord in Ruins of Upper Guk and loot The Ghoulbane"
           },
           {
             "name": "Soul Leech, Dark Sword of Blood",
             "count": 1,
-            "how_obtained": "Cazic-Thule, or Fear golems Fright/Dread/Terror",
-            "item_id": "11609",
-            "item_id_source": "owner inventory export (exact name match)"
+            "how_obtained": "Kill Cazic-Thule and Loot The Soul Leech, Dark Sword of Blood (NOTE: Post Fear Revamp this now drops off Fear Golems Fright, Dread, and Terror)"
           },
           {
             "name": "Blade of Abrogation",
             "count": 1,
-            "how_obtained": "Plane of Sky monsters",
-            "item_id": "5430",
-            "item_id_source": "owner inventory export (exact name match)"
+            "how_obtained": "Kill monsters in Plane of Sky for the Blade of Abrogation"
           },
           {
             "name": "Drake Spine",
             "count": 1,
-            "how_obtained": "Rharzar (Rathe Mountains)"
+            "how_obtained": "Kill Rharzar in Rathe Mountains for a Drake Spine"
           },
           {
             "name": "Decrepit Hide",
             "count": 1,
-            "how_obtained": "An ashenbone drake (Plane of Hate)"
+            "how_obtained": "Kill An ashenbone drakes in Plane of Hate for a Decrepit Hide"
           },
           {
             "name": "Platinum Bar",
             "count": 1,
-            "how_obtained": "Purchased or traded"
+            "how_obtained": "Buy a Platinum Bar and find an enchanter to make an Enchanted Platinum Bar"
           },
           {
             "name": "Enchanted Platinum Bar",
             "count": 1,
-            "how_obtained": "Enchanter enchants Platinum Bar"
+            "how_obtained": "Buy a Platinum Bar and find an enchanter to make an Enchanted Platinum Bar"
           },
           {
             "name": "Decrepit Sheath",
             "count": 1,
-            "how_obtained": "From Teydar"
+            "how_obtained": "Go to Duriek. Open trade window, click Hide and make sure you con INDIFFERENT STATUS (Hiding is not needed if you have better faction). SUPER IMPORTANT! DO NOT HAND IN ITEMS W/O indifferent status or better. Give the Gho"
           }
         ],
         "reward_items": [
@@ -4292,35 +4368,54 @@
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 4,
         "title": "The Dark Shroud",
-        "npc": "Knarthenne Skurl; a mimic; Caradon; Kyrenna; Marl Kastane",
-        "zone": "Toxxulia Forest; the Hole; Kerra Isle",
+        "npc": "Lhranc; Marl Kastane; Gerot Kastane; Knarthenne Skurl; Caradon; Kyrenna",
+        "zone": "the City of Mist; Kerra Isle; Paineel; Toxxulia Forest; the city bank of the Hole",
         "location_hint": "",
-        "instructions": "Hail Knarthenne Skurl in Toxxulia Forest and say 'what heart of an innocent?' (receive Soulcase). Get a Cell Key from a mimic in the city bank of the Hole. Give the Cell Key to Caradon (indifferent; use Hide). Kill Kyrenna (not Caradon if avoidable) and loot Blood of Kyrenna and Heart of Kyrenna. Give Blood of Kyrenna to Marl Kastane (indifferent, hidden, don't feign death) to receive the Dark Shroud.",
+        "instructions": "",
+        "bullets": [
+          "(Optional) Hail Lhranc in the City of Mist",
+          "(Optional) Hail Marl Kastane in Kerra Isle and say 'I have the will of innoruuk' and 'What prophecy?' to get a Seal of Kastane",
+          "(Optional) Hail Gerot Kastane in Paineel and give him the Seal of Kastane to get the Note to Marl",
+          "(Optional) Give the Note to Marl to Marl Kastane",
+          "Hail Knarthenne Skurl in Toxxulia Forest and say 'what heart of an innocent?' to get a Soulcase",
+          "Gather a Cell Key from a mimic (looks like a chest) in the city bank of the Hole",
+          "Give the Cell Key to Caradon (You must be indifferent for this turn-in) - Use \"Hide\" Skill.",
+          "Kill Kyrenna NOT Caradon (if it can be avoided) and Loot Blood of Kyrenna and Heart of Kyrenna",
+          "Give the Blood of Kyrenna to Marl Kastane and receive the Dark Shroud DONT FEIGN DEATH FOR THIS TURN-IN You must be Indifferent for this turn in (use \"Hide\" skill). Make sure to be Hidden for this turn in."
+        ],
         "required_items": [
           {
             "name": "Soulcase",
             "count": 1,
-            "how_obtained": "From Knarthenne Skurl"
+            "how_obtained": "Hail Knarthenne Skurl in Toxxulia Forest and say 'what heart of an innocent?' to get a Soulcase"
           },
           {
             "name": "Cell Key",
             "count": 1,
-            "how_obtained": "a mimic (the Hole)"
+            "how_obtained": "Gather a Cell Key from a mimic (looks like a chest) in the city bank of the Hole"
           },
           {
             "name": "Blood of Kyrenna",
             "count": 1,
-            "how_obtained": "Loot from Kyrenna"
+            "how_obtained": "Kill Kyrenna NOT Caradon (if it can be avoided) and Loot Blood of Kyrenna and Heart of Kyrenna"
           },
           {
             "name": "Heart of Kyrenna",
             "count": 1,
-            "how_obtained": "Loot from Kyrenna"
+            "how_obtained": "Kill Kyrenna NOT Caradon (if it can be avoided) and Loot Blood of Kyrenna and Heart of Kyrenna"
+          },
+          {
+            "name": "in.",
+            "count": 1,
+            "how_obtained": "Give the Blood of Kyrenna to Marl Kastane and receive the Dark Shroud DONT FEIGN DEATH FOR THIS TURN-IN You must be Indifferent for this turn in (use \"Hide\" skill). Make sure to be Hidden for this turn in."
           }
         ],
         "reward_items": [
@@ -4332,98 +4427,83 @@
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "notes": "Optional Kastane faction steps (Seal of Kastane, Note to Marl) raise TrueSpirit faction.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 5,
         "title": "Lhranc's Coin",
-        "npc": "Ghost of Glohnor; Mummy of Glohnor; Gerot Kastane; Marl Kastane",
-        "zone": "the Hole; Paineel; Kerra Isle",
+        "npc": "Ghost of Glohnor; Mummy of Glohnor; Gerot Kastane; Marl Kastane; Lhranc",
+        "zone": "the Hole; City of Mist",
         "location_hint": "",
-        "instructions": "Give the Dark Shroud to the Ghost of Glohnor in the Hole (con indifferent with IVU). Kill Mummy of Glohnor and loot Head of Glohnor and Glohnor wrappings. Give Head of Glohnor to Gerot Kastane (receive Head of the Valiant); give Glohnor wrappings to Marl Kastane (receive Will of Innoruuk). Combine Heart of Kyrenna with the Soulcase to produce Heart of the Innocent.",
+        "instructions": "",
+        "bullets": [
+          "Give the Dark Shroud to the Ghost of Glohnor in the Hole (Make sure to con indiff w/ IVU!)",
+          "Kill Mummy of Glohnor and loot the Head of Glohnor and the Glohnor wrappings",
+          "Give the Head of Glohnor to Gerot Kastane and receive the Head of the Valiant (Make sure to con indifferent w/ hide!)",
+          "Give the Glohnor wrappings to Marl Kastane and receive the Will of Innoruuk (Make sure to con indifferent w/ hide!)",
+          "Combine the Heart of Kyrenna with the Soulcase to produce the Heart of the Innocent",
+          "Give the Corrupted Ghoulbane, the Heart of the Innocent, the Head of the Valiant and the Will of Innoruuk to Lhranc - Make sure you are indifferent to him before you do the hand in, have someone else cast IVU on you before you hit trade. He will respawn with the sword... prepare for a fight. You will receive Lhranc's Token. If you wipe in fight, Lhranc won't despawn.",
+          "A special version of Marl Kastane will spawn in City of Mist just outside of Lhranc's building when Lhranc dies. Don't miss him! Give Lhranc's Token to Marl Kastane (City of Mist) to receive Innoruuk's Curse! Gratz!"
+        ],
         "required_items": [
           {
             "name": "Dark Shroud",
             "count": 1,
-            "how_obtained": "Step 4"
+            "how_obtained": "Give the Dark Shroud to the Ghost of Glohnor in the Hole (Make sure to con indiff w/ IVU!)"
           },
           {
             "name": "Head of Glohnor",
             "count": 1,
-            "how_obtained": "Loot from Mummy of Glohnor"
+            "how_obtained": "Kill Mummy of Glohnor and loot the Head of Glohnor and the Glohnor wrappings"
           },
           {
             "name": "Glohnor wrappings",
             "count": 1,
-            "how_obtained": "Loot from Mummy of Glohnor"
+            "how_obtained": "Kill Mummy of Glohnor and loot the Head of Glohnor and the Glohnor wrappings"
           },
           {
             "name": "Heart of Kyrenna",
             "count": 1,
-            "how_obtained": "Step 4"
+            "how_obtained": "Combine the Heart of Kyrenna with the Soulcase to produce the Heart of the Innocent"
           },
           {
             "name": "Soulcase",
             "count": 1,
-            "how_obtained": "Step 4"
-          }
-        ],
-        "reward_items": [
-          "Head of the Valiant",
-          "Will of Innoruuk",
-          "Heart of the Innocent"
-        ],
-        "reward": [
-          "Head of the Valiant",
-          "Will of Innoruuk",
-          "Heart of the Innocent"
-        ],
-        "log_hints": [],
-        "verified": true,
-        "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "source_type": "EQL wiki"
-      },
-      {
-        "n": 6,
-        "title": "Lhranc and Innoruuk's Curse (final)",
-        "npc": "Lhranc; Marl Kastane (City of Mist)",
-        "zone": "City of Mist",
-        "location_hint": "",
-        "instructions": "Give Corrupted Ghoulbane, Heart of the Innocent, Head of the Valiant and Will of Innoruuk to Lhranc (indifferent, IVU). He respawns with the sword; fight him. Receive Lhranc's Token. A special Marl Kastane spawns outside Lhranc's building when Lhranc dies; give him Lhranc's Token to receive Innoruuk's Curse.",
-        "required_items": [
+            "how_obtained": "Combine the Heart of Kyrenna with the Soulcase to produce the Heart of the Innocent"
+          },
           {
             "name": "Corrupted Ghoulbane",
             "count": 1,
-            "how_obtained": "Step 3"
+            "how_obtained": "Give the Corrupted Ghoulbane, the Heart of the Innocent, the Head of the Valiant and the Will of Innoruuk to Lhranc - Make sure you are indifferent to him before you do the hand in, have someone else cast IVU on you befo"
           },
           {
             "name": "Heart of the Innocent",
             "count": 1,
-            "how_obtained": "Step 5"
+            "how_obtained": "Give the Corrupted Ghoulbane, the Heart of the Innocent, the Head of the Valiant and the Will of Innoruuk to Lhranc - Make sure you are indifferent to him before you do the hand in, have someone else cast IVU on you befo"
           },
           {
             "name": "Head of the Valiant",
             "count": 1,
-            "how_obtained": "Step 5"
+            "how_obtained": "Give the Corrupted Ghoulbane, the Heart of the Innocent, the Head of the Valiant and the Will of Innoruuk to Lhranc - Make sure you are indifferent to him before you do the hand in, have someone else cast IVU on you befo"
           },
           {
             "name": "Will of Innoruuk",
             "count": 1,
-            "how_obtained": "Step 5"
+            "how_obtained": "Give the Corrupted Ghoulbane, the Heart of the Innocent, the Head of the Valiant and the Will of Innoruuk to Lhranc - Make sure you are indifferent to him before you do the hand in, have someone else cast IVU on you befo"
           },
           {
             "name": "Lhranc's Token",
             "count": 1,
-            "how_obtained": "From Lhranc"
+            "how_obtained": "A special version of Marl Kastane will spawn in City of Mist just outside of Lhranc's building when Lhranc dies. Don't miss him! Give Lhranc's Token to Marl Kastane (City of Mist) to receive Innoruuk's Curse! Gratz!"
           }
         ],
         "reward_items": [
-          "Lhranc's Token",
           "Innoruuk's Curse"
         ],
         "reward": [
-          "Lhranc's Token",
           "Innoruuk's Curse"
         ],
         "log_hints": [
@@ -4431,204 +4511,383 @@
         ],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       }
-    ],
-    "epic_name_note": "Official announcement spells it \"Innoruk's Curse\"; wiki uses \"Innoruuk's Curse\"."
+    ]
   },
   {
     "class": "Shaman",
     "epic_name": "Spear of Fate",
-    "final_reward": "Spear of Fate (plus intermediate Shield of Falsehood, Black Fur Boots)",
+    "final_reward": "Shield of Falsehood, Black Fur Boots, Spear of Fate",
     "source_urls": [
-      "https://eqlwiki.com/Shaman_Epic_Quest",
-      "https://eqlwiki.com/Class_Epic_Quest_List",
-      "https://www.everquestlegends.com/news/eql-kunark-epics"
+      "https://eqlwiki.com/Shaman_Epic_Quest"
     ],
     "license_note": "EverQuest Legends Wiki text is licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); credit EverQuest Legends Wiki and link the source page. Derived data here is shared under CC BY-SA 4.0.",
+    "scraped_at": "2026-12-18T18:03:14.618Z",
+    "eql_notes": [
+      "(EQL: This step gives +1000 faction moving it toward maximum)",
+      "[EQL: Faction was sufficient before the +900 hit for turning in Neh's Diary, after having done all the previous steps)",
+      "Hail, a lesser spirit, Yes, He threatened my life, Who are you?, I wish to know more. On EverQuest Legends a wrong answer (for example dislike) ends the talk with \"I see. Farewell to you, wasichu.\" and you need a new spirit.",
+      "* Turn in the diary to Spirit Sentinel in the Emerald Jungle pond. (EQL: This step gives +1000 faction moving it toward maximum)",
+      "and loot his Iksar Scale. YOU NEED ALLY FACTION FOR THIS TURN IN -- JUST NOT MAXED ALLY [EQL: Faction was sufficient before the +900 hit for turning in Neh's Diary, after having done all the previous steps)",
+      "Faction grinding may no longer be possible. Tiny gem turn in caps at +100 (Amiable) on EQL. Following all the quests steps gives max ally faction then receiving the Spear gives a -2000 faction penalty."
+    ],
+    "checklist_notes": [],
+    "authoritative": "https://eqlwiki.com/Shaman_Epic_Quest",
+    "deferred_url": null,
     "steps": [
       {
         "n": 1,
-        "title": "Begin: a lesser spirit",
+        "title": "Begin quest by talking to a lesser spirit after killing one of…",
         "npc": "a lesser spirit",
-        "zone": "Rathe Mountains, Ocean of Tears, Butcherblock Mountains or Field of Bone (RM, OoT, BBM, FoB)",
+        "zone": "",
         "location_hint": "",
-        "instructions": "Kill one of the mobs in RM, OoT, BBM or FoB to spawn a lesser spirit (do not kill him). Say in order: 'Hail, a lesser spirit', 'Yes', 'He threatened my life', 'Who are you?', 'I wish to know more'. Receive Tiny Gem. EQL: a wrong answer (e.g. 'dislike') ends the talk with 'I see. Farewell to you, wasichu.' and you need a new spirit.",
+        "instructions": "",
+        "bullets": [
+          "Begin quest by talking to a lesser spirit after killing one of the mobs in RM, OoT, BBM, or FoB, receive Tiny Gem from a Lesser Spirit (do not kill him). Say, in order: Hail, a lesser spirit, Yes, He threatened my life, Who are you?, I wish to know more. On EverQuest Legends a wrong answer (for example dislike) ends the talk with \"I see. Farewell to you, wasichu.\" and you need a new spirit."
+        ],
         "required_items": [],
         "reward_items": [
           "Tiny Gem"
         ],
         "reward": [
           "Tiny Gem"
-        ],
-        "log_hints": [
-          "I see. Farewell to you, wasichu."
-        ],
-        "verified": true,
-        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "source_type": "EQL wiki"
-      },
-      {
-        "n": 2,
-        "title": "Bondl Felligan and the Greater Spirits",
-        "npc": "Bondl Felligan; Greater Spirits",
-        "zone": "North Freeport",
-        "location_hint": "Jade Tiger",
-        "instructions": "Give the Tiny Gem to Bondl Felligan, who leads you to the Jade Tiger and spawns Greater Spirits. Talk to the proper Greater Spirit for your god until you get an Opaque Gem.",
-        "required_items": [
-          {
-            "name": "Tiny Gem",
-            "count": 1,
-            "how_obtained": "Step 1"
-          }
-        ],
-        "reward_items": [
-          "Opaque Gem"
-        ],
-        "reward": [
-          "Opaque Gem"
-        ],
-        "log_hints": [],
-        "verified": true,
-        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "notes": "EQL: Tiny gem turn in caps at +100 (Amiable).",
-        "source_type": "EQL wiki"
-      },
-      {
-        "n": 3,
-        "title": "Test of Patience",
-        "npc": "a Greater Spirit",
-        "zone": "Erud's Crossing",
-        "location_hint": "",
-        "instructions": "Complete the Test of Patience; receive a small gem from a Greater Spirit.",
-        "required_items": [],
-        "reward_items": [
-          "small gem (exact name unverified)"
-        ],
-        "reward": [
-          "small gem (exact name unverified)"
         ],
         "log_hints": [],
         "verified": false,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 2,
+        "title": "Take gem to North Freeport and give the gem to Bondl Felligan…",
+        "npc": "Bondl Felligan",
+        "zone": "",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Take gem to North Freeport and give the gem to Bondl Felligan who will lead you to the Jade Tiger and spawn Greater Spirits."
+        ],
+        "required_items": [
+          {
+            "name": "Tiny Gem",
+            "count": 1,
+            "how_obtained": "The checklist says \"gem\". Earlier on the page the item is Tiny Gem."
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 3,
+        "title": "Talk to the proper Greater Spirit for your god until you get an Opaque Gem",
+        "npc": "",
+        "zone": "",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Talk to the proper Greater Spirit for your god until you get an Opaque Gem."
+        ],
+        "required_items": [
+          {
+            "name": "Opaque Gem",
+            "count": 1,
+            "how_obtained": "Talk to the proper Greater Spirit for your god until you get an Opaque Gem."
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
         "n": 4,
-        "title": "Wandering Spirit - Shield of Falsehood",
-        "npc": "a wandering spirit; Glaron the Wicked; Tabien the Goodly",
-        "zone": "West Karana; Rathe Mountains",
-        "location_hint": "wandering spirit generally between Qeynos hills and bandit camp",
-        "instructions": "Turn the small gem in to a wandering spirit in West Karana. Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly (drops Marr's Promise) in Rathe Mountains. Take Envy, Woe and Marr's Promise to the Wandering Spirit; receive Shield of Falsehood and a gem in return.",
+        "title": "Test of Patience in Erud's Crossing, receive a small gem from a Greater Spirit",
+        "npc": "",
+        "zone": "Erud's Crossing",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Test of Patience in Erud's Crossing, receive a small gem from a Greater Spirit."
+        ],
         "required_items": [
           {
             "name": "small gem",
             "count": 1,
-            "how_obtained": "Step 3"
-          },
+            "how_obtained": "Test of Patience in Erud's Crossing, receive a small gem from a Greater Spirit.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"small gem\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 5,
+        "title": "Turn gem into a wandering spirit in West Karana",
+        "npc": "a wandering spirit",
+        "zone": "West Karana",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Turn gem into a wandering spirit in West Karana."
+        ],
+        "required_items": [
+          {
+            "name": "gem",
+            "count": 1,
+            "how_obtained": "Turn gem into a wandering spirit in West Karana.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"gem\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 6,
+        "title": "Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly…",
+        "npc": "Glaron the Wicked; Tabien the Goodly",
+        "zone": "Rathe Mountains",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly (drops Marr's Promise) in Rathe Mountains."
+        ],
+        "required_items": [
           {
             "name": "Envy",
             "count": 1,
-            "how_obtained": "Loot from Glaron the Wicked"
+            "how_obtained": "Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly (drops Marr's Promise) in Rathe Mountains."
           },
           {
             "name": "Woe",
             "count": 1,
-            "how_obtained": "Loot from Glaron the Wicked"
+            "how_obtained": "Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly (drops Marr's Promise) in Rathe Mountains."
           },
           {
             "name": "Marr's Promise",
             "count": 1,
-            "how_obtained": "Loot from Tabien the Goodly"
+            "how_obtained": "Kill Glaron the Wicked (drops Envy & Woe) and Tabien the Goodly (drops Marr's Promise) in Rathe Mountains."
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 7,
+        "title": "Take Envy, Woe, and Marr's Promise to the Wandering Spirit in West…",
+        "npc": "Wandering Spirit",
+        "zone": "West Karana",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Take Envy, Woe, and Marr's Promise to the Wandering Spirit in West Karana (generally between Qeynos hills and bandit camp in the mountains,) receive Shield of Falsehood and gem in return."
+        ],
+        "required_items": [
+          {
+            "name": "Envy",
+            "count": 1,
+            "how_obtained": "Take Envy, Woe, and Marr's Promise to the Wandering Spirit in West Karana (generally between Qeynos hills and bandit camp in the mountains,) receive Shield of Falsehood and gem in return."
+          },
+          {
+            "name": "Woe",
+            "count": 1,
+            "how_obtained": "Take Envy, Woe, and Marr's Promise to the Wandering Spirit in West Karana (generally between Qeynos hills and bandit camp in the mountains,) receive Shield of Falsehood and gem in return."
+          },
+          {
+            "name": "Marr's Promise",
+            "count": 1,
+            "how_obtained": "Take Envy, Woe, and Marr's Promise to the Wandering Spirit in West Karana (generally between Qeynos hills and bandit camp in the mountains,) receive Shield of Falsehood and gem in return."
           }
         ],
         "reward_items": [
-          "Shield of Falsehood",
-          "gem (returned; exact name unverified)"
+          "Shield of Falsehood"
         ],
         "reward": [
-          "Shield of Falsehood",
-          "gem (returned; exact name unverified)"
+          "Shield of Falsehood"
         ],
         "log_hints": [
           "You receive the Shield of Falsehood."
         ],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
-        "n": 5,
-        "title": "Spirit Sentinel - Black Fur Boots",
-        "npc": "Spirit Sentinel; Black Dire",
-        "zone": "Emerald Jungle; Mistmoore",
+        "n": 8,
+        "title": "Take gem to Spirit Sentinel in Emerald Jungle",
+        "npc": "Spirit Sentinel",
+        "zone": "Emerald Jungle",
         "location_hint": "",
-        "instructions": "Take the gem to Spirit Sentinel in Emerald Jungle. Kill Black Dire in Mistmoore and loot Black Dire Pelt. Turn in the pelt to Spirit Sentinel (faction needed); receive Black Fur Boots and a 6 slot booklet.",
+        "instructions": "",
+        "bullets": [
+          "Take gem to Spirit Sentinel in Emerald Jungle."
+        ],
         "required_items": [
           {
-            "name": "gem from wandering spirit (exact name unverified)",
+            "name": "gem",
             "count": 1,
-            "how_obtained": "Step 4"
-          },
+            "how_obtained": "Take gem to Spirit Sentinel in Emerald Jungle.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"gem\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 9,
+        "title": "Kill Black Dire in Mistmoore (minimum level 5 to zone into Mistmoore),…",
+        "npc": "Black Dire",
+        "zone": "Mistmoore",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Kill Black Dire in Mistmoore (minimum level 5 to zone into Mistmoore), loot Black Dire Pelt."
+        ],
+        "required_items": [
           {
             "name": "Black Dire Pelt",
             "count": 1,
-            "how_obtained": "Loot from Black Dire (Mistmoore)"
+            "how_obtained": "Kill Black Dire in Mistmoore (minimum level 5 to zone into Mistmoore), loot Black Dire Pelt."
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 10,
+        "title": "Turn in pelt to Spirit Sentinel in Emerald Jungle (you need faction…",
+        "npc": "Spirit Sentinel",
+        "zone": "Emerald Jungle",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Turn in pelt to Spirit Sentinel in Emerald Jungle (you need faction for this turn in) Receive Black Fur Boots! Get 6 slot booklet from the spirit."
+        ],
+        "required_items": [
+          {
+            "name": "Black Dire Pelt",
+            "count": 1,
+            "how_obtained": "The checklist says \"pelt\". Earlier on the page the item is Black Dire Pelt."
           }
         ],
         "reward_items": [
-          "Black Fur Boots",
-          "6 slot booklet (exact name unverified)"
+          "Black Fur Boots"
         ],
         "reward": [
-          "Black Fur Boots",
-          "6 slot booklet (exact name unverified)"
+          "Black Fur Boots"
         ],
         "log_hints": [
-          "You receive the Black Fur Boots.",
-          "You receive a booklet which is a 6 slot container."
+          "You receive the Black Fur Boots."
         ],
-        "verified": false,
+        "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
-        "n": 6,
-        "title": "City of Mist Reports",
-        "npc": "Spirit Sentinel",
-        "zone": "City of Mist; Emerald Jungle",
+        "n": 11,
+        "title": "Collect 6 reports from the City of Mist for booklet",
+        "npc": "",
+        "zone": "",
         "location_hint": "",
-        "instructions": "Collect 6 reports from the City of Mist for the booklet, combine, and turn in the completed booklet to Spirit Sentinel (turn-in is KINDLY or better).",
+        "instructions": "",
+        "bullets": [
+          "Collect 6 reports from the City of Mist for booklet. (turn in is KINDLY or better)"
+        ],
         "required_items": [
           {
             "name": "Personal Diary Page",
             "count": 1,
-            "how_obtained": "City of Mist report 1 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           },
           {
             "name": "Crier's Scroll",
             "count": 1,
-            "how_obtained": "City of Mist report 2 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           },
           {
             "name": "Merchant's Letter",
             "count": 1,
-            "how_obtained": "City of Mist report 3 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           },
           {
             "name": "Written Announcement",
             "count": 1,
-            "how_obtained": "City of Mist report 4 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           },
           {
             "name": "Priest's Diary Page",
             "count": 1,
-            "how_obtained": "City of Mist report 5 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           },
           {
             "name": "Student's Log",
             "count": 1,
-            "how_obtained": "City of Mist report 6 of 6"
+            "how_obtained": "Named under The City of Mist Reports on this page. The checklist only says \"6 reports\"."
           }
         ],
         "reward_items": [],
@@ -4636,21 +4895,27 @@
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "notes": "Report names come from the long walkthrough on the same page.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist; item names from the walkthrough on the same page",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": "Item names come from the City of Mist Reports section on this page. The checklist only says \"6 reports\"."
       },
       {
-        "n": 7,
-        "title": "The Three Books of Lord Ghiosk",
-        "npc": "Lord Ghiosk; Spirit (in lake)",
-        "zone": "City of Mist; Emerald Jungle",
+        "n": 12,
+        "title": "Combine and turn in completed booklet to Spirit Sentinel in Emerald Jungle",
+        "npc": "Spirit Sentinel",
+        "zone": "Emerald Jungle",
         "location_hint": "",
-        "instructions": "Kill Lord Ghiosk in the City of Mist and loot the 3 books. Turn in the books to the Spirit (in lake) in Emerald Jungle.",
+        "instructions": "",
+        "bullets": [
+          "Combine and turn in completed booklet to Spirit Sentinel in Emerald Jungle."
+        ],
         "required_items": [
           {
-            "name": "3 books of Lord Ghiosk (exact item names unverified)",
-            "count": 3,
-            "how_obtained": "Loot from Lord Ghiosk"
+            "name": "completed booklet",
+            "count": 1,
+            "how_obtained": "Combine and turn in completed booklet to Spirit Sentinel in Emerald Jungle.",
+            "ambiguous": true
           }
         ],
         "reward_items": [],
@@ -4658,31 +4923,88 @@
         "log_hints": [],
         "verified": false,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "notes": "Walkthrough headings name Historic Article, Head Housekeeper's Log, Crusades of the High Scale, but these are not confirmed as item names.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"completed booklet\" and does not give an item name."
+        ],
+        "notes": ""
       },
       {
-        "n": 8,
-        "title": "Icon of the High Scale / High Scale Kirn / Neh`Ashiir",
-        "npc": "High Scale Kirn; Neh`Ashiir; Spirit Sentinel",
-        "zone": "City of Mist; the Hole; Emerald Jungle",
-        "location_hint": "Icon is a ground spawn in the temple",
-        "instructions": "Obtain Icon of the High Scale from the City of Mist. Give it to High Scale Kirn in the Hole, kill him and loot his ring. Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary. Turn in the diary to Spirit Sentinel in the Emerald Jungle pond (EQL: +1000 faction).",
+        "n": 13,
+        "title": "Kill Lord Ghiosk in the City of Mist and loot the 3 books",
+        "npc": "Lord Ghiosk",
+        "zone": "City of Mist",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Kill Lord Ghiosk in the City of Mist and loot the 3 books."
+        ],
+        "required_items": [
+          {
+            "name": "3 books",
+            "count": 1,
+            "how_obtained": "Kill Lord Ghiosk in the City of Mist and loot the 3 books.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"3 books\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 14,
+        "title": "Turn in books to Spirit (in lake) in Emerald Jungle",
+        "npc": "",
+        "zone": "Emerald Jungle",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Turn in books to Spirit (in lake) in Emerald Jungle."
+        ],
+        "required_items": [
+          {
+            "name": "books",
+            "count": 1,
+            "how_obtained": "Turn in books to Spirit (in lake) in Emerald Jungle.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"books\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 15,
+        "title": "Obtain Icon of the High Scale from the City of Mist (ground spawn in the temple)",
+        "npc": "",
+        "zone": "",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Obtain Icon of the High Scale from the City of Mist (ground spawn in the temple)."
+        ],
         "required_items": [
           {
             "name": "Icon of the High Scale",
             "count": 1,
-            "how_obtained": "Ground spawn, City of Mist temple"
-          },
-          {
-            "name": "Engraved Ring",
-            "count": 1,
-            "how_obtained": "Loot from High Scale Kirn"
-          },
-          {
-            "name": "Neh`Ashiir's Diary",
-            "count": 1,
-            "how_obtained": "Loot from Neh`Ashiir"
+            "how_obtained": "Obtain Icon of the High Scale from the City of Mist (ground spawn in the temple)."
           }
         ],
         "reward_items": [],
@@ -4690,39 +5012,201 @@
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "notes": "Long walkthrough: Kirn drops Engraved Ring (identifies as \"Promise Ring of Neh`Ashiir\"); Neh drops Neh`Ashiir's Diary.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
       },
       {
-        "n": 9,
-        "title": "Child's Tear / Lord Rak`Ashiir / final",
-        "npc": "Lord Rak`Ashiir; Iksar Broodling; Spirit Sentinel",
-        "zone": "Plane of Fear; City of Mist; Emerald Jungle",
-        "location_hint": "Spirit Sentinel wolf in the pond",
-        "instructions": "Kill the Iksar Broodling in Fear (random spawn from killing golems Dread, Fright or Terror) and loot Child's Tear. Give the tear to Lord Rak`Ashiir in City of Mist (need ally faction, not maxed), kill him and loot his Iksar Scale. Take the Scale to the Spirit Sentinel wolf in the Emerald Jungle pond (need MAX ally) to receive the epic.",
+        "n": 16,
+        "title": "Give Icon to High Scale Kirn in the Hole, kill him and loot his ring",
+        "npc": "High Scale Kirn",
+        "zone": "Hole",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Give Icon to High Scale Kirn in the Hole, kill him and loot his ring."
+        ],
+        "required_items": [
+          {
+            "name": "Icon of the High Scale",
+            "count": 1,
+            "how_obtained": "The checklist says \"Icon\". Earlier on the page the item is Icon of the High Scale."
+          },
+          {
+            "name": "his ring",
+            "count": 1,
+            "how_obtained": "Give Icon to High Scale Kirn in the Hole, kill him and loot his ring.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"his ring\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 17,
+        "title": "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary",
+        "npc": "Neh`Ashiir",
+        "zone": "City of Mist",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary."
+        ],
+        "required_items": [
+          {
+            "name": "ring",
+            "count": 1,
+            "how_obtained": "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary.",
+            "ambiguous": true
+          },
+          {
+            "name": "her diary",
+            "count": 1,
+            "how_obtained": "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary.",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"ring\" and does not give an item name.",
+          "The checklist says \"her diary\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 18,
+        "title": "Turn in the diary to Spirit Sentinel in the Emerald Jungle pond",
+        "npc": "Spirit Sentinel",
+        "zone": "Emerald Jungle",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Turn in the diary to Spirit Sentinel in the Emerald Jungle pond. (EQL: This step gives +1000 faction moving it toward maximum)"
+        ],
+        "required_items": [
+          {
+            "name": "diary",
+            "count": 1,
+            "how_obtained": "Turn in the diary to Spirit Sentinel in the Emerald Jungle pond. (EQL: This step gives +1000 faction moving it toward maximum)",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"diary\" and does not give an item name."
+        ],
+        "notes": ""
+      },
+      {
+        "n": 19,
+        "title": "Go to Fear to kill the Iksar Broodling, loot Child's Tear (random…",
+        "npc": "Iksar Broodling",
+        "zone": "",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Go to Fear to kill the Iksar Broodling, loot Child's Tear (random spawn from killing Golems, slay either Dread, Fright, or Terror)."
+        ],
         "required_items": [
           {
             "name": "Child's Tear",
             "count": 1,
-            "how_obtained": "Loot from Iksar Broodling (Plane of Fear)"
+            "how_obtained": "Go to Fear to kill the Iksar Broodling, loot Child's Tear (random spawn from killing Golems, slay either Dread, Fright, or Terror)."
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": true,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 20,
+        "title": "Give the tear to Lord Rak`Ashiir in City of Mist, kill him and loot his Iksar Scale",
+        "npc": "Lord Rak`Ashiir",
+        "zone": "City of Mist",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Give the tear to Lord Rak`Ashiir in City of Mist, kill him and loot his Iksar Scale. YOU NEED ALLY FACTION FOR THIS TURN IN -- JUST NOT MAXED ALLY [EQL: Faction was sufficient before the +900 hit for turning in Neh's Diary, after having done all the previous steps)"
+        ],
+        "required_items": [
+          {
+            "name": "Child's Tear",
+            "count": 1,
+            "how_obtained": "The checklist says \"tear\". Earlier on the page the item is Child's Tear."
           },
           {
             "name": "Iksar Scale",
             "count": 1,
-            "how_obtained": "Loot from Lord Rak`Ashiir"
+            "how_obtained": "Give the tear to Lord Rak`Ashiir in City of Mist, kill him and loot his Iksar Scale. YOU NEED ALLY FACTION FOR THIS TURN IN -- JUST NOT MAXED ALLY [EQL: Faction was sufficient before the +900 hit for turning in Neh's Dia"
           }
         ],
-        "reward_items": [
-          "Spear of Fate"
-        ],
-        "reward": [
-          "Spear of Fate"
-        ],
+        "reward_items": [],
+        "reward": [],
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
-        "notes": "EQL faction notes: following all quest steps gives max ally; receiving the Spear gives -2000 faction.",
-        "source_type": "EQL wiki"
+        "source_type": "EQL wiki checklist",
+        "ambiguous": false,
+        "ambiguity_notes": [],
+        "notes": ""
+      },
+      {
+        "n": 21,
+        "title": "Take Scale to Spirit Sentinel wolf in Emerald Jungle IN THE POND…",
+        "npc": "Spirit Sentinel",
+        "zone": "Emerald Jungle",
+        "location_hint": "",
+        "instructions": "",
+        "bullets": [
+          "Take Scale to Spirit Sentinel wolf in Emerald Jungle IN THE POND to receive your epic! YOU NEED MAX ALLY, NOT JUST ALLY (No faction farming needed if you just do the quest)"
+        ],
+        "required_items": [
+          {
+            "name": "Scale",
+            "count": 1,
+            "how_obtained": "Take Scale to Spirit Sentinel wolf in Emerald Jungle IN THE POND to receive your epic! YOU NEED MAX ALLY, NOT JUST ALLY (No faction farming needed if you just do the quest)",
+            "ambiguous": true
+          }
+        ],
+        "reward_items": [],
+        "reward": [],
+        "log_hints": [],
+        "verified": false,
+        "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
+        "source_type": "EQL wiki checklist",
+        "ambiguous": true,
+        "ambiguity_notes": [
+          "The checklist says \"Scale\" and does not give an item name."
+        ],
+        "notes": ""
       }
     ]
   },

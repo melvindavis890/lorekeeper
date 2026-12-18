@@ -51,6 +51,7 @@ export interface EpicItemView {
   places: string[]
   match: string
   how: string
+  ambiguous: boolean
 }
 
 export interface EpicStepView {
@@ -64,6 +65,12 @@ export interface EpicStepView {
   done: boolean
   logHits: string[]
   items: EpicItemView[]
+  optional: boolean
+  ambiguous: boolean
+  notes: string[]
+  bullets: string[]
+  sourceUrl: string
+  auto: boolean
 }
 
 export interface EpicClassView {
@@ -72,6 +79,10 @@ export interface EpicClassView {
   reward: string
   unverified: number
   steps: EpicStepView[]
+  sourceUrl: string
+  scrapedAt: string | null
+  eqlNotes: string[]
+  checklistNotes: string[]
 }
 
 export interface BuffView extends LiveBuff {

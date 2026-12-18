@@ -867,13 +867,36 @@ function epics(s: Snapshot): HTMLElement {
     head.append(el("h2", "", `${guide.className} · ${guide.epicName}`))
     head.append(button("Refresh from the wiki", () => send({ type: "refresh-epic", className: guide.className }), "ghost"))
     card.append(head)
+    const required = guide.steps.filter((step) => !optionalStep(step))
+    const finished = required.filter((step) => step.done).length
     const tally = itemTally(guide.steps)
-    card.append(el("p", "muted", `You have ${tally.have} of ${tally.total} items · ${guide.reward}`))
+    const pct = required.length ? Math.round((finished / required.length) * 100) : 0
+    card.append(el("p", "muted", `${finished} of ${required.length} steps · ${tally.have} of ${tally.total} tracked items · ${guide.reward}`))
+    const bar = el("div", "epic-progress")
+    const fill = el("span")
+    fill.style.width = `${pct}%`
+    bar.append(fill)
+    card.append(bar)
+    const meta = el("p", "muted")
+    meta.append(document.createTextNode(`${scrapedLabel(guide.scrapedAt)} · `))
+    if (guide.sourceUrl) {
+      const link = button("Wiki page", () => send({ type: "open-external", url: guide.sourceUrl }), "ghost")
+      link.className = "texty"
+      meta.append(link)
+    }
+    card.append(meta)
+    for (const noteText of guide.checklistNotes) card.append(el("p", "faint", noteText))
+    if (guide.eqlNotes.length) {
+      const eql = el("details", "fold")
+      eql.append(el("summary", "", "EverQuest Legends notes"))
+      for (const noteText of guide.eqlNotes) eql.append(el("p", "", noteText))
+      card.append(eql)
+    }
     const next = guide.steps.find((step) => !optionalStep(step) && !step.done)
     const rest = guide.steps.filter((step) => step !== next && !optionalStep(step) && !step.done)
     const folded = guide.steps.filter((step) => optionalStep(step) || step.done)
     if (next) card.append(stepBlock(guide.className, next))
-    else card.append(el("p", "", "Every required step is marked done."))
+    else card.append(el("p", "", "Every required step is checked off."))
     if (rest.length) {
       const more = el("details", "fold")
       more.append(el("summary", "", `${rest.length} more required ${rest.length === 1 ? "step" : "steps"}`))
@@ -891,8 +914,16 @@ function epics(s: Snapshot): HTMLElement {
   return wrap
 }
 
+function scrapedLabel(iso: string | null): string {
+  if (!iso) return "Bundled steps"
+  const when = new Date(iso)
+  if (Number.isNaN(when.getTime())) return "Bundled steps"
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][when.getUTCMonth()]
+  return `Scraped ${month} ${when.getUTCDate()}, ${when.getUTCFullYear()}`
+}
+
 function optionalStep(step: Snapshot["epics"]["classes"][number]["steps"][number]): boolean {
-  return /not required/i.test(step.title)
+  return step.optional || /not required/i.test(step.title)
 }
 
 function itemTally(steps: Snapshot["epics"]["classes"][number]["steps"]): { have: number; total: number } {
@@ -901,6 +932,7 @@ function itemTally(steps: Snapshot["epics"]["classes"][number]["steps"]): { have
   for (const step of steps) {
     if (optionalStep(step)) continue
     for (const item of step.items) {
+      if (item.ambiguous) continue
       total += 1
       if (step.done || item.have >= item.need) have += 1
     }
@@ -910,23 +942,45 @@ function itemTally(steps: Snapshot["epics"]["classes"][number]["steps"]): { have
 
 function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]["steps"][number]): HTMLElement {
   const block = el("div", "step")
-  block.append(el("h3", "", `${step.n}. ${step.title}`))
+  const title = el("h3", "step-check")
+  const box = document.createElement("input")
+  box.type = "checkbox"
+  box.checked = step.done
+  box.setAttribute("aria-label", `${step.done ? "Checked" : "Not checked"}: ${step.title}`)
+  box.addEventListener("change", () => send({ type: "toggle-epic", className, step: step.n, done: box.checked }))
+  title.append(box, document.createTextNode(`${step.n}. ${step.title}`))
+  block.append(title)
   const tags = el("p", "")
-  if (step.done) tags.append(tag("Marked done", "good"))
+  if (step.auto) tags.append(tag("Inventory has the items", "good"))
+  else if (step.done) tags.append(tag("Checked", "good"))
   else if (step.ready) tags.append(tag("All items in hand", "good"))
-  else if (!step.verified) tags.append(tag("Unverified", "warn"))
-  const held = step.items.filter((item) => item.have >= item.need).length
-  if (step.items.length) tags.append(el("span", "muted", `${held} of ${step.items.length} items`))
+  if (step.ambiguous) tags.append(tag("Wiki wording is unclear", "warn"))
+  const tracked = step.items.filter((item) => !item.ambiguous)
+  const held = tracked.filter((item) => item.have >= item.need).length
+  if (tracked.length) tags.append(el("span", "muted", `${held} of ${tracked.length} items`))
   block.append(tags)
   if (step.zone || step.npc) block.append(el("p", "muted", [step.zone, step.npc].filter(Boolean).join(" · ")))
-  block.append(el("p", "", step.instructions))
+  if (step.bullets.length) {
+    const list = el("ul", "bullets")
+    for (const bullet of step.bullets) list.append(el("li", "", bullet))
+    block.append(list)
+  }
+  if (step.instructions) block.append(el("p", "", step.instructions))
+  for (const noteText of step.notes) block.append(el("p", "faint", noteText))
   for (const item of step.items) {
-    const line = el("p", "item")
+    const owned = !item.ambiguous && item.have >= item.need
+    const line = el("p", owned ? "item owned" : "item")
+    const mark = el("span", owned ? "tick on" : "tick", owned ? "✓" : "○")
+    mark.setAttribute("aria-hidden", "true")
+    line.append(mark)
     line.append(el("b", "", `${item.have}/${item.need} ${item.name}`))
+    if (item.ambiguous) line.append(tag("Wiki did not name this", "warn"))
+    else if (item.match === "fuzzy") line.append(tag("Similar name", "warn"))
+    else if (owned) line.append(tag("Owned", "good"))
     if (item.places.length) line.append(el("span", "faint", ` · ${item.places.join("; ")}`))
+    else if (item.how) line.append(el("span", "faint", ` · ${item.how}`))
     block.append(line)
   }
-  block.append(button(step.done ? "Mark not done" : "Mark done", () => send({ type: "toggle-epic", className, step: step.n, done: !step.done }), "ghost"))
   return block
 }
 

@@ -1,0 +1,34 @@
+{
+  "license": "CC BY-SA 4.0",
+  "credit": "EverQuest Legends Wiki (https://eqlwiki.com). Credit the wiki and keep derived quest text under CC BY-SA 4.0.",
+  "fetched_at": "2026-12-18T18:03:14.618Z",
+  "pages": [
+    {
+      "class": "Shadow Knight",
+      "epic_name": "Innoruuk's Curse",
+      "steps": 5,
+      "page": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
+      "authoritative": "https://eqlwiki.com/Shadow_Knight_Epic_Quest",
+      "deferred_url": null,
+      "fetched_at": "2026-12-18T18:03:14.618Z"
+    },
+    {
+      "class": "Necromancer",
+      "epic_name": "Scythe of the Shadowed Soul",
+      "steps": 6,
+      "page": "https://eqlwiki.com/Necromancer_Epic_Quest",
+      "authoritative": "https://eqlwiki.com/Necromancer_Epic_Quest",
+      "deferred_url": null,
+      "fetched_at": "2026-12-18T18:03:14.618Z"
+    },
+    {
+      "class": "Shaman",
+      "epic_name": "Spear of Fate",
+      "steps": 21,
+      "page": "https://eqlwiki.com/Shaman_Epic_Quest",
+      "authoritative": "https://eqlwiki.com/Shaman_Epic_Quest",
+      "deferred_url": null,
+      "fetched_at": "2026-12-18T18:03:14.618Z"
+    }
+  ]
+}

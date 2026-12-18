@@ -1,10 +1,23 @@
 # Lorekeeper - EQL Epic Weapons dataset
 
+## Re-running the scraper
+
+`npm run scrape:epics` fetches the EverQuest Legends Wiki checklist for the freeport trio and rewrites their entries in `data/epics.json`:
+
+- Shadow Knight, [Innoruuk's Curse](https://eqlwiki.com/Shadow_Knight_Epic_Quest)
+- Necromancer, [Scythe of the Shadowed Soul](https://eqlwiki.com/Necromancer_Epic_Quest)
+- Shaman, [Spear of Fate](https://eqlwiki.com/Shaman_Epic_Quest)
+
+The class list lives in `EPIC_CLASS_REGISTRY` in `src/shared/epicWiki.ts`. Other classes (Paladin, Monk, Enchanter, and the rest) already have page titles there. Refresh one with `npm run scrape:epics -- --classes "Paladin,Monk"`, or every registered class with `npm run scrape:epics -- --all`.
+
+The script reads each EQL page first. If that page's checklist is only a pointer and it links to `wiki.project1999.com`, the script fetches that page and records both URLs. These three EQL pages contain the full checklist, including EverQuest Legends notes, so the steps come from eqlwiki.com. Raw wikitext is kept in `data/epic-wiki/` with the fetch time in each guide's `scraped_at`. Item names, NPCs, and zones are taken from the checklist wording. A phrase the wiki does not name (`his Head`, `the 3 books`, `small gem`) is stored as that phrase with `ambiguous: true` and does not check the step off by itself.
+
+The wiki text is CC BY-SA 4.0. Credit the EverQuest Legends Wiki and keep the data file under that license.
+
 Files:
-- epics.json - structured dataset (16 classes)
-- epics.md - readable version
-- raw/ - downloaded wiki source (wikitext) used to build the data
-- build*.py, render.py - scripts that regenerate epics.json / epics.md
+- epics.json - structured dataset (16 classes). Shadow Knight, Necromancer, and Shaman are rewritten by `scripts/scrape-epics.mjs`.
+- data/epic-wiki/ - wikitext from the last scrape
+- src/shared/epicWiki.ts - checklist parser and the class/URL registry
 
 ## Wiki and license
 - Primary source: **EverQuest Legends Wiki**, https://eqlwiki.com (community-run; recognized by the EQL community team, not operated by Daybreak/Game Jawn).

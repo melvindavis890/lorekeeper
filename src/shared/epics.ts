@@ -5,8 +5,10 @@ export interface EpicItem {
   name: string
   count: number
   how_obtained?: string
-  item_id?: number
+  item_id?: number | string
   item_id_source?: string
+  /** The wiki never gave this a specific item name. */
+  ambiguous?: boolean
 }
 
 export interface EpicStep {
@@ -24,6 +26,15 @@ export interface EpicStep {
   source_url: string
   source_type?: string
   absentFromLatestWiki?: boolean
+  /** Checklist bullets, wiki markup removed, wording unchanged. */
+  bullets?: string[]
+  /** True when the wiki says this part is not required. */
+  optional?: boolean
+  /** True when a required name is missing or the wiki contradicts itself. */
+  ambiguous?: boolean
+  /** Quoting problems found on the page. Not guessed quest text. */
+  ambiguity_notes?: string[]
+  notes?: string
 }
 
 export interface EpicGuide {
@@ -33,6 +44,16 @@ export interface EpicGuide {
   source_urls: string[]
   license_note?: string
   steps: EpicStep[]
+  /** ISO time the scraper fetched the wiki page. Absent on older hand-entered guides. */
+  scraped_at?: string
+  /** Sentences on the page that mention EverQuest Legends or EQL. */
+  eql_notes?: string[]
+  /** Bold notes in the checklist that are not themselves steps. */
+  checklist_notes?: string[]
+  /** Page the steps were parsed from. */
+  authoritative?: string
+  /** Set when the EQL page points at another wiki. */
+  deferred_url?: string | null
 }
 
 export interface ItemHold {
@@ -42,6 +63,8 @@ export interface ItemHold {
   places: string[]
   match: "exact" | "fuzzy" | "alias" | "none"
   how: string
+  /** The checklist did not give this a clear item name. It still displays, and it does not auto-complete the step. */
+  ambiguous?: boolean
 }
 
 export interface StepProgress {
@@ -67,7 +90,9 @@ const ALIASES: [string, string][] = [
   ["nature walkers scimitar", "nature walker s scimitar"],
   ["innoruuk s curse", "innoruk s curse"],
   ["drusilla sathir", "drusella sathir"],
-  ["tomar s terrorlands", "tomar s terrorfields"]
+  ["tomar s terrorlands", "tomar s terrorfields"],
+  ["refined mainsi herb", "refined manisi herb"],
+  ["gkzzallk in a bottle", "gkzzallk in a box"]
 ]
 
 function aliasKeys(name: string): string[] {
@@ -150,12 +175,17 @@ export function holdingsFor(need: EpicItem, items: InventoryItem[]): ItemHold {
     have,
     places,
     match,
-    how: need.how_obtained || ""
+    how: need.how_obtained || "",
+    ambiguous: Boolean(need.ambiguous)
   }
 }
 
+/**
+ * A step is ready when every named item is in hand.
+ * A step with an unnamed wiki phrase stays unchecked until the player marks it.
+ */
 export function stepReady(holds: ItemHold[]): boolean {
-  return holds.length > 0 && holds.every((h) => h.have >= h.need)
+  return holds.length > 0 && holds.every((h) => !h.ambiguous && h.have >= h.need)
 }
 
 /** Wiki log hints are candidate strings, not confirmed EverQuest Legends lines. */

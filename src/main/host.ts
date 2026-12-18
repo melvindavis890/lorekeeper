@@ -1593,33 +1593,7 @@ export class Host {
       if (!className) continue
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
-      const done = this.settings.epicDone[className] || {}
-      const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, this.recentLines)
-      classes.push({
-        className,
-        epicName: guide.epic_name,
-        reward: guide.final_reward,
-        unverified: steps.filter((s) => !s.step.verified).length,
-        steps: steps.map((row) => ({
-          n: row.step.n,
-          title: row.step.title,
-          npc: row.step.npc,
-          zone: row.step.zone,
-          instructions: row.step.instructions,
-          verified: row.step.verified,
-          ready: row.ready,
-          done: row.done,
-          logHits: row.logHits,
-          items: row.items.map((item) => ({
-            name: item.name,
-            need: item.need,
-            have: item.have,
-            places: item.places,
-            match: item.match,
-            how: item.how
-          }))
-        }))
-      })
+      classes.push(this.guideView(guide))
     }
     return { credit: EPIC_CREDIT, note: this.epicNote, classes }
   }
@@ -1652,9 +1626,20 @@ export class Host {
           have: item.have,
           places: item.places,
           match: item.match,
-          how: item.how
-        }))
-      }))
+          how: item.how,
+          ambiguous: Boolean(item.ambiguous)
+        })),
+        optional: Boolean(row.step.optional),
+        ambiguous: Boolean(row.step.ambiguous),
+        notes: [...(row.step.notes ? [row.step.notes] : []), ...(row.step.ambiguity_notes || [])],
+        bullets: row.step.bullets || [],
+        sourceUrl: row.step.source_url,
+        auto: Boolean(row.auto)
+      })),
+      sourceUrl: guide.source_urls[0] || "",
+      scrapedAt: guide.scraped_at || null,
+      eqlNotes: guide.eql_notes || [],
+      checklistNotes: guide.checklist_notes || []
     }
   }
 
