@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 - 2026-12-18
+
+- The window, tray, and on-screen copy say Chronicle. The package name, `Lorekeeper.exe`, the installer, and the Windows user data folder stay Lorekeeper so a v1.0.3 install updates in place and keeps its settings.
+- An experience line that sat on the cut between the startup tail and the older-history scan is counted in Progress for today, the current session, and everything loaded.
+
 ## 1.0.2 - 2026-12-17
 
 - Exaltation planner for Focus, Click, Worn, and Proc effects across all three classes, with saved builds and a chase list.

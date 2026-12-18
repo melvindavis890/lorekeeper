@@ -1,8 +1,8 @@
-# Lorekeeper user guide
+# Chronicle user guide
 
-Lorekeeper is an unofficial log tracker and DPS meter for EverQuest Legends. This guide walks you through setup and each part of the app.
+Chronicle is an unofficial log tracker and DPS meter for EverQuest Legends. This guide walks you through setup and each part of the app.
 
-EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
+EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
 
 ## 1. Setup
 
@@ -17,32 +17,32 @@ The Windows build is not code-signed. SmartScreen may say that Windows protected
 
 In EverQuest Legends, type `/log on` in chat. The game then writes a log file named `eqlog_Name_server.txt` in its `Logs` folder.
 
-### Point Lorekeeper at your logs
+### Point Chronicle at your logs
 
-On first start, Lorekeeper looks in:
+On first start, Chronicle looks in:
 
 `C:\Users\Public\Daybreak Game Company\Installed Games\EverQuest Legends\Logs`
 
 It follows the log that was written last. If your game is installed somewhere else, open **Settings** and use **Choose log folder**, or **Choose a log file** to follow one specific log. **Follow the newest log** switches back to following the newest file. **Open logs folder** opens that game Logs folder in the file browser. The same button is on the empty "Choose a log" card.
 
-Lorekeeper shows the latest part of the log first, then reads older history in the background. A slim line such as "Reading older history... 62%" shows the progress. In Settings, **History to load** can be All (the default), Last 7 days, Last 30 days, or Last 40 MB.
+Chronicle shows the latest part of the log first, then reads older history in the background. A slim line such as "Reading older history... 62%" shows the progress. In Settings, **History to load** can be All (the default), Last 7 days, Last 30 days, or Last 40 MB.
 
 ### Export your inventory
 
 In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. Epics, Plane of Sky, and the Inventory tab read the newest export and refresh when you export again. The Inventory tab says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
 
-Optionally, `/outputfile spellbook` writes a spellbook file (`Name_server-CLASS-Spellbook.txt`) that Lorekeeper reads if it is there.
+Optionally, `/outputfile spellbook` writes a spellbook file (`Name_server-CLASS-Spellbook.txt`) that Chronicle reads if it is there.
 
 ### Confirm your classes
 
-Type `/who` in game. Lorekeeper reads your own `/who` line to set your three classes and level. Until it sees one, it guesses from the spells you cast and shows "Type /who in game to confirm your classes." You can also choose your classes by hand in Settings.
+Type `/who` in game. Chronicle reads your own `/who` line to set your three classes and level. Until it sees one, it guesses from the spells you cast and shows "Type /who in game to confirm your classes." You can also choose your classes by hand in Settings.
 
 ## 2. Getting around
 
 The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
 
 - Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one.
-- Use the collapse toggle to shrink the sidebar to icons. Lorekeeper remembers this choice.
+- Use the collapse toggle to shrink the sidebar to icons. Chronicle remembers this choice.
 - The character block at the top of the sidebar shows your name, server, classes, and level. Your invocation and stance are shown separately, because they are not classes.
 
 ## 3. The sections
@@ -64,7 +64,7 @@ Procs from weapons, items, exaltations, invocations, and buffs, with counts, pro
 Your current and upcoming spells for your three classes and level, and a **Recommended loadout** of the best buffs that stack together, with a suggested quick-buff setup. **Upgrades coming** and **Stacking unknown** are collapsed below it. Charts show your level over time and AA over time. A class swap shows as a dashed break, not a level loss.
 
 ### Epics
-Epic quest steps, with a checkbox on each step and a count of steps and tracked items. **Your classes** is the default and lists the three classes on the character. **All classes** lists every class. The checkbox, open sections, and **Refresh from the wiki** work on each of them. A ready alert still fires only for the character's classes. The checkbox is saved for that character and keeps keyboard focus when the screen redraws. Lorekeeper matches `/outputfile inventory` (worn gear, bags, and bank, including stack counts) against the materials each step names. Exaltation copies and key-ring appearance rows are not counted. A checkmark on an item means that stack is already in the export. Drops logged after the export are added on top; the log clock is your local time, and older drops are already in the file. A leading "a" or "the" on a loot line still matches the item. If every clearly named item is in hand, the step checks itself and says the inventory has the items. If the reward is in your bags after the turn-in, the step checks itself and says the reward is in inventory. Uncheck it to hold that off. Open sections stay open across redraws. The wiki link and scraped date sit under the epic name. **Refresh from the wiki** compares the live checklist headings and is kept only until the bundled quest file changes. To pull a full new parse, run `npm run scrape:epics` (see `data/EPICS-DATASET.md`). `npm run scrape:epics -- --all` refreshes every class, and `--offline` rebuilds from the saved wiki text. A step whose wiki wording does not name an item is marked so, and that item does not check the step off by itself.
+Epic quest steps, with a checkbox on each step and a count of steps and tracked items. **Your classes** is the default and lists the three classes on the character. **All classes** lists every class. The checkbox, open sections, and **Refresh from the wiki** work on each of them. A ready alert still fires only for the character's classes. The checkbox is saved for that character and keeps keyboard focus when the screen redraws. Chronicle matches `/outputfile inventory` (worn gear, bags, and bank, including stack counts) against the materials each step names. Exaltation copies and key-ring appearance rows are not counted. A checkmark on an item means that stack is already in the export. Drops logged after the export are added on top; the log clock is your local time, and older drops are already in the file. A leading "a" or "the" on a loot line still matches the item. If every clearly named item is in hand, the step checks itself and says the inventory has the items. If the reward is in your bags after the turn-in, the step checks itself and says the reward is in inventory. Uncheck it to hold that off. Open sections stay open across redraws. The wiki link and scraped date sit under the epic name. **Refresh from the wiki** compares the live checklist headings and is kept only until the bundled quest file changes. To pull a full new parse, run `npm run scrape:epics` (see `data/EPICS-DATASET.md`). `npm run scrape:epics -- --all` refreshes every class, and `--offline` rebuilds from the saved wiki text. A step whose wiki wording does not name an item is marked so, and that item does not check the step off by itself.
 
 The **Plane of Sky** section lists every class's Sky tests and matches their required items against your inventory. Your classes are the default filter, and the list can be sorted by closest to done. Hover an item to see where it drops and its stats.
 
@@ -113,7 +113,7 @@ Press **Overlays** to open two small always-on-top windows:
 - **DPS overlay:** the current fight's DPS, the target, and the fight time and damage. The mode buttons are **Damage**, **Healing**, and **Event log**. The scope buttons are **Fight** and **Zone**. On the event log, the filters are **All**, **You**, **Pet**, and **In**.
 - **Buffs overlay:** your active buffs with the time left on each. The bar at the top is labeled **Buffs**.
 
-Drag either overlay by that top bar to move it, including onto another monitor. Resize from the edges. The smallest size is 240 by 180, and Lorekeeper remembers the position and size. Both overlays follow your theme.
+Drag either overlay by that top bar to move it, including onto another monitor. Resize from the edges. The smallest size is 240 by 180, and Chronicle remembers the position and size. Both overlays follow your theme.
 
 **Lock** on the bar, **Lock overlays (click-through)** in Settings, or **Lock overlays** on the tray menu lets clicks pass through to the game. A locked overlay does not take clicks, so unlock it from Settings or the tray. **Overlay opacity** in Settings runs from 35% to 100% (95% by default). **Reset overlay positions** puts both windows back on the primary monitor. If a monitor is unplugged, an overlay that would have opened off-screen is placed on the primary monitor instead.
 
@@ -121,7 +121,7 @@ Drag either overlay by that top bar to move it, including onto another monitor. 
 
 EverQuest Legends must run in **borderless windowed** mode for overlays to appear on top of the game.
 
-**Closing the main window closes the overlays too.** Lorekeeper then quits, unless you turned on minimize to tray (section 8).
+**Closing the main window closes the overlays too.** Chronicle then quits, unless you turned on minimize to tray (section 8).
 
 ## 5. Alerts
 
@@ -135,12 +135,12 @@ Open **Alerts** to manage sound and speech alerts. Each rule listens to the log 
 ### Voice picker
 Spoken alerts use the voices installed on this PC, such as **Microsoft David** and **Microsoft Zira** on Windows. They sit at the top of the Alerts tab, under **Sounds and speech**:
 
-- **Default voice.** The blank choice is **System default**. The list comes from the voices on this computer and refreshes when Windows reports a new one. If the list has not loaded yet, Lorekeeper does not claim that a saved voice is missing. When this computer has no speech voice, Preview says so, and a saved voice is marked as not installed.
+- **Default voice.** The blank choice is **System default**. The list comes from the voices on this computer and refreshes when Windows reports a new one. If the list has not loaded yet, Chronicle does not claim that a saved voice is missing. When this computer has no speech voice, Preview says so, and a saved voice is marked as not installed.
 - **Default rate.** 0.5× to 2.0×, in steps of 0.1×. The default is 1.0×.
 - **Pitch.** The same range, 0.5× to 2.0×, default 1.0×. Pitch is global. A single rule cannot override it.
-- **Preview** speaks "Lorekeeper. Charm broke." If no voice is installed, it says so on the page instead of staying silent.
+- **Preview** speaks "Chronicle. Charm broke." If no voice is installed, it says so on the page instead of staying silent.
 
-On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its own. **Use the default rate** keeps the global rate. Uncheck it to set **Rule rate**. If a saved voice is not installed, Lorekeeper uses the system voice and shows a short note. A share string keeps the voice name even on a PC that does not have it.
+On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its own. **Use the default rate** keeps the global rate. Uncheck it to set **Rule rate**. If a saved voice is not installed, Chronicle uses the system voice and shows a short note. A share string keeps the voice name even on a PC that does not have it.
 
 ## 6. Create alert from this line
 
@@ -148,21 +148,21 @@ In the Breakdown **Event log**, right-click a line or use its **Alert** button t
 
 ## 7. Updates
 
-Lorekeeper checks GitHub for a newer version when it starts (at most once every 6 hours) and when you press **Check for updates** in Settings or in the tray menu. Automatic checks can be switched off in Settings (**Auto-check is on / off**).
+Chronicle checks GitHub for a newer version when it starts (at most once every 6 hours) and when you press **Check for updates** in Settings or in the tray menu. Automatic checks can be switched off in Settings (**Auto-check is on / off**).
 
-When a newer version exists, a banner says "Lorekeeper vX.Y.Z is available", with the release notes and the buttons **Update now** and **Later**. **Update now** downloads the update and checks it against the published SHA256. A portable copy replaces its own exe, and an installed copy runs the new installer quietly. If the new version does not start, the previous one is restored. Your settings are kept.
+When a newer version exists, a banner says "Chronicle vX.Y.Z is available", with the release notes and the buttons **Update now** and **Later**. **Update now** downloads the update and checks it against the published SHA256. A portable copy replaces its own exe, and an installed copy runs the new installer quietly. If the new version does not start, the previous one is restored. Your settings are kept.
 
 ## 8. Tray icon and minimize to tray
 
-Lorekeeper puts an icon in the Windows system tray. Right-click it for **Show Lorekeeper**, **Overlays** (on or off), **Lock overlays**, **Reset overlay positions**, **Check for updates**, and **Quit**. Clicking the icon shows the main window. Lock and Reset are there so you can unlock a click-through overlay, or bring one back, while the main window is hidden.
+Chronicle puts an icon in the Windows system tray. Right-click it for **Show Chronicle**, **Overlays** (on or off), **Lock overlays**, **Reset overlay positions**, **Check for updates**, and **Quit Chronicle**. Clicking the icon shows the main window. Lock and Reset are there so you can unlock a click-through overlay, or bring one back, while the main window is hidden.
 
-By default, closing the main window quits Lorekeeper and closes the overlays. To keep it running in the tray instead, turn on **Minimize to tray on close** in Settings, under Updates. Then use **Quit** in the tray menu to exit.
+By default, closing the main window quits Chronicle and closes the overlays. To keep it running in the tray instead, turn on **Minimize to tray on close** in Settings, under Updates. Then use **Quit Chronicle** in the tray menu to exit.
 
-Opening Lorekeeper a second time brings the window that is already open to the front.
+Opening Chronicle a second time brings the window that is already open to the front.
 
 ## 9. Character switcher
 
-The character block at the top of the sidebar lists every `eqlog_Name_server.txt` in your log folder. Pick one to switch to that character. Lorekeeper reads that character's log and inventory, and keeps classes, epic checkmarks, and the level override separately for each character.
+The character block at the top of the sidebar lists every `eqlog_Name_server.txt` in your log folder. Pick one to switch to that character. Chronicle reads that character's log and inventory, and keeps classes, epic checkmarks, and the level override separately for each character.
 
 ## 10. Themes
 
@@ -173,17 +173,17 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 | Problem | What to try |
 | --- | --- |
 | Nothing shows up, or "No log selected." | Make sure you typed `/log on` in game. In Settings, check the folder and use **Choose log folder** if the game is installed somewhere else. |
-| The meter stopped updating | Check that logging is still on (`/log on`) and that Lorekeeper is following the right character's log. |
+| The meter stopped updating | Check that logging is still on (`/log on`) and that Chronicle is following the right character's log. |
 | Classes are wrong | Type `/who` in game, or set your classes by hand in Settings. |
 | Epics or Inventory say no export was found or it is old | Type `/outputfile inventory` in game. |
 | Overlays do not appear over the game | Set EverQuest Legends to borderless windowed mode, and check that **Overlays** is on. |
 | An overlay is off-screen, or clicks pass through it | Use **Reset overlay positions**, or turn off **Lock overlays**, in Settings or on the tray menu. |
 | An alert does not speak | Check the master volume and the rule's volume, that the rule is enabled, and that Windows has a speech voice installed. Use **Preview** on the Alerts tab. |
 | Update check says GitHub didn't answer | You may be offline or GitHub may be limiting requests. Try again later. |
-| Something went wrong | Lorekeeper writes `crash.log` on this computer and sends nothing out. In Settings, under About, **Open crash notes** opens the folder that holds that file (on Windows, `%APPDATA%\Lorekeeper\logs`). **Open logs folder** is different: it opens the EverQuest Legends Logs folder. |
+| Something went wrong | Chronicle writes `crash.log` on this computer and sends nothing out. In Settings, under About, **Open crash notes** opens the folder that holds that file (on Windows, `%APPDATA%\Lorekeeper\logs`). That folder name stays Lorekeeper so an update from v1.0.3 keeps the file. **Open logs folder** is different: it opens the EverQuest Legends Logs folder. |
 
 ## 12. Data credits
 
 - **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
-- **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Lorekeeper shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
-- **Disclaimer.** Lorekeeper is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is not affiliated with or endorsed by Daybreak.
+- **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
+- **Disclaimer.** Chronicle is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is not affiliated with or endorsed by Daybreak.

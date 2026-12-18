@@ -367,10 +367,10 @@ function installTray(
     const image = loadTrayImage()
     if (image.isEmpty()) return false
     tray = new Tray(image)
-    tray.setToolTip("Lorekeeper")
+    tray.setToolTip("Chronicle")
     paintTray = () => {
       trayMenu = Menu.buildFromTemplate([
-        { label: "Show Lorekeeper", click: () => showMain(main) },
+        { label: "Show Chronicle", click: () => showMain(main) },
         {
           label: "Overlays",
           type: "checkbox",
@@ -389,7 +389,7 @@ function installTray(
         { label: "Reset overlay positions", click: () => overlays.reset() },
         { label: "Check for updates", click: () => { void host.command({ type: "check-update" }) } },
         { type: "separator" },
-        { label: "Quit", click: () => app.quit() }
+        { label: "Quit Chronicle", click: () => app.quit() }
       ])
       if (tray && !tray.isDestroyed()) tray.setContextMenu(trayMenu)
     }
@@ -423,7 +423,7 @@ function createMain(): BrowserWindow {
     height: 860,
     minWidth: 1180,
     minHeight: 720,
-    title: "Lorekeeper",
+    title: "Chronicle",
     backgroundColor: "#14110e",
     autoHideMenuBar: true,
     webPreferences: prefs()
@@ -459,7 +459,7 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: !host.overlayLocked,
-    title: panel === "dps" ? "Lorekeeper DPS" : "Lorekeeper buffs",
+    title: panel === "dps" ? "Chronicle DPS" : "Chronicle buffs",
     backgroundColor: "#14110e",
     webPreferences: prefs()
   })

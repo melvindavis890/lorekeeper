@@ -495,4 +495,4 @@ export function guidesFromRefresh(saved: unknown, bundled: EpicGuide[]): EpicGui
 }
 
 export const EPIC_CREDIT =
-  "Quest steps are from the EverQuest Legends Wiki (eqlwiki.com), licensed CC BY-SA 4.0. The data file stays CC BY-SA 4.0. Lorekeeper's code is MIT. Reward names were checked against Daybreak's Rulers of Kunark pages."
+  "Quest steps are from the EverQuest Legends Wiki (eqlwiki.com), licensed CC BY-SA 4.0. The data file stays CC BY-SA 4.0. Chronicle's code is MIT. Reward names were checked against Daybreak's Rulers of Kunark pages."

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
@@ -7,6 +7,8 @@ import { Session } from "../src/shared/fold"
 import { parseInventory } from "../src/shared/inventory"
 import { layoutInventory } from "../src/shared/inventoryLayout"
 import { Host, releaseHistoryBook } from "../src/main/host"
+import { alignLogCut } from "../src/shared/history"
+import { lineStartInWindow } from "../src/shared/logRead"
 import { parseLine } from "../src/shared/parse"
 import { noteProgressCharacter, progressChrome, progressControlId, setProgressChromeForTest } from "../src/renderer/progressionView"
 import {
@@ -448,6 +450,136 @@ describe("progress regressions", () => {
     expect(progressControlId("zones", "Mote of Potential")).toBe("progress-zones-mote-of-potential")
   })
 })
+
+describe("XP already in the log at startup", () => {
+  it("keeps the file's first line when the cut lands inside it", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-xp-first-"))
+    const file = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const first = "You gain experience! (4%)"
+    writeFileSync(file, `${first}\nYou gain party experience!!\n`)
+    const cut = Math.floor(first.length / 2)
+    expect(cut).toBeGreaterThan(0)
+    expect(cut).toBeLessThan(64 * 1024)
+    await expect(alignLogCut(file, cut)).resolves.toEqual({ start: 0, partial: false })
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("finds the line that contains a tail cut", () => {
+    const text = Buffer.from("aaa\nbbbb\ncc")
+    expect(lineStartInWindow(text, 0, text.length)).toBe(9)
+    expect(lineStartInWindow(text.subarray(0, 6), 0, 6)).toBe(4)
+    expect(lineStartInWindow(text.subarray(0, 4), 0, 4)).toBe(4)
+    expect(lineStartInWindow(Buffer.from("abcdef"), 10, 16)).toBeNull()
+    expect(lineStartInWindow(Buffer.from("ab\r\ncd"), 0, 4)).toBe(4)
+  })
+
+  it("counts an XP line that is already in a short log", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-xp-short-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    writeFileSync(log, [xpLine("You have entered Cabilis.", 0), xpLine("You gain experience! (4%)", 1)].join(""))
+    const host = new Host({
+      userData: path.join(dir, "user"),
+      dataDir: path.resolve("data"),
+      logPath: log,
+      network: false
+    })
+    await host.start()
+    await host.whenIdle()
+    const snap = host.snapshot()
+    expect(snap.historyLoading).toBe(false)
+    expect(snap.progression.all).toMatchObject({ xpEvents: 1, xpPct: 4 })
+    expect(snap.progression.today.xpEvents).toBe(1)
+    expect(snap.progression.session.xpEvents).toBe(1)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("counts an XP line that straddles the startup tail, and a later copy of that line", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-xp-cut-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const prefix = [
+      xpLine("You have entered Cabilis.", 0),
+      xpLine("You gain experience! (1%)", 1),
+      xpLine("You say, 'older padding'", 1).repeat(30)
+    ].join("")
+    const boundary = xpLine("You gain party experience! (2%)", 2)
+    const tail = xpLine("You gain raid experience! (3%)", 3)
+    writeFileSync(log, prefix + boundary + tail)
+    const host = new Host({
+      userData: path.join(dir, "user"),
+      dataDir: path.resolve("data"),
+      logPath: log,
+      maxRead: Buffer.byteLength(tail) + Math.floor(Buffer.byteLength(boundary) / 2),
+      network: false
+    })
+    await host.start()
+    await host.whenIdle()
+    const early = host.snapshot()
+    expect(early.progression.all).toMatchObject({ xpEvents: 2, xpPct: 5 })
+    expect(early.progression.today.xpEvents).toBe(2)
+    expect(early.progression.session.xpEvents).toBe(2)
+    await host.whenHistoryIdle()
+    const done = host.snapshot()
+    expect(done.historyLoading).toBe(false)
+    expect(done.progression.all).toMatchObject({ xpEvents: 3, xpPct: 6 })
+    expect(done.progression.today.xpEvents).toBe(3)
+    expect(done.progression.session.xpEvents).toBe(3)
+    appendFileSync(log, xpLine("You gain party experience! (2%)", 4))
+    const deadline = Date.now() + 3000
+    while (Date.now() < deadline && host.snapshot().progression.all.xpEvents < 4) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    const live = host.snapshot()
+    expect(live.progression.all).toMatchObject({ xpEvents: 4, xpPct: 8 })
+    expect(live.progression.today.xpEvents).toBe(4)
+    expect(live.progression.session.xpEvents).toBe(4)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("counts the first tail line when the cut lands on a newline", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-xp-edge-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const prefix = [
+      xpLine("You have entered Cabilis.", 0),
+      xpLine("You gain experience! (1%)", 1),
+      xpLine("You say, 'older padding'", 1).repeat(12)
+    ].join("")
+    const first = xpLine("You gain experience! (5%)", 5)
+    const rest = xpLine("You gain party experience! (6%)", 6)
+    writeFileSync(log, prefix + first + rest)
+    const host = new Host({
+      userData: path.join(dir, "user"),
+      dataDir: path.resolve("data"),
+      logPath: log,
+      maxRead: Buffer.byteLength(first + rest),
+      network: false
+    })
+    await host.start()
+    await host.whenIdle()
+    expect(host.snapshot().progression.all.xpEvents).toBe(2)
+    await host.whenHistoryIdle()
+    const done = host.snapshot()
+    expect(done.progression.all).toMatchObject({ xpEvents: 3, xpPct: 12 })
+    expect(done.progression.today.xpEvents).toBe(3)
+    expect(done.progression.session.xpEvents).toBe(3)
+    host.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+function xpLine(body: string, plusSec: number): string {
+  return `[${noonStamp(plusSec)}] ${body}\n`
+}
+
+function noonStamp(plusSec: number): string {
+  const now = new Date()
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, plusSec)
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${days[date.getDay()]} ${months[date.getMonth()]} ${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${date.getFullYear()}`
+}
 
 function emptyInput(today: string) {
   return {

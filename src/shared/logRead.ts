@@ -8,6 +8,20 @@ export interface LineSplit {
 }
 
 /**
+ * Byte offset where the line containing `cut` begins.
+ * `window` holds bytes that end at `cut` and start at `windowStart`.
+ * Returns null when that window has no newline, which means the line is longer than the window.
+ */
+export function lineStartInWindow(window: Buffer, windowStart: number, cut: number): number | null {
+  if (cut <= 0) return 0
+  const end = Math.min(window.length, Math.max(0, cut - windowStart))
+  for (let i = end - 1; i >= 0; i--) {
+    if (window[i] === 10) return windowStart + i + 1
+  }
+  return null
+}
+
+/**
  * Take complete newline-terminated lines out of `pending + chunk`.
  * Bytes after the last newline stay in `pending` for the next read.
  * A line over {@link MAX_LOG_LINE} is dropped, and further bytes are skipped

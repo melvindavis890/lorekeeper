@@ -22,7 +22,7 @@ export const DEFAULT_LOG_DIR =
   "C:\\Users\\Public\\Daybreak Game Company\\Installed Games\\EverQuest Legends\\Logs"
 
 export const DISCLAIMER =
-  "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not affiliated with Daybreak."
+  "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not affiliated with Daybreak."
 
 export interface LogChoice {
   path: string

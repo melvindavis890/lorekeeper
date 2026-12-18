@@ -51,7 +51,7 @@ export function interpretRelease(status: number, body: string, current = APP_VER
     return { status: "limited", release: null, detail: "GitHub is rate-limiting update checks. Try again in a few minutes." }
   }
   if (status < 200 || status >= 300) {
-    return { status: "offline", release: null, detail: "GitHub didn't answer, so Lorekeeper could not check for an update." }
+    return { status: "offline", release: null, detail: "GitHub didn't answer, so Chronicle could not check for an update." }
   }
   let payload: ReleasePayload | null
   try {
@@ -87,9 +87,9 @@ export function outcomeFromFailure(err: unknown): UpdateOutcome {
   const message = err instanceof Error ? err.message : String(err)
   if (/\b404\b/.test(message)) return { status: "none", release: null }
   if (/EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ECONNRESET|getaddrinfo|offline/i.test(message)) {
-    return { status: "offline", release: null, detail: "Lorekeeper could not reach GitHub, so it did not check for updates." }
+    return { status: "offline", release: null, detail: "Chronicle could not reach GitHub, so it did not check for updates." }
   }
-  return { status: "offline", release: null, detail: "GitHub didn't answer, so Lorekeeper could not check for an update." }
+  return { status: "offline", release: null, detail: "GitHub didn't answer, so Chronicle could not check for an update." }
 }
 
 export function parseSha256File(text: string): string | null {

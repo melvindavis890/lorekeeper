@@ -235,5 +235,5 @@ function parseJsonArray(text: string): unknown {
   throw new PatchListError("The patch list JSON was cut off.")
 }
 
-export const PATCH_CREDIT = "Patch notes © Daybreak Game Company LLC. Source: everquestlegends.com/patch-notes. Lorekeeper shows a short excerpt and links to the full note. The wiki fallback is EverQuest Legends Wiki, CC BY-SA 4.0, and it lags the official list."
+export const PATCH_CREDIT = "Patch notes © Daybreak Game Company LLC. Source: everquestlegends.com/patch-notes. Chronicle shows a short excerpt and links to the full note. The wiki fallback is EverQuest Legends Wiki, CC BY-SA 4.0, and it lags the official list."
 export const PATCH_TIME_NOTE = "Times are Pacific. A note can be posted the evening before the date in its title. Hotfix or patch is taken from the title, not the page name."

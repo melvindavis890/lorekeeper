@@ -1,5 +1,5 @@
 import { open } from "node:fs/promises"
-import { takeCompleteLines } from "./logRead"
+import { MAX_LOG_LINE, lineStartInWindow, takeCompleteLines } from "./logRead"
 
 export type HistoryMode = "all" | "7d" | "30d" | "40mb"
 
@@ -18,7 +18,33 @@ export function shouldReadOlder(mode: HistoryMode, fileSize: number, tailBytes: 
 }
 
 /**
- * Stream [0, end) in chunks. A trailing partial line is left for the tail read.
+ * Move a byte cut onto the start of the line that contains it.
+ * A partial result means the line is longer than {@link MAX_LOG_LINE}, so the caller
+ * should keep skipping until the next newline.
+ */
+export async function alignLogCut(file: string, cut: number): Promise<{ start: number; partial: boolean }> {
+  if (cut <= 0) return { start: 0, partial: false }
+  const fh = await open(file, "r")
+  try {
+    const lookbehind = Math.min(cut, MAX_LOG_LINE + 1)
+    const buf = Buffer.allocUnsafe(lookbehind)
+    const read = await fh.read(buf, 0, lookbehind, cut - lookbehind)
+    const start = lineStartInWindow(buf.subarray(0, read.bytesRead), cut - lookbehind, cut)
+    if (start == null) {
+      // The window reached byte 0, so this is the file's first line, not a fragment.
+      if (cut - lookbehind === 0) return { start: 0, partial: false }
+      return { start: cut, partial: true }
+    }
+    return { start, partial: false }
+  } finally {
+    await fh.close()
+  }
+}
+
+/**
+ * Stream [0, end) in chunks. `end` is the first byte of a line.
+ * Bytes after the last newline in that range are not emitted, so a mid-line
+ * `end` would drop the line that crosses it. The tail read owns the line that starts at `end`.
  * The line callback must aggregate; this function does not keep the text.
  */
 export async function scanLogPrefix(opts: {

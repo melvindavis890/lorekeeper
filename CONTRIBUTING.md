@@ -1,6 +1,6 @@
 # Contributing
 
-Lorekeeper is Electron and TypeScript, compiled as CommonJS. `npm test` and `npm run build` must pass before a branch is merged. Do not commit game logs or inventory exports.
+Chronicle is Electron and TypeScript, compiled as CommonJS. `npm test` and `npm run build` must pass before a branch is merged. Do not commit game logs or inventory exports.
 
 ## Where a change goes
 
