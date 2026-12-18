@@ -11,7 +11,7 @@ import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
 import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
-import { optionViewsChanged, reuseFocusedSelect, type OptionView, type SelectSlot } from "../src/renderer/keepSelect"
+import { SELECT_OPEN_MS, stepSelectUi, type SelectUi } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -275,28 +275,37 @@ describe("speech, arrows, and publish pace", () => {
     expect(blurCatchesUp("SELECT")).toBe(true)
   })
 
-  it("keeps a focused select node across a redraw and updates options only when they change", () => {
-    const options = [
-      { value: "all", label: "All" },
-      { value: "7d", label: "Last 7 days" }
-    ]
-    const focused = fakeSelect("history-mode", "7d", options)
-    const page = fakePage(fakeSelect("history-mode", "all", options))
-    expect(reuseFocusedSelect(page, focused)).toBe(focused)
-    expect(page.querySelector("#history-mode")).toBe(focused)
-    expect(page.hasSidebar).toBe(true)
-    expect(focused.value).toBe("7d")
-    expect(focused.options.map((row) => row.label)).toEqual(["All", "Last 7 days"])
-
-    const changed = fakePage(fakeSelect("history-mode", "all", [
-      { value: "all", label: "All" },
-      { value: "30d", label: "Last 30 days" }
-    ]))
-    expect(reuseFocusedSelect(changed, focused)).toBe(focused)
-    expect(changed.querySelector("#history-mode")).toBe(focused)
-    expect(focused.value).toBe("7d")
-    expect(focused.options.map((row) => row.label)).toEqual(["All", "Last 30 days"])
-    expect(optionViewsChanged(options, focused.options)).toBe(true)
+  it("holds an open select until it closes, and pointer movement only restarts the timer", () => {
+    const idle: SelectUi = { open: false, pending: false }
+    const opened = stepSelectUi(idle, { type: "pointerdown", tag: "SELECT" })
+    expect(opened.state.open).toBe(true)
+    expect(opened.armTimer).toBe(true)
+    const held = stepSelectUi(opened.state, { type: "snapshot" })
+    expect(held.state).toEqual({ open: true, pending: true })
+    const moved = stepSelectUi(held.state, { type: "pointermove" })
+    expect(moved.state).toEqual(held.state)
+    expect(moved.flush).toBe(false)
+    expect(moved.armTimer).toBe(true)
+    expect(SELECT_OPEN_MS).toBe(2500)
+    for (const close of [
+      { type: "change", tag: "SELECT" },
+      { type: "blur", tag: "SELECT" },
+      { type: "focusout", tag: "SELECT" },
+      { type: "keydown", tag: "SELECT", key: "Enter" },
+      { type: "keydown", tag: "BODY", key: "Escape" },
+      { type: "pointerdown", tag: "SELECT" },
+      { type: "pointerdown", tag: "DIV" },
+      { type: "timeout" }
+    ] as const) {
+      const done = stepSelectUi(held.state, close)
+      expect(done.flush).toBe(true)
+      expect(done.state).toEqual({ open: false, pending: false })
+      expect(done.armTimer).toBe(false)
+    }
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: " " }).state.open).toBe(true)
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "F4" }).armTimer).toBe(true)
+    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown", altKey: true }).state.open).toBe(true)
+    expect(stepSelectUi(idle, { type: "pointermove" }).state.open).toBe(false)
   })
 
   it("slows snapshots while a log is loading", () => {
@@ -441,37 +450,3 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function fakeSelect(id: string, value: string, options: OptionView[]): SelectSlot {
-  const node: SelectSlot = {
-    nodeName: "SELECT",
-    id,
-    value,
-    options: options.map((row) => ({ ...row })),
-    replaceWith(next) {
-      const parent = selectParents.get(node)
-      if (!parent) return
-      const index = parent.children.indexOf(node)
-      if (index >= 0) parent.children[index] = next
-      selectParents.set(next, parent)
-      selectParents.delete(node)
-    },
-    replaceOptions(next) {
-      node.options = next.map((row) => ({ ...row }))
-    }
-  }
-  return node
-}
-
-const selectParents = new WeakMap<SelectSlot, { children: SelectSlot[] }>()
-
-function fakePage(select: SelectSlot): { hasSidebar: boolean; querySelector(selector: string): SelectSlot | null } {
-  const children = [select]
-  selectParents.set(select, { children })
-  return {
-    hasSidebar: true,
-    querySelector(selector: string) {
-      const id = selector.replace(/^#/, "").replace(/\\/g, "")
-      return children.find((child) => child.id === id) ?? null
-    }
-  }
-}
