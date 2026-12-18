@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { thinOverlaySnapshot } from "../src/main/overlaySnapshot"
 import type { LootRow } from "../src/shared/fold"
 import type { Snapshot } from "../src/shared/view"
 
-describe("thin overlay snapshot", () => {
-  it("strips loot so the overlay payload does not carry the loot history", () => {
+describe("overlay snapshot", () => {
+  it("drops epic guides and loot, and keeps the main snapshot intact", () => {
     const loot: LootRow[] = [{
       item: "a Bone Chips",
       count: 2,
@@ -15,23 +16,38 @@ describe("thin overlay snapshot", () => {
       sessionId: 1,
       sessionStart: 1_700_000_000_000
     }]
-    const lines = Array.from({ length: 241 }, (_, i) => ({ t: i, raw: `line ${i}`, who: "you" as const }))
+    const lines = Array.from({ length: 300 }, (_, index) => ({ raw: `line ${index}` }))
     const full = {
       character: "Rahh",
       loot,
-      gear: { worn: [] },
-      meter: { lines, marks: [{ t: 1 }] },
-      zoneDetail: { lines: [{ t: 2, raw: "zone", who: "you" }], marks: [{ t: 3 }] }
+      gear: { total: 4 },
+      meter: { marks: [{ t: 1 }], lines },
+      zoneDetail: { marks: [{ t: 2 }], lines: lines.slice(0, 3) },
+      epics: {
+        credit: "wiki",
+        note: "Wizard: Checklist section missing",
+        classes: [{ className: "Wizard", steps: [{ n: 1, title: "Staff" }] }]
+      }
     } as unknown as Snapshot
     const thin = thinOverlaySnapshot(full)
     expect(thin.loot).toEqual([])
-    expect(full.loot).toHaveLength(1)
+    expect(thin.epics).toEqual({ credit: "", note: null, classes: [] })
     expect(thin.gear).toBeNull()
     expect(thin.meter.marks).toEqual([])
     expect(thin.meter.lines).toHaveLength(240)
-    expect(thin.meter.lines[0].raw).toBe("line 1")
+    expect(thin.meter.lines[0]).toEqual({ raw: "line 60" })
     expect(thin.zoneDetail.marks).toEqual([])
-    expect(thin.zoneDetail.lines).toHaveLength(1)
+    expect(thin.zoneDetail.lines).toHaveLength(3)
+    expect(full.loot).toHaveLength(1)
+    expect(full.epics.classes).toHaveLength(1)
+    expect(full.meter.lines).toHaveLength(300)
+    expect(full.meter.marks).toEqual([{ t: 1 }])
     expect(thin.character).toBe("Rahh")
+  })
+
+  it("is unused by the overlay window", () => {
+    const source = readFileSync("src/renderer/overlay.ts", "utf8")
+    expect(source.includes("epics")).toBe(false)
+    expect(source.includes("loot")).toBe(false)
   })
 })

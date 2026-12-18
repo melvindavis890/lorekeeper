@@ -2,7 +2,11 @@ import type { Snapshot } from "../shared/view"
 
 const OVERLAY_LINE_CAP = 240
 
-/** Overlay windows draw a few numbers. They do not read loot, gear, or fight marks. */
+/**
+ * Overlays draw a few numbers, buffs, and recent lines. Epic guides and the
+ * loot history stay on the main window. The DPS and buff overlays never read
+ * `snapshot.epics` or `snapshot.loot`.
+ */
 export function thinOverlaySnapshot(full: Snapshot): Snapshot {
   const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
     ...detail,
@@ -14,6 +18,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     gear: null,
     loot: [],
     meter: thinDetail(full.meter),
-    zoneDetail: thinDetail(full.zoneDetail)
+    zoneDetail: thinDetail(full.zoneDetail),
+    epics: { credit: "", note: null, classes: [] }
   }
 }

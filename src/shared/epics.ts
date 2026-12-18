@@ -391,6 +391,12 @@ export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
   return steps
 }
 
+/** The refresh banner is one string for every class, so the class name has to be on it. */
+export function prefixEpicNote(className: string, note: string): string {
+  const prefix = `${className}: `
+  return note.startsWith(prefix) ? note : prefix + note
+}
+
 export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]): { guide: EpicGuide; note: string } {
   if (parsed.length === 0) {
     return { guide, note: "The wiki page had no Checklist section, so the bundled steps were kept." }

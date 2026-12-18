@@ -14,7 +14,7 @@ import {
 } from "../shared/buffprocs"
 import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
 import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
-import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
+import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, mergeWikiRefresh, parseWikiChecklist, prefixEpicNote, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
@@ -43,7 +43,6 @@ import {
   DEFAULT_LOG_DIR,
   DISCLAIMER,
   type Command,
-  type EpicClassView,
   type LogChoice,
   type Snapshot,
   type SpellView
@@ -184,6 +183,9 @@ export class Host {
   private recentLines: string[] = []
   private pin: number | "session" | null = null
   private epicNote: string | null = null
+  private epicScope: "mine" | "all" = "mine"
+  private epicCache: { key: string; value: Snapshot["epics"] } | null = null
+  private guidesStamp = 0
   private announced = new Set<string>()
   private alerts: string[] = []
   private dirtyTimer: NodeJS.Timeout | null = null
@@ -736,6 +738,9 @@ export class Host {
         if (!cmd.item.trim()) break
         this.settings.exaltExtras = [...this.settings.exaltExtras, { item: cmd.item.trim(), url: cmd.url, effect: cmd.effect, slot: "", kind: "", zone: "", manual: true }]
         break
+      case "set-epic-scope":
+        if (cmd.scope === "mine" || cmd.scope === "all") this.epicScope = cmd.scope
+        break
       default:
         break
     }
@@ -749,7 +754,7 @@ export class Host {
     if (!guide) return
     const page = guide.source_urls.map((url) => url.match(/eqlwiki\.com\/([^/?#]+)/)?.[1]).find(Boolean)
     if (!page) {
-      this.epicNote = "No wiki page is listed for that class."
+      this.epicNote = prefixEpicNote(className, "No wiki page is listed for that class.")
       return
     }
     try {
@@ -758,19 +763,21 @@ export class Host {
       const text = parsedJson.parse?.wikitext?.["*"] || ""
       const checklist = parseWikiChecklist(text)
       if (!checklist.length) {
-        this.epicNote = "The wiki page had no Checklist section. The bundled steps are unchanged."
+        this.epicNote = prefixEpicNote(className, "The wiki page had no Checklist section. The bundled steps are unchanged.")
         return
       }
       const merged = mergeWikiRefresh(guide, checklist)
       this.guides = this.guides.map((g) => (g.class === className ? merged.guide : g))
-      this.epicNote = merged.note
+      this.guidesStamp++
+      this.epicNote = prefixEpicNote(className, merged.note)
       const bundled = JSON.parse(readFileSync(path.join(this.opts.dataDir, "epics.json"), "utf8")) as EpicGuide[]
       writeFileSync(path.join(this.opts.userData, "epics-refresh.json"), JSON.stringify({
         bundledRevision: epicBundleRevision(bundled),
         guides: this.guides
       }))
     } catch (err) {
-      this.epicNote = err instanceof Error ? err.message : "The wiki refresh failed. The bundled steps are unchanged."
+      const message = err instanceof Error ? err.message : "The wiki refresh failed. The bundled steps are unchanged."
+      this.epicNote = prefixEpicNote(className, message)
     }
   }
 
@@ -797,6 +804,7 @@ export class Host {
     this.spells = spells
     this.ranks = ranks
     this.guides = bundle.epics
+    this.guidesStamp++
     this.catalog = catalog
     this.links = links
     this.buffNames = buffNames
@@ -1596,15 +1604,57 @@ export class Host {
   }
 
   private epics(): Snapshot["epics"] {
-    this.noteReady()
-    const classes: EpicClassView[] = []
-    for (const className of this.activeClasses()) {
-      if (!className) continue
-      const guide = this.guides.find((g) => g.class === className)
-      if (!guide) continue
-      classes.push(this.guideView(guide))
+    const key = this.epicCacheKey()
+    const cached = this.epicCache
+    if (cached && cached.key === key) {
+      if (cached.value.note === this.epicNote) return cached.value
+      const value = { ...cached.value, note: this.epicNote }
+      this.epicCache = { key, value }
+      return value
     }
-    return { credit: EPIC_CREDIT, note: this.epicNote, classes }
+    // Ready notes stay on the active trio. They run only when this cache misses,
+    // which is when inventory, loot, checks, hold-offs, classes, or scope changed.
+    this.noteReady()
+    const value = { credit: EPIC_CREDIT, note: this.epicNote, classes: this.epicGuides().map((guide) => this.guideView(guide)) }
+    this.epicCache = { key, value }
+    return value
+  }
+
+  private epicGuides(): EpicGuide[] {
+    const seen = new Set<string>()
+    const ordered: EpicGuide[] = []
+    for (const className of this.activeClasses()) {
+      if (!className || seen.has(className)) continue
+      const guide = this.guides.find((row) => row.class === className)
+      if (!guide) continue
+      seen.add(className)
+      ordered.push(guide)
+    }
+    if (this.epicScope !== "all") return ordered
+    for (const guide of this.guides) {
+      if (seen.has(guide.class)) continue
+      seen.add(guide.class)
+      ordered.push(guide)
+    }
+    return ordered
+  }
+
+  /**
+   * Recent log lines are left out on purpose. They change on every combat line,
+   * and folding them in would rebuild every guide on the 200ms publish.
+   */
+  private epicCacheKey(): string {
+    const active = this.activeClasses().join("\u0001")
+    return [
+      this.epicScope,
+      active,
+      String(this.guidesStamp),
+      String(this.inventoryUpdated ?? ""),
+      epicBagSig(this.inventoryItems),
+      lootBagSig(this.session.loot),
+      flagBagSig(this.settings.epicDone),
+      flagBagSig(this.settings.epicHoldOff)
+    ].join("\u0002")
   }
 
   private keyViews(): Snapshot["kunarkKeys"] {
@@ -2285,4 +2335,46 @@ function loadCatalog(dataDir: string): ProcCatalog {
   } catch {
     return { rules: [], notProcs: [], links: [] }
   }
+}
+
+function mixSig(hash: number, text: string): number {
+  let h = hash
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return h
+}
+
+function epicBagSig(items: { name: string; count: number; location: string; id: number | null }[]): string {
+  let h = 2166136261
+  for (const item of items) {
+    h = mixSig(h, item.name)
+    h = Math.imul(h ^ item.count, 16777619)
+    h = mixSig(h, item.location)
+    h = Math.imul(h ^ (item.id || 0), 16777619)
+  }
+  return `${items.length}:${h >>> 0}`
+}
+
+function lootBagSig(rows: { item: string; count: number; disposition: string; t: number }[]): string {
+  let h = 2166136261
+  for (const row of rows) {
+    h = mixSig(h, row.item)
+    h = Math.imul(h ^ row.count, 16777619)
+    h = mixSig(h, row.disposition)
+    h = Math.imul(h ^ (row.t | 0), 16777619)
+  }
+  return `${rows.length}:${h >>> 0}`
+}
+
+function flagBagSig(bag: Record<string, Record<string, boolean>>): string {
+  const names = Object.keys(bag).sort()
+  let h = 2166136261
+  for (const name of names) {
+    h = mixSig(h, name)
+    const steps = bag[name] || {}
+    for (const key of Object.keys(steps).sort()) {
+      h = mixSig(h, key)
+      h = Math.imul(h ^ (steps[key] ? 1 : 0), 16777619)
+    }
+  }
+  return `${names.length}:${h >>> 0}`
 }
