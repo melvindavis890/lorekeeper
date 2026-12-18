@@ -35,11 +35,95 @@ jobs:
           npm test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # app-builder (electron-builder 25.1.8) reads %LOCALAPPDATA%\electron-builder\Cache.
+      - name: Resolve electron-builder cache
+        id: electron-builder-cache
+        shell: pwsh
+        run: |
+          $cache = Join-Path $env:LOCALAPPDATA "electron-builder\Cache"
+          Write-Host "electron-builder cache: $cache"
+          $portable = $cache -replace '\\', '/'
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "path=$portable`n")
+
+      - name: Cache electron-builder binaries
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.electron-builder-cache.outputs.path }}
+          key: ${{ runner.os }}-electron-builder-nsis-3.0.4.1-nsis-resources-3.4.1
+
+      # A directory that already exists is a cache hit: app-builder does not re-download
+      # or re-check the checksum. The artifact name is split on the first hyphen, so
+      # both tools land in Cache\nsis\<name> and the 7z contents are the directory
+      # contents (nsis-3.0.4.1\Bin\makensis.exe, nsis-resources-3.4.1\plugins\...).
+      - name: Prefetch NSIS binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
+          $cacheRoot = Join-Path $env:LOCALAPPDATA "electron-builder\Cache\nsis"
+          $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+          $sevenZipCmd = Get-Command 7z -ErrorAction SilentlyContinue
+          if ($sevenZipCmd) { $sevenZip = $sevenZipCmd.Source } else { $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe" }
+
+          function Get-Sha512Base64([string] $File) {
+            $sha = [System.Security.Cryptography.SHA512]::Create()
+            $stream = [System.IO.File]::OpenRead($File)
+            try { return [Convert]::ToBase64String($sha.ComputeHash($stream)) }
+            finally { $stream.Dispose(); $sha.Dispose() }
+          }
+
+          function Install-NsisTool([string] $Name, [string] $Sha512, [string] $Marker) {
+            $dest = Join-Path $cacheRoot $Name
+            $markerPath = Join-Path $dest $Marker
+            if (Test-Path -LiteralPath $markerPath) {
+              Write-Host "Cached $Name ($markerPath)"
+              return
+            }
+            $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/${Name}/${Name}.7z"
+            $archive = Join-Path $tempRoot "${Name}.7z"
+            Write-Host "Downloading $url"
+            & curl.exe -fL --retry 5 --retry-delay 5 --retry-all-errors -o $archive $url
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download $Name (curl exit $LASTEXITCODE)" }
+            $actual = Get-Sha512Base64 $archive
+            if ($actual -ne $Sha512) {
+              Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+              throw "Checksum mismatch for $Name"
+            }
+            if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+            New-Item -ItemType Directory -Path $dest -Force | Out-Null
+            & $sevenZip x $archive "-o$dest" -y
+            if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Name (7z exit $LASTEXITCODE)" }
+            Remove-Item -LiteralPath $archive -Force
+            if (-not (Test-Path -LiteralPath $markerPath)) { throw "Expected $markerPath after extracting $Name" }
+            Write-Host "Installed $Name to $dest"
+          }
+
+          # Checksums are the sha512 values electron-builder 25.1.8 passes to app-builder.
+          Install-NsisTool "nsis-3.0.4.1" "VKMiizYdmNdJOWpRGz4trl4lD++BvYP2irAXpMilheUP0pc93iKlWAoP843Vlraj8YG19CVn0j+dCo/hURz9+Q==" "Bin\makensis.exe"
+          Install-NsisTool "nsis-resources-3.4.1" "Dqd6g+2buwwvoG1Vyf6BHR1b+25QMmPcwZx40atOT57gH27rkjOei1L0JTldxZu4NFoEmW4kJgZ3DlSWVON3+Q==" "plugins\x86-unicode\StdUtils.dll"
+
       - name: Build Windows packages
         shell: pwsh
         run: |
-          npm run dist:win
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+            $PSNativeCommandUseErrorActionPreference = $false
+          }
+          $attempts = 3
+          for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+            if ($attempt -gt 1) {
+              Write-Host "dist:win failed; retrying in 15s (attempt $attempt of $attempts)"
+              Start-Sleep -Seconds 15
+              if (Test-Path -LiteralPath release) { Remove-Item -LiteralPath release -Recurse -Force }
+            } else {
+              Write-Host "dist:win attempt $attempt of $attempts"
+            }
+            npm run dist:win
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "dist:win exited with code $LASTEXITCODE"
+          }
+          exit 1
 
       - name: Check the tag and write the checksum
         shell: pwsh
