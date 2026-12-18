@@ -3059,8 +3059,12 @@
             "how_obtained": "Head to Lake Rathetear, Give the Rolling Stone Moss and the Twisted Symbol of the Apprentice to Emkel Kabae."
           }
         ],
-        "reward_items": [],
-        "reward": [],
+        "reward_items": [
+          "Symbol of the Serpent"
+        ],
+        "reward": [
+          "Symbol of the Serpent"
+        ],
         "log_hints": [],
         "verified": true,
         "source_url": "https://eqlwiki.com/Necromancer_Epic_Quest",
@@ -3118,7 +3122,7 @@
         "source_type": "EQL wiki checklist",
         "ambiguous": false,
         "ambiguity_notes": [],
-        "notes": ""
+        "notes": "This checklist uses \"Mainsi\". Elsewhere on the page the spelling is \"Manisi\"."
       },
       {
         "n": 4,
@@ -4937,8 +4941,8 @@
         ],
         "required_items": [
           {
-            "name": "3 books",
-            "count": 1,
+            "name": "books",
+            "count": 3,
             "how_obtained": "Kill Lord Ghiosk in the City of Mist and loot the 3 books.",
             "ambiguous": true
           }
@@ -4968,7 +4972,7 @@
         "required_items": [
           {
             "name": "books",
-            "count": 1,
+            "count": 3,
             "how_obtained": "Turn in books to Spirit (in lake) in Emerald Jungle.",
             "ambiguous": true
           }
@@ -5029,22 +5033,19 @@
             "how_obtained": "The checklist says \"Icon\". Earlier on the page the item is Icon of the High Scale."
           },
           {
-            "name": "his ring",
+            "name": "Engraved Ring",
             "count": 1,
-            "how_obtained": "Give Icon to High Scale Kirn in the Hole, kill him and loot his ring.",
-            "ambiguous": true
+            "how_obtained": "The checklist says \"his ring\". The walkthrough on this page says the mob drops Engraved Ring."
           }
         ],
         "reward_items": [],
         "reward": [],
         "log_hints": [],
-        "verified": false,
+        "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
         "source_type": "EQL wiki checklist",
-        "ambiguous": true,
-        "ambiguity_notes": [
-          "The checklist says \"his ring\" and does not give an item name."
-        ],
+        "ambiguous": false,
+        "ambiguity_notes": [],
         "notes": ""
       },
       {
@@ -5059,29 +5060,24 @@
         ],
         "required_items": [
           {
-            "name": "ring",
+            "name": "Engraved Ring",
             "count": 1,
-            "how_obtained": "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary.",
-            "ambiguous": true
+            "how_obtained": "The checklist says \"ring\". Earlier on the page the item is Engraved Ring."
           },
           {
-            "name": "her diary",
+            "name": "Neh`Ashiir's Diary",
             "count": 1,
-            "how_obtained": "Give the ring to Neh`Ashiir in the City of Mist, kill her, loot her diary.",
-            "ambiguous": true
+            "how_obtained": "The checklist says \"her diary\". The walkthrough on this page says the mob drops Neh`Ashiir's Diary."
           }
         ],
         "reward_items": [],
         "reward": [],
         "log_hints": [],
-        "verified": false,
+        "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
         "source_type": "EQL wiki checklist",
-        "ambiguous": true,
-        "ambiguity_notes": [
-          "The checklist says \"ring\" and does not give an item name.",
-          "The checklist says \"her diary\" and does not give an item name."
-        ],
+        "ambiguous": false,
+        "ambiguity_notes": [],
         "notes": ""
       },
       {
@@ -5096,22 +5092,19 @@
         ],
         "required_items": [
           {
-            "name": "diary",
+            "name": "Neh`Ashiir's Diary",
             "count": 1,
-            "how_obtained": "Turn in the diary to Spirit Sentinel in the Emerald Jungle pond. (EQL: This step gives +1000 faction moving it toward maximum)",
-            "ambiguous": true
+            "how_obtained": "The checklist says \"diary\". Earlier on the page the item is Neh`Ashiir's Diary."
           }
         ],
         "reward_items": [],
         "reward": [],
         "log_hints": [],
-        "verified": false,
+        "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
         "source_type": "EQL wiki checklist",
-        "ambiguous": true,
-        "ambiguity_notes": [
-          "The checklist says \"diary\" and does not give an item name."
-        ],
+        "ambiguous": false,
+        "ambiguity_notes": [],
         "notes": ""
       },
       {
@@ -5185,22 +5178,19 @@
         ],
         "required_items": [
           {
-            "name": "Scale",
+            "name": "Iksar Scale",
             "count": 1,
-            "how_obtained": "Take Scale to Spirit Sentinel wolf in Emerald Jungle IN THE POND to receive your epic! YOU NEED MAX ALLY, NOT JUST ALLY (No faction farming needed if you just do the quest)",
-            "ambiguous": true
+            "how_obtained": "The checklist says \"Scale\". Earlier on the page the item is Iksar Scale."
           }
         ],
         "reward_items": [],
         "reward": [],
         "log_hints": [],
-        "verified": false,
+        "verified": true,
         "source_url": "https://eqlwiki.com/Shaman_Epic_Quest",
         "source_type": "EQL wiki checklist",
-        "ambiguous": true,
-        "ambiguity_notes": [
-          "The checklist says \"Scale\" and does not give an item name."
-        ],
+        "ambiguous": false,
+        "ambiguity_notes": [],
         "notes": ""
       }
     ]

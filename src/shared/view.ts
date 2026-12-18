@@ -71,6 +71,8 @@ export interface EpicStepView {
   bullets: string[]
   sourceUrl: string
   auto: boolean
+  /** A reward this step hands out is in inventory. */
+  rewardHeld: boolean
 }
 
 export interface EpicClassView {

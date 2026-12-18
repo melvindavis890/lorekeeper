@@ -14,7 +14,7 @@ import {
 } from "../shared/buffprocs"
 import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, levelSeries } from "../shared/aa"
 import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
-import { EPIC_CREDIT, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
+import { EPIC_CREDIT, exportOnLogClock, mergeWikiRefresh, parseWikiChecklist, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
@@ -1604,7 +1604,7 @@ export class Host {
 
   private guideView(guide: EpicGuide): Snapshot["epics"]["classes"][number] {
     const done = this.settings.epicDone[guide.class] || {}
-    const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[guide.class] || {}, this.recentLines)
+    const steps = progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[guide.class] || {}, this.recentLines, exportOnLogClock(this.inventoryUpdated))
     return {
       className: guide.class,
       epicName: guide.epic_name,
@@ -1634,7 +1634,8 @@ export class Host {
         notes: [...(row.step.notes ? [row.step.notes] : []), ...(row.step.ambiguity_notes || [])],
         bullets: row.step.bullets || [],
         sourceUrl: row.step.source_url,
-        auto: Boolean(row.auto)
+        auto: Boolean(row.auto),
+        rewardHeld: Boolean(row.rewardHeld)
       })),
       sourceUrl: guide.source_urls[0] || "",
       scrapedAt: guide.scraped_at || null,
@@ -1690,7 +1691,7 @@ export class Host {
       const guide = this.guides.find((g) => g.class === className)
       if (!guide) continue
       const done = this.settings.epicDone[className] || {}
-      for (const row of progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, [])) {
+      for (const row of progressWithLoot(guide, this.inventoryItems, this.session.loot, done, this.settings.epicHoldOff[className] || {}, [], exportOnLogClock(this.inventoryUpdated))) {
         const key = `${className}:${row.step.n}`
         if (row.ready && !row.done && !this.announced.has(key)) {
           this.announced.add(key)
@@ -2248,15 +2249,24 @@ function normalizeTrio(value: unknown): [string, string, string] | null {
   return [names[0]!, names[1]!, names[2]!]
 }
 
-function loadGuides(dataDir: string, userData: string): EpicGuide[] {
+/**
+ * A wiki refresh is saved over the bundled guide it was made from. When an update ships a
+ * newer scrape for a class, that class goes back to the bundled steps.
+ */
+export function loadGuides(dataDir: string, userData: string): EpicGuide[] {
   const bundled = JSON.parse(readFileSync(path.join(dataDir, "epics.json"), "utf8")) as EpicGuide[]
+  let saved: EpicGuide[] = []
   try {
-    const saved = JSON.parse(readFileSync(path.join(userData, "epics-refresh.json"), "utf8")) as EpicGuide[]
-    if (Array.isArray(saved) && saved.length >= bundled.length) return saved
+    const raw = JSON.parse(readFileSync(path.join(userData, "epics-refresh.json"), "utf8")) as unknown
+    if (Array.isArray(raw)) saved = raw.filter((row): row is EpicGuide => Boolean(row && typeof row === "object" && Array.isArray((row as EpicGuide).steps)))
   } catch {
     // The bundled quest file is the source until a refresh is saved.
   }
-  return bundled
+  return bundled.map((guide) => {
+    const refreshed = saved.find((row) => row.class === guide.class)
+    if (!refreshed) return guide
+    return (refreshed.scraped_at || null) === (guide.scraped_at || null) ? refreshed : guide
+  })
 }
 
 function bundledCatalog(dataDir: string, userData: string): CatalogBundle {

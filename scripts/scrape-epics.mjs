@@ -4,6 +4,7 @@
  *   npm run scrape:epics
  *   npm run scrape:epics -- --classes "Paladin,Monk"
  *   npm run scrape:epics -- --all
+ *   npm run scrape:epics -- --offline   (re-parse the cached data/epic-wiki pages, no network)
  *
  * Compile first (`tsc`) so this can load dist/shared/epicWiki.js.
  * The EQL page is fetched first. A Project 1999 URL is fetched only when the
@@ -33,7 +34,18 @@ async function fetchText(url) {
   return response.text()
 }
 
+const OFFLINE = process.argv.includes("--offline")
+
+function cachedManifest() {
+  try {
+    return JSON.parse(readFileSync(path.join(root, "data", "epic-wiki", "manifest.json"), "utf8"))
+  } catch {
+    return null
+  }
+}
+
 async function eqlWikitext(page) {
+  if (OFFLINE) return readFileSync(path.join(root, "data", "epic-wiki", `${page}.wiki`), "utf8")
   const raw = await fetchText(wiki.eqlApiUrl(page))
   const parsed = JSON.parse(raw)
   const text = parsed?.parse?.wikitext?.["*"]
@@ -42,6 +54,7 @@ async function eqlWikitext(page) {
 }
 
 async function deferredWikitext(url) {
+  if (OFFLINE) throw new Error("offline mode only reads cached EQL pages")
   const title = decodeURIComponent(new URL(url).pathname.replace(/^\//, ""))
   const api = `https://wiki.project1999.com/api.php?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json`
   const raw = await fetchText(api)
@@ -84,14 +97,14 @@ async function scrapeClass(className, fetchedAt) {
   })
   const rawDir = path.join(root, "data", "epic-wiki")
   mkdirSync(rawDir, { recursive: true })
-  writeFileSync(path.join(rawDir, `${entry.eqlPage}.wiki`), eqlText)
+  if (!OFFLINE) writeFileSync(path.join(rawDir, `${entry.eqlPage}.wiki`), eqlText)
   if (authoritative !== pageUrl) writeFileSync(path.join(rawDir, `${entry.eqlPage}.deferred.wiki`), wikitext)
   return { guide, page: entry.eqlPage, pageUrl, deferred, authoritative }
 }
 
 async function main() {
   const classes = wantedClasses()
-  const fetchedAt = new Date().toISOString()
+  const fetchedAt = (OFFLINE && cachedManifest()?.fetched_at) || new Date().toISOString()
   const scraped = []
   const manifest = []
   for (const className of classes) {

@@ -191,9 +191,11 @@ function render() {
   const scroll = main?.scrollTop ?? 0
   const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : ""
   document.documentElement.dataset.theme = snap?.theme || "dark"
+  const folds = openFolds(root)
   rendering = true
   root.replaceChildren(shell())
   rendering = false
+  restoreFolds(root, folds)
   const reveal = pendingAlertReveal
   pendingAlertReveal = false
   const next = document.getElementById("main")
@@ -221,6 +223,28 @@ function render() {
     }
   }
   paintTip()
+}
+
+/** Every snapshot rebuilds the page. A fold with a data-fold key stays as the player left it. */
+function openFolds(root: HTMLElement): Map<string, boolean> {
+  const state = new Map<string, boolean>()
+  for (const fold of root.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) {
+    state.set(fold.dataset.fold || "", fold.open)
+  }
+  return state
+}
+
+function restoreFolds(root: HTMLElement, state: Map<string, boolean>) {
+  for (const fold of root.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) {
+    const open = state.get(fold.dataset.fold || "")
+    if (open !== undefined) fold.open = open
+  }
+}
+
+function keyedFold(key: string): HTMLDetailsElement {
+  const fold = el("details", "fold") as HTMLDetailsElement
+  fold.dataset.fold = key
+  return fold
 }
 
 function shell(): HTMLElement {
@@ -887,7 +911,7 @@ function epics(s: Snapshot): HTMLElement {
     card.append(meta)
     for (const noteText of guide.checklistNotes) card.append(el("p", "faint", noteText))
     if (guide.eqlNotes.length) {
-      const eql = el("details", "fold")
+      const eql = keyedFold(`epic:${guide.className}:eql`)
       eql.append(el("summary", "", "EverQuest Legends notes"))
       for (const noteText of guide.eqlNotes) eql.append(el("p", "", noteText))
       card.append(eql)
@@ -898,13 +922,13 @@ function epics(s: Snapshot): HTMLElement {
     if (next) card.append(stepBlock(guide.className, next))
     else card.append(el("p", "", "Every required step is checked off."))
     if (rest.length) {
-      const more = el("details", "fold")
+      const more = keyedFold(`epic:${guide.className}:more`)
       more.append(el("summary", "", `${rest.length} more required ${rest.length === 1 ? "step" : "steps"}`))
       for (const step of rest) more.append(stepBlock(guide.className, step))
       card.append(more)
     }
     if (folded.length) {
-      const done = el("details", "fold")
+      const done = keyedFold(`epic:${guide.className}:finished`)
       done.append(el("summary", "", `Optional and finished (${folded.length})`))
       for (const step of folded) done.append(stepBlock(guide.className, step))
       card.append(done)
@@ -945,13 +969,15 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   const title = el("h3", "step-check")
   const box = document.createElement("input")
   box.type = "checkbox"
+  box.id = `epic-check-${className.replace(/[^A-Za-z0-9]+/g, "-")}-${step.n}`
   box.checked = step.done
   box.setAttribute("aria-label", `${step.done ? "Checked" : "Not checked"}: ${step.title}`)
   box.addEventListener("change", () => send({ type: "toggle-epic", className, step: step.n, done: box.checked }))
   title.append(box, document.createTextNode(`${step.n}. ${step.title}`))
   block.append(title)
   const tags = el("p", "")
-  if (step.auto) tags.append(tag("Inventory has the items", "good"))
+  if (step.auto && !step.ready && step.rewardHeld) tags.append(tag("Reward is in inventory", "good"))
+  else if (step.auto) tags.append(tag("Inventory has the items", "good"))
   else if (step.done) tags.append(tag("Checked", "good"))
   else if (step.ready) tags.append(tag("All items in hand", "good"))
   if (step.ambiguous) tags.append(tag("Wiki wording is unclear", "warn"))

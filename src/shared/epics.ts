@@ -1,5 +1,6 @@
 import type { InventoryItem } from "./inventory"
 import { normalizeItemName } from "./text"
+import { checklistSteps } from "./epicWiki"
 
 export interface EpicItem {
   name: string
@@ -74,6 +75,8 @@ export interface StepProgress {
   done: boolean
   /** True when loot or inventory covered the step and the player has not held it off. */
   auto?: boolean
+  /** A reward this step hands out is already in inventory, so the turn-in happened. */
+  rewardHeld?: boolean
   logHits: string[]
 }
 
@@ -81,6 +84,8 @@ export interface LootTick {
   item: string
   count: number
   disposition: "kept" | "sold" | "depot" | "collections"
+  /** Log time: the line's wall clock read as UTC, as parseTimestamp returns it. */
+  t?: number
 }
 
 const ALIASES: [string, string][] = [
@@ -95,8 +100,13 @@ const ALIASES: [string, string][] = [
   ["gkzzallk in a bottle", "gkzzallk in a box"]
 ]
 
+/** Loot lines say "a Black Dire Pelt"; the inventory and the wiki say "Black Dire Pelt". */
+function itemKey(name: string): string {
+  return normalizeItemName(name).replace(/^(?:a|an|the) (?=\S)/, "")
+}
+
 function aliasKeys(name: string): string[] {
-  const n = normalizeItemName(name)
+  const n = itemKey(name)
   const out = new Set<string>([n])
   for (const [a, b] of ALIASES) {
     if (n.includes(a)) out.add(n.replace(a, b))
@@ -108,8 +118,8 @@ function aliasKeys(name: string): string[] {
 export function matchItemName(need: string, have: string): "exact" | "fuzzy" | "alias" | null {
   const needs = aliasKeys(need)
   const haves = aliasKeys(have)
-  const baseNeed = normalizeItemName(need)
-  const baseHave = normalizeItemName(have)
+  const baseNeed = itemKey(need)
+  const baseHave = itemKey(have)
   for (const a of needs) {
     for (const b of haves) {
       if (a === b) return a === baseNeed && b === baseHave ? "exact" : "alias"
@@ -134,13 +144,23 @@ interface ItemGroup {
 
 const groupCache = new WeakMap<InventoryItem[], ItemGroup[]>()
 
+/**
+ * The KeyRing table lists unlocked appearances and augments, and an "(Exaltation)" row is the
+ * exaltation copy of the item it sits in. Neither is a separate item that can be handed in.
+ */
+function countsAsHeld(item: InventoryItem): boolean {
+  if (/^(?:Equipment|Augmentation)(?:-|$)/i.test(item.location.trim())) return false
+  return !/\(Exaltation\)\s*$/i.test(item.name)
+}
+
 /** One row per item name. Repeated slots must not make every quest scan every row. */
 function groupsFor(items: InventoryItem[]): ItemGroup[] {
   const cached = groupCache.get(items)
   if (cached) return cached
   const map = new Map<string, ItemGroup>()
   for (const item of items) {
-    const key = normalizeItemName(item.name)
+    if (!countsAsHeld(item)) continue
+    const key = itemKey(item.name)
     let group = map.get(key)
     if (!group) {
       group = { name: item.name, count: 0, places: [] }
@@ -203,10 +223,11 @@ export function softHintMatch(hint: string, line: string): boolean {
 }
 
 /** Kept, depot, and collection loot. A sale does not count, and a fuzzy name does not tick a step. */
-export function lootCount(name: string, loot: LootTick[]): number {
+export function lootCount(name: string, loot: LootTick[], after: number | null = null): number {
   let total = 0
   for (const row of loot) {
     if (row.disposition === "sold") continue
+    if (after !== null && typeof row.t === "number" && row.t > 0 && row.t <= after) continue
     const how = matchItemName(name, row.item)
     if (how === "exact" || how === "alias") total += row.count > 0 ? row.count : 1
   }
@@ -241,7 +262,30 @@ export function progressFor(
 }
 
 /**
- * Inventory still counts. Loot lines fill a gap when the export is older than the drop.
+ * File times are real epoch milliseconds. Log stamps are the wall clock read as UTC.
+ * This puts an export time on the log clock so the two can be compared.
+ */
+export function exportOnLogClock(mtimeMs: number | null, offsetMinutes?: number): number | null {
+  if (!mtimeMs || !Number.isFinite(mtimeMs)) return null
+  const offset = offsetMinutes ?? new Date(mtimeMs).getTimezoneOffset()
+  return mtimeMs - offset * 60_000
+}
+
+/** Any reward of the step in inventory, by exact or alias name. */
+function rewardInHand(step: EpicStep, items: InventoryItem[]): boolean {
+  const rewards = step.reward_items || []
+  if (!rewards.length || !items.length) return false
+  return rewards.some((name) => groupsFor(items).some((group) => {
+    const how = matchItemName(name, group.name)
+    return how === "exact" || how === "alias"
+  }))
+}
+
+/**
+ * Inventory still counts. Loot after the export adds to it: an export taken before the drop
+ * cannot show the drop, and an export taken after it already does. Without an export time,
+ * every loot line counts toward the larger of the two totals.
+ * A step also counts once its reward is in inventory, because the inputs were handed in for it.
  * Marking a step not done holds the automatic tick off until the player marks it done again.
  */
 export function progressWithLoot(
@@ -250,24 +294,30 @@ export function progressWithLoot(
   loot: LootTick[],
   done: Record<string, boolean>,
   holdOff: Record<string, boolean>,
-  recentLines: string[]
+  recentLines: string[],
+  /** The inventory export time on the log clock (see exportOnLogClock), or null when unknown. */
+  inventoryAt: number | null = null
 ): StepProgress[] {
+  const known = inventoryAt !== null && items.length > 0
   return progressFor(guide, items, done, recentLines).map((row) => {
     const holds = row.items.map((hold) => {
-      const looted = lootCount(hold.name, loot)
-      if (looted <= hold.have) return hold
+      const looted = lootCount(hold.name, loot, known ? inventoryAt : null)
+      if (looted <= 0) return hold
+      const have = known ? hold.have + looted : Math.max(hold.have, looted)
+      if (have === hold.have) return hold
       return {
         ...hold,
-        have: looted,
+        have,
         match: hold.match === "none" ? "exact" as const : hold.match,
         places: [...hold.places, "Looted"]
       }
     })
     const ready = stepReady(holds)
+    const rewardHeld = rewardInHand(row.step, items)
     const manual = Boolean(done[String(row.step.n)])
     const suppressed = Boolean(holdOff[String(row.step.n)])
-    const auto = ready && holds.length > 0 && !manual && !suppressed
-    return { ...row, items: holds, ready, done: manual || auto, auto }
+    const auto = (ready || rewardHeld) && !manual && !suppressed
+    return { ...row, items: holds, ready, done: manual || auto, auto, rewardHeld }
   })
 }
 
@@ -276,25 +326,13 @@ export interface ParsedChecklistStep {
   bullets: string[]
 }
 
-/** Pull the wiki Checklist headings. Used when the user refreshes; the bundled file stays the structured source. */
+/**
+ * Pull the wiki Checklist steps the same way the scraper splits them: `===` to `======`
+ * headings, or one step per top-level bullet when the checklist has no headings.
+ * Titles and bullets have wiki markup removed. The bundled file stays the structured source.
+ */
 export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
-  const start = wikitext.search(/==\s*Checklist\s*==/i)
-  if (start < 0) return []
-  let chunk = wikitext.slice(start)
-  const end = chunk.slice(3).search(/\n==[^=]/)
-  if (end >= 0) chunk = chunk.slice(0, end + 3)
-  const parts = chunk.split(/^====\s*(.+?)\s*====\s*$/m)
-  const steps: ParsedChecklistStep[] = []
-  for (let i = 1; i < parts.length; i += 2) {
-    const title = parts[i].replace(/!+\s*$/, "").trim()
-    const body = parts[i + 1] || ""
-    const bullets = body
-      .split(/\n/)
-      .map((line) => line.replace(/^[\*\#]+\s*/, "").trim())
-      .filter((line) => line.length > 0 && !line.startsWith("{{") && !line.startsWith("=="))
-    if (title) steps.push({ title, bullets })
-  }
-  return steps
+  return checklistSteps(wikitext)
 }
 
 export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]): { guide: EpicGuide; note: string } {
@@ -317,7 +355,8 @@ export function mergeWikiRefresh(guide: EpicGuide, parsed: ParsedChecklistStep[]
       title: p.title,
       npc: "",
       zone: "",
-      instructions: p.bullets.join(" "),
+      instructions: "",
+      bullets: p.bullets,
       required_items: [],
       verified: false,
       source_url: guide.source_urls[0] || "https://eqlwiki.com/Class_Epic_Quest_List",

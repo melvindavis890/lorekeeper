@@ -177,12 +177,18 @@ export function parseEpicWikitext(opts: ParseEpicOptions): EpicGuide {
   const rewards = rewardNames(opts.wikitext)
   const rawSteps = splitChecklist(checklist)
   const namedReports = numberedItemLinks(opts.wikitext, "City of Mist Reports")
+  const drops = walkthroughDrops(opts.wikitext)
   const priorNames: string[] = []
+  const priorCounts = new Map<string, number>()
   const steps: EpicStep[] = []
   for (const raw of rawSteps) {
     const facts = raw.rawBullets.map(analyzeBullet)
-    const built = buildStep(raw, facts, priorNames, namedReports, opts.pageUrl, opts.wikitext)
-    for (const item of built.required_items) priorNames.push(item.name)
+    const built = buildStep(raw, facts, priorNames, namedReports, opts.pageUrl, opts.wikitext, drops, priorCounts)
+    for (const item of built.required_items) {
+      priorNames.push(item.name)
+      const key = normalizeItemName(item.name)
+      priorCounts.set(key, Math.max(priorCounts.get(key) || 1, item.count || 1))
+    }
     for (const reward of built.reward_items || []) priorNames.push(reward)
     steps.push(built)
   }
@@ -217,6 +223,13 @@ function rewardNames(wikitext: string): string[] {
   let match: RegExpExecArray | null
   while ((match = re.exec(chunk))) names.push(match[1].replace(/_/g, " ").trim())
   return unique(names)
+}
+
+/** Checklist step titles and plain bullets, split exactly as the scraper splits them. */
+export function checklistSteps(wikitext: string): { title: string; bullets: string[] }[] {
+  const checklist = extractChecklist(wikitext)
+  if (!checklist) return []
+  return splitChecklist(checklist).map((step) => ({ title: step.title, bullets: step.bullets }))
 }
 
 function splitChecklist(checklist: string): RawStep[] {
@@ -354,7 +367,8 @@ function readClause(part: string, how: string, npcs: string[], items: FoundItem[
   }
   if (/^receive$/.test(partVerb)) {
     for (const link of itemLinks) rewards.push(link.name)
-    const phrase = loosePhrase(part.replace(/^receive\s+/i, ""))
+    const rest = part.replace(/^receive\s+/i, "")
+    const phrase = loosePhrase(rest) || titlePhrase(rest)
     if (phrase) rewards.push(phrase)
     return
   }
@@ -427,7 +441,9 @@ function buildStep(
   priorNames: string[],
   namedReports: string[],
   pageUrl: string,
-  wikitext: string
+  wikitext: string,
+  drops: string[] = [],
+  priorCounts: Map<string, number> = new Map()
 ): EpicStep {
   const items: FoundItem[] = []
   const rewards: string[] = []
@@ -439,16 +455,18 @@ function buildStep(
     zones.push(...fact.zones)
     for (const note of fact.currency) notes.push(note)
     for (const item of fact.items) {
-      const resolved = resolveName(item.name, [...priorNames, ...items.map((row) => row.name), ...rewards])
+      const resolved = resolveName(item.name, [...priorNames, ...items.map((row) => row.name), ...rewards], drops)
       const renamed = resolved.name !== item.name
+      const carried = resolved.ambiguous ? priorCounts.get(normalizeItemName(resolved.name)) : undefined
       const next: FoundItem = {
         ...item,
+        count: carried && item.count <= 1 ? carried : item.count,
         name: resolved.name,
         ambiguous: renamed ? resolved.ambiguous : item.ambiguous,
         how: renamed && resolved.note ? resolved.note : item.how
       }
       if (coveredBy(items, next.name) || !saneItem(next.name)) continue
-      if (!renamed && resolved.note) notes.push(resolved.note)
+      if (!renamed && (item.note || resolved.note)) notes.push(item.note || resolved.note || "")
       pushItem(items, next)
     }
     for (const reward of fact.rewards) {
@@ -474,7 +492,7 @@ function buildStep(
   }
   for (const pair of SPELLING) {
     const stepText = `${raw.title} ${raw.bullets.join(" ")} ${items.map((item) => item.name).join(" ")}`
-    if (stepText.includes(pair[0]) && wikitext.includes(pair[1]) && !stepText.includes(pair[1])) {
+    if (stepText.includes(pair[0]) && wikitext.includes(pair[1])) {
       notes.push(`This checklist uses "${pair[0]}". Elsewhere on the page the spelling is "${pair[1]}".`)
     }
   }
@@ -592,7 +610,7 @@ function saneItem(name: string): boolean {
   const key = normalizeItemName(name)
   if (!key || key.length < 3 || ["in", "the", "and", "for", "to", "of", "on"].includes(key)) return false
   if (name.length > 60) return false
-  if (/[\[\]{}()"`]|eql:|\bskill\b/i.test(name)) return false
+  if (/[\[\]{}()"]|eql:|\bskill\b/i.test(name)) return false
   if (/^\d+\s*(?:platinum|gold)\b/i.test(name)) return false
   if (/^(?:in|and|with|the|a|an|him|her|his|to|of)$/i.test(name)) return false
   return /[A-Za-z]{2,}/.test(name)
@@ -620,35 +638,68 @@ function pushItem(items: FoundItem[], next: FoundItem) {
   if (next.note && found.note !== next.note) found.note = next.note
 }
 
-function resolveName(name: string, prior: string[]): { name: string; ambiguous: boolean; note?: string } {
+function resolveName(name: string, prior: string[], drops: string[] = []): { name: string; ambiguous: boolean; note?: string } {
   if (!isAmbiguousName(name)) return { name, ambiguous: false }
   const nouns = normalizeItemName(name).split(" ").filter((word) => GENERIC.has(word))
   const noun = nouns[nouns.length - 1]
   const note = `The checklist says "${name}" and does not give an item name.`
   if (!noun) return { name, ambiguous: true, note }
-  const hits = unique(prior).filter((candidate) => {
-    const words = normalizeItemName(candidate).split(" ")
-    return words.includes(noun) && !isAmbiguousName(candidate)
-  })
-  if (hits.length === 1) {
-    return {
-      name: hits[0],
-      ambiguous: false,
-      note: `The checklist says "${name}". Earlier on the page the item is ${hits[0]}.`
-    }
+  const pick = (pool: string[]): string | null => {
+    const hits = unique(pool).filter((candidate) => {
+      const words = normalizeItemName(candidate).split(" ")
+      return words.includes(noun) && !isAmbiguousName(candidate)
+    })
+    if (hits.length === 1) return hits[0]
+    // "Scale" is the Iksar Scale, not the Icon of the High Scale: prefer the name whose head noun matches.
+    const headed = hits.filter((candidate) => headNoun(candidate) === noun)
+    return headed.length === 1 ? headed[0] : null
+  }
+  const earlier = pick(prior)
+  if (earlier) {
+    return { name: earlier, ambiguous: false, note: `The checklist says "${name}". Earlier on the page the item is ${earlier}.` }
+  }
+  const dropped = pick(drops)
+  if (dropped) {
+    return { name: dropped, ambiguous: false, note: `The checklist says "${name}". The walkthrough on this page says the mob drops ${dropped}.` }
   }
   return { name, ambiguous: true, note }
 }
 
+/** The noun an item name is about: "Icon of the High Scale" is an icon, "Iksar Scale" is a scale. */
+function headNoun(name: string): string {
+  const words = normalizeItemName(name).split(" ").filter(Boolean)
+  const of = words.indexOf("of")
+  return (of > 0 ? words[of - 1] : words[words.length - 1]) || ""
+}
+
+/** Item names the walkthrough states outright: "He drops: Engraved Ring", "She drops Neh`Ashiir's Diary:". */
+export function walkthroughDrops(wikitext: string): string[] {
+  const names: string[] = []
+  const re = /\b(?:He|She|It|They)\s+drops:?\s+([A-Z][A-Za-z`'’]*(?:[ \t]+(?:(?:of|the)[ \t]+)*[A-Z][A-Za-z`'’]*)*)/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(wikitext))) {
+    const name = match[1].replace(/[’‘]/g, "'").trim()
+    if (name.split(/\s+/).length >= 2 && saneItem(name)) names.push(name)
+  }
+  return unique(names)
+}
+
 function found(name: string, count: number, how: string, linked: boolean): FoundItem {
-  const clean = cleanItemName(name)
+  const quoted = cleanItemName(name)
+  let clean = quoted
+  // "loot the 3 books" is three books, not one item called "3 books".
+  const counted = !linked && count <= 1 ? clean.match(/^(\d{1,2})\s+([A-Za-z].*s)$/) : null
+  if (counted) {
+    count = Number(counted[1])
+    clean = counted[2]
+  }
   const ambiguous = linked ? isSingleGeneric(clean) : isAmbiguousName(clean)
   return {
     name: clean,
     count: count > 0 ? count : 1,
     ambiguous,
     how: how.slice(0, 220),
-    note: ambiguous ? `The checklist says "${name.trim()}" and does not give an item name.` : undefined
+    note: ambiguous ? `The checklist says "${quoted}" and does not give an item name.` : undefined
   }
 }
 
@@ -767,6 +818,14 @@ function loosePhrases(inputSide: string): string[] {
     phrases.push(phrase)
   }
   return unique(phrases)
+}
+
+/** "Receive Symbol of the Serpent": a capitalized item name with no article in front. */
+function titlePhrase(text: string): string | null {
+  const plain = text.replace(/\[\[[^\]]+\]\]/g, " ").replace(/\s+/g, " ").trim()
+  const match = plain.match(/^([A-Z][\w'`]*(?:\s+(?:(?:of|the|in|a|an)\s+)*[A-Z][\w'`]*)*)/)
+  if (!match || match[1].split(" ").length < 2) return null
+  return match[1]
 }
 
 function loosePhrase(text: string): string | null {
