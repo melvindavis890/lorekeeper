@@ -10,7 +10,7 @@ import { ReadGeneration } from "../src/shared/readGen"
 import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
-import { arrowMovesSection, blurCatchesUp, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
+import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -256,8 +256,15 @@ describe("speech, arrows, and publish pace", () => {
     expect(zoneForField({ tag: "INPUT", type: "text" })).toBe("typing")
     expect(zoneForField({ tag: "INPUT", type: "number" })).toBe("typing")
     expect(zoneForField({ tag: "TEXTAREA" })).toBe("typing")
-    expect(zoneForField({ tag: "INPUT", type: "checkbox" })).toBe("page")
-    expect(zoneForField({ tag: "SELECT" })).toBe("page")
+    expect(zoneForField({ tag: "INPUT", type: "checkbox" })).toBe("control")
+    expect(zoneForField({ tag: "INPUT", type: "range" })).toBe("control")
+    expect(zoneForField({ tag: "SELECT" })).toBe("typing")
+    expect(holdsTyping("SELECT")).toBe(true)
+    expect(holdsTyping("INPUT", "range")).toBe(false)
+    expect(holdsTyping("INPUT", "checkbox")).toBe(false)
+    expect(arrowMovesSection("ArrowDown", zoneForField({ tag: "SELECT" }))).toBe(false)
+    expect(arrowMovesSection("ArrowUp", zoneForField({ tag: "INPUT", type: "range" }))).toBe(false)
+    expect(arrowMovesSection("ArrowDown", zoneForField({ tag: "INPUT", type: "checkbox" }))).toBe(false)
     expect(zoneForField({ tag: "BUTTON", nav: true, button: true })).toBe("page")
     expect(arrowMovesSection("ArrowDown", zoneForField({ tag: "BUTTON", nav: true, button: true }))).toBe(true)
     expect(pointerReleaseRenders(false)).toBe(false)

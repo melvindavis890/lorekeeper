@@ -60,7 +60,7 @@ export function shortcutSectionId(key: string, sections: Section[] = SECTIONS): 
   return main[index]?.id ?? null
 }
 
-export type FocusZone = "page" | "typing" | "button" | "scrollable" | "editable"
+export type FocusZone = "page" | "typing" | "button" | "scrollable" | "editable" | "control"
 
 /** Arrow keys change sections on the page, including the sidebar section buttons. */
 export function arrowMovesSection(key: string, zone: FocusZone): boolean {
@@ -68,12 +68,22 @@ export function arrowMovesSection(key: string, zone: FocusZone): boolean {
   return zone === "page"
 }
 
-/** Live snapshots pause only while text, search, or a number is being edited. */
+/**
+ * Live snapshots pause while a text, search, or number field is being edited,
+ * and while a select menu is open. A range or checkbox keeps updating.
+ */
 export function holdsTyping(tag: string, type?: string): boolean {
-  if (tag === "TEXTAREA") return true
+  if (tag === "TEXTAREA" || tag === "SELECT") return true
   if (tag !== "INPUT") return false
   const kind = (type || "text").toLowerCase()
   return kind === "text" || kind === "search" || kind === "number"
+}
+
+/** Range and checkbox keep their own arrow keys. They are not the page. */
+export function isArrowControl(tag: string, type?: string): boolean {
+  if (tag !== "INPUT") return false
+  const kind = (type || "").toLowerCase()
+  return kind === "range" || kind === "checkbox"
 }
 
 export function zoneForField(input: {
@@ -87,6 +97,7 @@ export function zoneForField(input: {
   if (input.editable) return "editable"
   if (input.nav) return "page"
   if (holdsTyping(input.tag, input.type)) return "typing"
+  if (isArrowControl(input.tag, input.type)) return "control"
   if (input.button) return "button"
   if (input.scrollable) return "scrollable"
   return "page"
