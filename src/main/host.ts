@@ -19,7 +19,7 @@ import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
 import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
-import { historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
+import { alignLogCut, historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
 import { inventoryAgeHours, inventoryFileLabel, parseInventory, parseInventoryAsync, parseSpellbook, type InventoryItem } from "../shared/inventory"
 import type { ItemNote } from "../shared/itemUses"
 import { takeCompleteLines } from "../shared/logRead"
@@ -526,7 +526,7 @@ export class Host {
       quests: questBoard,
       races: {
         credit: this.raceCredit,
-        note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Lorekeeper only moves a bar from faction standing lines and from what you type.",
+        note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Chronicle only moves a bar from faction standing lines and from what you type.",
         rows: raceRows
       },
       sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
@@ -967,7 +967,7 @@ export class Host {
     if (!this.network) {
       if (manual) {
         this.updateStatus = "offline"
-        this.updateDetail = "Lorekeeper is offline, so it did not check for updates."
+        this.updateDetail = "Chronicle is offline, so it did not check for updates."
         this.publish()
       }
       return
@@ -1319,10 +1319,15 @@ export class Host {
         return
       }
       if (start === 0 && this.pendingLine.length === 0 && st.size > this.maxRead) {
-        start = st.size - this.maxRead
+        const cut = st.size - this.maxRead
+        const aligned = await alignLogCut(this.logPath, cut)
+        start = aligned.start
         historyFrom = start
         this.pendingLine = Buffer.alloc(0)
-        this.skippingLine = true
+        // The old cut skipped the first tail line and the history scan dropped the
+        // same partial line, so an XP line already on that boundary never counted.
+        // Start on the newline and read that line once, in the tail.
+        this.skippingLine = aligned.partial
       }
       if (st.size <= start && this.pendingLine.length === 0) {
         this.offset = st.size
@@ -1633,7 +1638,7 @@ export class Host {
       }
       if (this.logPath && !existsSync(this.logPath)) {
         if (!this.readError) {
-          this.readError = "The log file is missing. Lorekeeper will read it when it comes back."
+          this.readError = "The log file is missing. Chronicle will read it when it comes back."
           this.publish()
         }
       }
@@ -1795,7 +1800,7 @@ export class Host {
       emptyBuffs,
       gaps: [
         "Hammer of Souls has no wiki page, so it is missing from the cleric list.",
-        "Spell IDs are published only through level 50. Lorekeeper matches spells by name.",
+        "Spell IDs are published only through level 50. Chronicle matches spells by name.",
         "Buffs the wiki does not list on Buff Lines stay stacking unknown. They are not guessed.",
         "Disc and poison durations are not observable in the log, so they are not timed."
       ]
@@ -2470,7 +2475,7 @@ function findSpellbooks(dir: string, character: string, server: string | null): 
 }
 
 function inventoryPrompt(file: string | null, age: number | null): string | null {
-  if (!file) return "No inventory export found. In game, run /outputfile inventory. Lorekeeper reads Char_server-Inventory.txt from the folder above Logs."
+  if (!file) return "No inventory export found. In game, run /outputfile inventory. Chronicle reads Char_server-Inventory.txt from the folder above Logs."
   if (age !== null && age > STALE_HOURS) return `This inventory export is ${age.toFixed(1)} hours old. Run /outputfile inventory when you want a fresh one.`
   return null
 }
@@ -2479,7 +2484,7 @@ function normalizeClass(input: string): string | null {
   return classByCode(input)?.name || CLASSES.find((c) => c.name.toLowerCase() === input.toLowerCase())?.name || null
 }
 
-const SETTINGS_NOTICE = "Your settings file could not be read, so Lorekeeper restored the defaults. The previous file was saved as settings.json.bak."
+const SETTINGS_NOTICE = "Your settings file could not be read, so Chronicle restored the defaults. The previous file was saved as settings.json.bak."
 
 function finiteOrNull(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value

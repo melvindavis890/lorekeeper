@@ -59,9 +59,9 @@ for (const item of raw.items || []) {
 const quests = [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 const payload = {
   meta: {
-    title: "Lorekeeper quest index",
+    title: "Chronicle quest index",
     license: "Derived from the EverQuest Legends Wiki (https://eqlwiki.com) via data/item_uses.json, CC BY-SA 4.0. Credit the EverQuest Legends Wiki and link the source pages.",
-    disclaimer: "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not affiliated with Daybreak.",
+    disclaimer: "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not affiliated with Daybreak.",
     source: "data/item_uses.json",
     built: "2026-12-17",
     counts: { quests: quests.length, items: quests.reduce((sum, quest) => sum + quest.items.length, 0) },
