@@ -10,7 +10,8 @@ import { ReadGeneration } from "../src/shared/readGen"
 import { createReportGuard } from "../src/shared/reportGuard"
 import { speechPlan } from "../src/shared/speech"
 import { formatTimelineClock } from "../src/shared/timeline"
-import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, SELECT_OPEN_MS, stepSelectUi, zoneForField, type SelectUi } from "../src/renderer/sections"
+import { arrowMovesSection, blurCatchesUp, holdsTyping, pointerReleaseRenders, zoneForField } from "../src/renderer/sections"
+import { optionViewsChanged, reuseFocusedSelect, type OptionView, type SelectSlot } from "../src/renderer/keepSelect"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "../src/renderer/renderHold"
 import { orderedVirtualScroll } from "../src/renderer/vlist"
 import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
@@ -274,54 +275,28 @@ describe("speech, arrows, and publish pace", () => {
     expect(blurCatchesUp("SELECT")).toBe(true)
   })
 
-  it("holds a redraw only while a select menu is open, then catches up", () => {
-    const idle: SelectUi = { open: false, pending: false }
-    const opened = stepSelectUi(idle, { type: "pointerdown", tag: "SELECT" })
-    expect(opened.state.open).toBe(true)
-    expect(opened.flush).toBe(false)
-    const held = stepSelectUi(opened.state, { type: "snapshot" })
-    expect(held.state).toEqual({ open: true, pending: true })
-    expect(held.flush).toBe(false)
-    for (const close of [
-      { type: "change", tag: "SELECT" },
-      { type: "blur", tag: "SELECT" },
-      { type: "focusout", tag: "SELECT" },
-      { type: "keydown", tag: "SELECT", key: "Escape" }
-    ] as const) {
-      const done = stepSelectUi(held.state, close)
-      expect(done.flush).toBe(true)
-      expect(done.state).toEqual({ open: false, pending: false })
-    }
-    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: " " }).state.open).toBe(true)
-    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "F4" }).state.open).toBe(true)
-    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown", altKey: true }).state.open).toBe(true)
-    expect(stepSelectUi(idle, { type: "keydown", tag: "SELECT", key: "ArrowDown" }).state.open).toBe(false)
-    expect(stepSelectUi(idle, { type: "change", tag: "SELECT" }).flush).toBe(false)
-  })
+  it("keeps a focused select node across a redraw and updates options only when they change", () => {
+    const options = [
+      { value: "all", label: "All" },
+      { value: "7d", label: "Last 7 days" }
+    ]
+    const focused = fakeSelect("history-mode", "7d", options)
+    const page = fakePage(fakeSelect("history-mode", "all", options))
+    expect(reuseFocusedSelect(page, focused)).toBe(focused)
+    expect(page.querySelector("#history-mode")).toBe(focused)
+    expect(page.hasSidebar).toBe(true)
+    expect(focused.value).toBe("7d")
+    expect(focused.options.map((row) => row.label)).toEqual(["All", "Last 7 days"])
 
-  it("releases a select that closes without a value change", () => {
-    const idle: SelectUi = { open: false, pending: false }
-    const opened = stepSelectUi(idle, { type: "pointerdown", tag: "SELECT" })
-    expect(opened.armTimer).toBe(true)
-    const held = stepSelectUi(opened.state, { type: "snapshot" })
-    const toggled = stepSelectUi(held.state, { type: "pointerdown", tag: "SELECT" })
-    expect(toggled.state).toEqual({ open: false, pending: false })
-    expect(toggled.flush).toBe(true)
-    expect(toggled.armTimer).toBe(false)
-
-    const afterKey = stepSelectUi(held.state, { type: "keydown", tag: "SELECT", key: "Enter" })
-    expect(afterKey.flush).toBe(true)
-    expect(afterKey.state.open).toBe(false)
-    const afterMove = stepSelectUi(held.state, { type: "pointermove", buttons: 0 })
-    expect(afterMove.flush).toBe(true)
-    expect(afterMove.state.open).toBe(false)
-    expect(stepSelectUi(held.state, { type: "pointermove", buttons: 1 }).state.open).toBe(true)
-
-    const timed = stepSelectUi(held.state, { type: "timeout" })
-    expect(timed.flush).toBe(true)
-    expect(timed.state).toEqual({ open: false, pending: false })
-    expect(SELECT_OPEN_MS).toBe(2500)
-    expect(stepSelectUi(opened.state, { type: "keydown", tag: "SELECT", key: " " }).armTimer).toBe(true)
+    const changed = fakePage(fakeSelect("history-mode", "all", [
+      { value: "all", label: "All" },
+      { value: "30d", label: "Last 30 days" }
+    ]))
+    expect(reuseFocusedSelect(changed, focused)).toBe(focused)
+    expect(changed.querySelector("#history-mode")).toBe(focused)
+    expect(focused.value).toBe("7d")
+    expect(focused.options.map((row) => row.label)).toEqual(["All", "Last 30 days"])
+    expect(optionViewsChanged(options, focused.options)).toBe(true)
   })
 
   it("slows snapshots while a log is loading", () => {
@@ -465,3 +440,38 @@ describe("windows, crash log, wiki cache, and patches", () => {
 afterEach(() => {
   vi.useRealTimers()
 })
+
+function fakeSelect(id: string, value: string, options: OptionView[]): SelectSlot {
+  const node: SelectSlot = {
+    nodeName: "SELECT",
+    id,
+    value,
+    options: options.map((row) => ({ ...row })),
+    replaceWith(next) {
+      const parent = selectParents.get(node)
+      if (!parent) return
+      const index = parent.children.indexOf(node)
+      if (index >= 0) parent.children[index] = next
+      selectParents.set(next, parent)
+      selectParents.delete(node)
+    },
+    replaceOptions(next) {
+      node.options = next.map((row) => ({ ...row }))
+    }
+  }
+  return node
+}
+
+const selectParents = new WeakMap<SelectSlot, { children: SelectSlot[] }>()
+
+function fakePage(select: SelectSlot): { hasSidebar: boolean; querySelector(selector: string): SelectSlot | null } {
+  const children = [select]
+  selectParents.set(select, { children })
+  return {
+    hasSidebar: true,
+    querySelector(selector: string) {
+      const id = selector.replace(/^#/, "").replace(/\\/g, "")
+      return children.find((child) => child.id === id) ?? null
+    }
+  }
+}

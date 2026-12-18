@@ -27,9 +27,6 @@ import {
   blurCatchesUp,
   focusZoneOf,
   pointerReleaseRenders,
-  SELECT_OPEN_MS,
-  stepSelectUi,
-  type SelectUi,
   moveSectionId,
   navOrder,
   setCharacterSwitcher,
@@ -37,6 +34,7 @@ import {
   type Section
 } from "./sections"
 import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "./renderHold"
+import { reuseFocusedSelect } from "./keepSelect"
 import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
@@ -96,30 +94,6 @@ let rendering = false
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
-let selectUi: SelectUi = { open: false, pending: false }
-let selectTimer: ReturnType<typeof setTimeout> | null = null
-
-function clearSelectTimer() {
-  if (!selectTimer) return
-  clearTimeout(selectTimer)
-  selectTimer = null
-}
-
-function armSelectTimer() {
-  clearSelectTimer()
-  selectTimer = setTimeout(() => {
-    selectTimer = null
-    applySelect({ type: "timeout" })
-  }, SELECT_OPEN_MS)
-}
-
-function applySelect(event: Parameters<typeof stepSelectUi>[1]) {
-  const next = stepSelectUi(selectUi, event)
-  selectUi = next.state
-  if (next.armTimer) armSelectTimer()
-  else if (!next.state.open) clearSelectTimer()
-  if (next.flush) render(false)
-}
 let rememberedVlogScroll = 0
 const openFolds = new Set<string>()
 const tipCache = new Map<string, ItemNote>()
@@ -143,15 +117,6 @@ window.addEventListener("pointerdown", (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
   if (target.closest("input[type='range'], canvas.timeline")) pointerDrag = true
-  if (target.tagName === "SELECT") applySelect({ type: "pointerdown", tag: "SELECT" })
-})
-window.addEventListener("change", (event) => {
-  const target = event.target
-  if (target instanceof HTMLSelectElement) applySelect({ type: "change", tag: "SELECT" })
-})
-window.addEventListener("pointermove", (event) => {
-  if (!selectUi.open) return
-  applySelect({ type: "pointermove", buttons: event.buttons })
 })
 window.addEventListener("pointerup", () => {
   const dragged = pointerDrag || timelineDragActive()
@@ -164,7 +129,6 @@ window.addEventListener("pointercancel", () => {
 window.addEventListener("focusout", (event) => {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
-  if (target.tagName === "SELECT") applySelect({ type: "focusout", tag: "SELECT" })
   if (rendering) return
   const type = target instanceof HTMLInputElement ? target.type : undefined
   if (!blurCatchesUp(target.tagName, type)) return
@@ -230,8 +194,6 @@ window.__queueSetupImport = (text: string) => {
 
 window.addEventListener("keydown", (event) => {
   const zone = focusZoneOf(event.target)
-  const tag = event.target instanceof HTMLElement ? event.target.tagName : ""
-  applySelect({ type: "keydown", tag, key: event.key, altKey: event.altKey })
   if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
@@ -309,11 +271,7 @@ window.__summary = () => {
 
 function render(fromSnapshot = false) {
   if (rendering || overlayOpacityActive()) return
-  if (fromSnapshot) {
-    const held = stepSelectUi(selectUi, { type: "snapshot" })
-    selectUi = held.state
-    if (selectUi.open || pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement))) return
-  }
+  if (fromSnapshot && (pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement)))) return
   const root = document.getElementById("app")
   if (!root) return
   const main = document.getElementById("main")
@@ -324,6 +282,7 @@ function render(fromSnapshot = false) {
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
   root.replaceChildren(shell())
+  const reusedSelect = reuseFocusedSelect(root, active instanceof HTMLSelectElement ? active : null)
   rendering = false
   const reveal = pendingAlertReveal
   pendingAlertReveal = false
@@ -354,7 +313,9 @@ function render(fromSnapshot = false) {
           }
         }
       }
-    } else if (field instanceof HTMLSelectElement || field instanceof HTMLButtonElement) {
+    } else if (field instanceof HTMLSelectElement) {
+      if (field !== reusedSelect) field.focus()
+    } else if (field instanceof HTMLButtonElement) {
       field.focus()
     }
   }
