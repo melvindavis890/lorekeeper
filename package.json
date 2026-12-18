@@ -1,7 +1,7 @@
 {
   "name": "lorekeeper",
   "productName": "Lorekeeper",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "An unofficial log tracker and DPS meter for EverQuest Legends",
   "author": "the project authors",
   "license": "MIT",
