@@ -37,6 +37,12 @@ export interface HistorySlice {
   playOpenedBy: "start" | "login"
 }
 
+/** A one-level death ding is not Reincarnation. A reset to 1–2, or a drop of 5+, is. */
+export function looksLikeReincarnation(previous: number, next: number): boolean {
+  if (next >= previous) return false
+  return next <= 2 || previous - next >= 5
+}
+
 export interface ProcRule {
   name: string
   sourceType: ProcSourceType
@@ -629,9 +635,8 @@ export class Session {
       return
     }
     if (ev.kind === "level") {
-      if (this.level !== null && ev.level < this.level) {
+      if (this.level !== null && looksLikeReincarnation(this.level, ev.level)) {
         this.reincarnated = true
-        this.alerts.push(`Reincarnation: level is ${ev.level}. Buff suggestions follow the new level.`)
       }
       this.previousLevel = this.level
       this.level = ev.level
@@ -767,8 +772,9 @@ export class Session {
     }
     if (ev.kind === "level-down") {
       this.previousLevel = this.level
-      this.level = ev.level
-      this.noteLevel(ev.t, ev.level, this.whoClasses)
+      if (ev.level != null) this.level = ev.level
+      else if (this.level !== null && this.level > 1) this.level = this.level - 1
+      if (this.level != null) this.noteLevel(ev.t, this.level, this.whoClasses)
       return
     }
     if (ev.kind === "damage") {

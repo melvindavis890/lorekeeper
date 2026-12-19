@@ -127,6 +127,7 @@ export interface Snapshot {
   level: number | null
   levelUsed: number
   reincarnated: boolean
+  reincarnationNotice: boolean
   race: string | null
   classes: [string, string, string]
   classSource: "auto" | "manual"
@@ -299,6 +300,7 @@ export type Command =
   | { type: "restore-starter-alerts" }
   | { type: "lookup-item"; name: string }
   | { type: "dismiss-settings-notice" }
+  | { type: "dismiss-reincarnation-notice" }
   | { type: "search-quests"; text: string; zone: string; giver: string; item: string; includeVelious: boolean }
   | { type: "toggle-quest-pin"; id: string }
   | { type: "set-quest-done"; id: string; done: boolean }

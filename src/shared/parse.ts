@@ -60,7 +60,7 @@ export type LogEvent =
   | (LogEventBase & { kind: "coin"; copper: number })
   | (LogEventBase & { kind: "xp"; party: boolean; raid?: boolean; pct?: number; reward?: string; lost?: boolean })
   | (LogEventBase & { kind: "level"; level: number })
-  | (LogEventBase & { kind: "level-down"; level: number })
+  | (LogEventBase & { kind: "level-down"; level: number | null })
   | (LogEventBase & { kind: "aa"; text: string })
   | (LogEventBase & { kind: "skill"; skill: string; level: number })
   | (LogEventBase & {
@@ -143,7 +143,7 @@ const XP = /^You gain(?:ed)? (party |raid )?experience!+(?: \(([0-9.]+)%\))?$/
 const XP_REWARD = /^You gained reward experience from (.+)!$/
 const XP_LOST = /^You have lost experience[.!]$/
 const LEVEL = /^You have gained a level! Welcome to level (\d+)!$/
-const LEVEL_LOST = /^You have lost a level! You are now level (\d+)[.!]$/
+const LEVEL_LOST = /^You have lost a level!(?: You are now level (\d+)[.!])?$/
 const SKILL_UP = /^You have become better at (.+?)! *\((\d+)\)$/
 const STANCE = /^You assume (?:a|an) (.+) stance\.$/
 const INVOC = /^You begin reciting the (.+) invocation\.$/
@@ -523,7 +523,7 @@ export function parseLine(line: string): LogEvent | null {
   const level = LEVEL.exec(body)
   if (level) return { ...base, kind: "level", level: Number(level[1]) }
   const levelLost = LEVEL_LOST.exec(body)
-  if (levelLost) return { ...base, kind: "level-down", level: Number(levelLost[1]) }
+  if (levelLost) return { ...base, kind: "level-down", level: levelLost[1] ? Number(levelLost[1]) : null }
   if (AA_GAIN.test(body) || AA_BUY.test(body)) return { ...base, kind: "aa", text: body }
   const skillUp = SKILL_UP.exec(body)
   if (skillUp) return { ...base, kind: "skill", skill: skillUp[1].trim(), level: Number(skillUp[2]) }
