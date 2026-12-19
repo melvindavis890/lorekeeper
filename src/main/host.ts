@@ -93,6 +93,14 @@ import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldEx
 const MAX_READ = 40 * 1024 * 1024
 const STALE_HOURS = 6
 
+/** Live-tail appends at or below this size stay off the reading banner. */
+export const LARGE_READ_BYTES = 512 * 1024
+
+/** Initial/reset reads and large catch-up reads show progress. Small live tails do not. */
+export function showsReadProgress(reset: boolean, bytesToRead: number): boolean {
+  return reset || bytesToRead > LARGE_READ_BYTES
+}
+
 interface Persisted {
   theme: "dark" | "light"
   logDir: string
@@ -203,6 +211,7 @@ export class Host {
   }
   private settings: Persisted
   private settingsNotice: string | null = null
+  private reincarnationNoticeDismissed = false
   private spells!: SpellFile
   private ranks!: RankIndex
   private guides!: EpicGuide[]
@@ -224,6 +233,8 @@ export class Host {
   private closed = false
   private truncated = false
   private reading = false
+  /** Serializes `readFile` / `queueRead`. Separate from the UI-visible `reading` flag. */
+  private readBusy = false
   private progress = 0
   private lastT = 0
   private wallAtLast = 0
@@ -390,7 +401,7 @@ export class Host {
   }
 
   whenIdle(): Promise<void> {
-    if (!this.reading) return Promise.resolve()
+    if (!this.readBusy) return Promise.resolve()
     return new Promise((resolve) => this.idleWait.push(resolve))
   }
 
@@ -461,6 +472,7 @@ export class Host {
       level: this.session.level,
       levelUsed: this.levelUsed(),
       reincarnated: this.session.reincarnated,
+      reincarnationNotice: this.session.reincarnated && !this.reincarnationNoticeDismissed,
       race: this.session.race,
       classes,
       classSource: this.settings.classSource,
@@ -567,6 +579,10 @@ export class Host {
         break
       case "dismiss-settings-notice":
         this.settingsNotice = null
+        persist = false
+        break
+      case "dismiss-reincarnation-notice":
+        this.reincarnationNoticeDismissed = true
         persist = false
         break
       case "select-fight":
@@ -1085,6 +1101,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.historyProgression = null
     this.recentLines = []
@@ -1270,11 +1287,12 @@ export class Host {
 
   private async readFile(reset: boolean, alertOnReset = false) {
     if (this.closed) return
-    if (this.reading) {
+    if (this.readBusy) {
       this.queueRead(reset ? (alertOnReset ? "live" : "reset") : "tail")
       return
     }
     if (!this.logPath) {
+      this.readBusy = false
       this.reading = false
       this.publish()
       return
@@ -1284,9 +1302,10 @@ export class Host {
       this.pendingLine = Buffer.alloc(0)
       this.skippingLine = false
     }
-    this.reading = true
+    this.readBusy = true
+    this.reading = reset
     this.readError = null
-    this.publish()
+    if (this.reading) this.publish()
     let historyFrom = 0
     let delegated = false
     let aborted = false
@@ -1302,6 +1321,7 @@ export class Host {
       if (this.logKey && key !== this.logKey) {
         this.logKey = ""
         delegated = true
+        this.readBusy = false
         this.reading = false
         this.bindLog(true)
         await this.readFile(true, this.alertsArmed)
@@ -1313,6 +1333,7 @@ export class Host {
       if (st.size < start) {
         this.logKey = ""
         delegated = true
+        this.readBusy = false
         this.reading = false
         this.bindLog(true)
         await this.readFile(true, this.alertsArmed)
@@ -1333,6 +1354,12 @@ export class Host {
         this.offset = st.size
         this.wallAtLast = Date.now()
         return
+      }
+      const bytesToRead = Math.max(0, st.size - start) + this.pendingLine.length
+      const showReading = showsReadProgress(reset, bytesToRead)
+      if (showReading !== this.reading) {
+        this.reading = showReading
+        if (showReading) this.publish()
       }
       const alerting = this.alertsArmed && (!reset || alertOnReset)
       const fh = await open(this.logPath, "r")
@@ -1388,10 +1415,12 @@ export class Host {
       this.readError = err instanceof Error ? `Could not read the log. ${err.message}` : "Could not read the log."
     } finally {
       if (delegated || this.closed) {
+        this.readBusy = false
         this.reading = false
         return
       }
       if (aborted || !this.reads.isCurrent(readGen)) {
+        this.readBusy = false
         this.reading = false
         const queued = this.readQueued
         this.readQueued = null
@@ -1400,6 +1429,7 @@ export class Host {
         else if (queued === "tail") void this.readFile(false)
         return
       }
+      this.readBusy = false
       this.reading = false
       this.progress = 100
       this.alertsArmed = true
@@ -1662,7 +1692,7 @@ export class Host {
           // The export can disappear between polls.
         }
       }
-      if (!this.reading && this.logPath && existsSync(this.logPath)) {
+      if (!this.readBusy && this.logPath && existsSync(this.logPath)) {
         const st = statSync(this.logPath)
         const key = `${st.dev}:${st.ino}`
         if (this.logKey && key !== this.logKey) void this.readFile(false)

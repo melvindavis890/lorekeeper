@@ -48,7 +48,7 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 #app, .page { height: 100%; }
 .page { display: flex; flex-direction: row; min-height: 0; }
-.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+.stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .sidebar {
   width: 228px;
   flex: 0 0 228px;
@@ -394,14 +394,40 @@ td .tag.role {
 .sockets summary, .socket { font-size: 13px; }
 .gear-name { display: inline; }
 mark { background: transparent; color: var(--copper); font-weight: 700; }
+.read-progress {
+  position: absolute;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: min(420px, calc(100% - 32px));
+}
+.read-pill {
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-raise);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
 .hist {
   position: relative;
   height: 22px;
+  min-width: 240px;
   border-radius: 999px;
   background: var(--bg-sink);
   border: 1px solid var(--line);
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 0;
+  box-shadow: var(--shadow);
 }
 .hist i {
   position: absolute;

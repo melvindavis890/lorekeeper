@@ -406,7 +406,16 @@ function stage(): HTMLElement {
     banner.append(button("Dismiss", () => send({ type: "dismiss-settings-notice" }), "ghost"))
     column.append(banner)
   }
+  if (snap?.reincarnationNotice) {
+    const banner = el("div", "banner warn")
+    banner.id = "reincarnation-notice"
+    banner.append(el("p", "", "Level dropped. This looks like Reincarnation. Spell lists follow the new level. Whether scribed spells remain is unverified — set that in Settings."))
+    banner.append(button("Dismiss", () => send({ type: "dismiss-reincarnation-notice" }), "ghost"))
+    column.append(banner)
+  }
   column.append(panel(), footer())
+  const progress = readProgressOverlay(snap)
+  if (progress) column.append(progress)
   return column
 }
 
@@ -539,11 +548,19 @@ function panel(): HTMLElement {
   for (const alert of snap.alerts) main.append(note(alert, "warn"))
   const offer = updateBanner(snap)
   if (offer) main.append(offer)
-  if (snap.reading) main.append(note(`Reading the log… ${snap.progress}%`))
-  if (snap.historyLoading) main.append(historyBar(snap.historyProgress))
-  if (snap.reincarnated) main.append(note("Level dropped. This looks like Reincarnation. Spell lists follow the new level. Whether scribed spells remain is unverified — set that in Settings."))
   main.append(sectionBody(snap))
   return main
+}
+
+function readProgressOverlay(s: Snapshot | null): HTMLElement | null {
+  if (!s || (!s.reading && !s.historyLoading)) return null
+  const wrap = el("div", "read-progress")
+  wrap.id = "read-progress"
+  wrap.setAttribute("role", "status")
+  wrap.setAttribute("aria-live", "polite")
+  if (s.reading) wrap.append(el("p", "read-pill", `Reading the log… ${s.progress}%`))
+  if (s.historyLoading) wrap.append(historyBar(s.historyProgress))
+  return wrap
 }
 
 function sectionBody(s: Snapshot): HTMLElement {

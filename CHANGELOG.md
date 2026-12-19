@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5 - 2026-12-19
+
+- Live log tails no longer flash the "Reading the log…" banner or shift the window. Progress for a long first read sits in a floating overlay.
+- A bare "You have lost a level!" line counts as a one-level death loss. Re-dinging that level is not treated as Reincarnation, and a real Reincarnation notice can be dismissed.
+
 ## 1.0.4 - 2026-12-18
 
 - The window, tray, and on-screen copy say Chronicle. The package name, `Lorekeeper.exe`, the installer, and the Windows user data folder stay Lorekeeper so a v1.0.3 install updates in place and keeps its settings.

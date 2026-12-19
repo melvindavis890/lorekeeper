@@ -52,6 +52,7 @@ describe("progress log lines", () => {
     expect(at("You have gained a level! Welcome to level 12!", DAY)).toMatchObject({ kind: "level", level: 12 })
     expect(at("You have lost a level! You are now level 11!", DAY)).toMatchObject({ kind: "level-down", level: 11 })
     expect(at("You have lost a level! You are now level 11.", DAY)).toMatchObject({ kind: "level-down", level: 11 })
+    expect(at("You have lost a level!", DAY)).toMatchObject({ kind: "level-down", level: null })
     expect(at("You have become better at Jewelry Making! (125)", DAY)).toMatchObject({ kind: "skill", skill: "Jewelry Making", level: 125 })
     expect(at("You have become better at Make Poison! (20)", DAY)).toMatchObject({ kind: "skill", skill: "Make Poison", level: 20 })
     expect(at("You gained reward experience from a quest!", DAY)).toMatchObject({ kind: "xp", reward: "a quest" })
