@@ -36,3 +36,50 @@ function clamp(value: number, length: number): number {
   if (value > length) return length
   return value
 }
+
+/** Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position. */
+export const KEPT_SCROLLERS = [".side-nav", ".table-scroll"] as const
+
+export interface ScrollMark {
+  selector: string
+  index: number
+  top: number
+  left: number
+}
+
+interface ScrollBox {
+  scrollTop: number
+  scrollLeft: number
+}
+
+interface ScrollRoot {
+  querySelectorAll(selector: string): ArrayLike<ScrollBox>
+}
+
+/** Remember where each kept scroll box was before the DOM is replaced. */
+export function rememberScroll(root: ScrollRoot, selectors: readonly string[] = KEPT_SCROLLERS): ScrollMark[] {
+  const marks: ScrollMark[] = []
+  for (const selector of selectors) {
+    const boxes = root.querySelectorAll(selector)
+    for (let index = 0; index < boxes.length; index++) {
+      const { scrollTop: top, scrollLeft: left } = boxes[index]
+      if (top > 0 || left > 0) marks.push({ selector, index, top, left })
+    }
+  }
+  return marks
+}
+
+/** Put kept scroll boxes back where they were. A box that is gone is skipped. */
+export function restoreScroll(root: ScrollRoot, marks: readonly ScrollMark[]): void {
+  for (const mark of marks) {
+    const box = root.querySelectorAll(mark.selector)[mark.index]
+    if (!box) continue
+    box.scrollTop = mark.top
+    box.scrollLeft = mark.left
+  }
+}
+
+/** Table offsets only carry over while the same section stays on screen. The sidebar always does. */
+export function scrollKeptFor(marks: readonly ScrollMark[], sameSection: boolean): ScrollMark[] {
+  return sameSection ? [...marks] : marks.filter((mark) => mark.selector === ".side-nav")
+}
