@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 - 2026-12-21
+
+- The sidebar section list keeps its scroll position while the log updates. In a window that is not maximized, the list no longer jumps back to the top before you can click a lower section such as Loot or Leveling.
+- Wide tables keep their sideways scroll position while the log updates, as long as you stay in the same section.
+
 ## 1.0.5 - 2026-12-19
 
 - Live log tails no longer flash the "Reading the log…" banner or shift the window. Progress for a long first read sits in a floating overlay.

@@ -52,7 +52,7 @@ The meter shots are the main window with the sidebar expanded.
 
 ## Install
 
-Version 1.0.5. Download the latest release from [GitHub Releases](https://github.com/melvindavis890/lorekeeper/releases).
+Version 1.0.6. Download the latest release from [GitHub Releases](https://github.com/melvindavis890/lorekeeper/releases).
 
 - **`Lorekeeper-Setup.exe`** is a per-user installer. It does not ask for an administrator password, and it adds Start menu and desktop shortcuts.
 - **`Lorekeeper.exe`** is the portable build. Copy it anywhere and double-click it.
