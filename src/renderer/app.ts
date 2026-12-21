@@ -43,7 +43,7 @@ import {
   shortcutSectionId,
   type Section
 } from "./sections"
-import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll } from "./renderHold"
+import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll, rememberScroll, restoreScroll, scrollKeptFor } from "./renderHold"
 import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
@@ -53,6 +53,7 @@ import { progressionView } from "./progressionView"
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
 let tab = "meter"
+let paintedTab = tab
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 const openPetRows = new Set<string>()
@@ -342,6 +343,7 @@ function render(fromSnapshot = false) {
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
+  const kept = scrollKeptFor(rememberScroll(root), paintedTab === tab)
   const active = document.activeElement
   const focus = active instanceof HTMLElement ? active.id : ""
   const caret = caretOf(active)
@@ -349,6 +351,8 @@ function render(fromSnapshot = false) {
   rendering = true
   root.replaceChildren(shell())
   rendering = false
+  restoreScroll(root, kept)
+  paintedTab = tab
   const reveal = pendingAlertReveal
   pendingAlertReveal = false
   const next = document.getElementById("main")
