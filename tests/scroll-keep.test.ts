@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { KEPT_SCROLLERS, rememberScroll, restoreScroll, scrollKeptFor } from "../src/renderer/renderHold"
+import { KEPT_SCROLLERS, mainScrollAfter, rememberScroll, restoreScroll, scrollKeptFor, selectionBlocksSnapshot } from "../src/renderer/renderHold"
 
 type Box = { scrollTop: number; scrollLeft: number }
 
@@ -41,5 +41,25 @@ describe("scroll kept across a live redraw", () => {
 
   it("watches the sidebar list", () => {
     expect(KEPT_SCROLLERS).toContain(".side-nav")
+  })
+})
+
+describe("main pane and selection across redraws", () => {
+  it("keeps the main pane offset while the same section stays open", () => {
+    expect(mainScrollAfter(563, true)).toBe(563)
+  })
+
+  it("opens a different section at the top", () => {
+    expect(mainScrollAfter(8950, false)).toBe(0)
+  })
+
+  it("holds a live redraw while app text is highlighted", () => {
+    expect(selectionBlocksSnapshot({ collapsed: false, inApp: true })).toBe(true)
+  })
+
+  it("does not hold for a bare caret, an empty selection, or a highlight outside the app", () => {
+    expect(selectionBlocksSnapshot(null)).toBe(false)
+    expect(selectionBlocksSnapshot({ collapsed: true, inApp: true })).toBe(false)
+    expect(selectionBlocksSnapshot({ collapsed: false, inApp: false })).toBe(false)
   })
 })

@@ -43,7 +43,7 @@ import {
   shortcutSectionId,
   type Section
 } from "./sections"
-import { caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, nextVlogScroll, rememberScroll, restoreScroll, scrollKeptFor } from "./renderHold"
+import { type SelectionMark, caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, mainScrollAfter, nextVlogScroll, rememberScroll, restoreScroll, scrollKeptFor, selectionBlocksSnapshot } from "./renderHold"
 import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
@@ -101,6 +101,8 @@ let hoverName: string | null = null
 let tipX = 0
 let tipY = 0
 let rendering = false
+/** A live snapshot arrived while text was highlighted. Paint it once the highlight is gone. */
+let heldForSelection = false
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -335,6 +337,10 @@ function render(fromSnapshot = false) {
     const held = stepSelectUi(selectUi, { type: "snapshot" })
     selectUi = held.state
     if (selectUi.open || pointerDrag || timelineDragActive() || focusBlocksSnapshot(focusZoneOf(document.activeElement))) return
+    if (selectionBlocksSnapshot(selectionMark())) {
+      heldForSelection = true
+      return
+    }
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
@@ -343,7 +349,9 @@ function render(fromSnapshot = false) {
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
-  const kept = scrollKeptFor(rememberScroll(root), paintedTab === tab)
+  const sameSection = paintedTab === tab
+  const kept = scrollKeptFor(rememberScroll(root), sameSection)
+  heldForSelection = false
   const active = document.activeElement
   const focus = active instanceof HTMLElement ? active.id : ""
   const caret = caretOf(active)
@@ -357,7 +365,7 @@ function render(fromSnapshot = false) {
   pendingAlertReveal = false
   const next = document.getElementById("main")
   if (next) {
-    next.scrollTop = scroll
+    next.scrollTop = mainScrollAfter(scroll, sameSection)
     if (reveal) {
       const editor = document.getElementById("alert-editor")
       if (editor) {
@@ -388,6 +396,20 @@ function render(fromSnapshot = false) {
   }
   paintTip()
 }
+
+function selectionMark(): SelectionMark | null {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) return null
+  const root = document.getElementById("app")
+  const inside = (node: Node | null) => Boolean(root && node && root.contains(node))
+  return { collapsed: selection.isCollapsed, inApp: inside(selection.anchorNode) || inside(selection.focusNode) }
+}
+
+document.addEventListener("selectionchange", () => {
+  if (!heldForSelection || rendering) return
+  if (selectionBlocksSnapshot(selectionMark())) return
+  render(true)
+})
 
 function caretOf(active: Element | null): { start: number; end: number } | null {
   if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return null
