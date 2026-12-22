@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8 - 2026-12-22
+
+- The Procs tab groups procs by character: yours first, then each pet. Your procs and your pet's procs of the same name are no longer added together.
+- Each proc shows how many times it fired. Click it to see damage, hits that landed, resists, average and biggest hit, crits, and its last 20 fires.
+- A resisted proc counts as a fire that did no damage. Resists are read from "… resisted your …" lines, so a pet's resisted procs are not tracked.
+
 ## 1.0.7 - 2026-12-22
 
 - A section you switch to opens at the top instead of at the scroll position of the section you left.
