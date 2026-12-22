@@ -8,6 +8,7 @@ import type { CompareState } from "./compare"
 import type { FightRow } from "./fightEdits"
 import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
+import type { SpawnView } from "./spawns"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
@@ -262,6 +263,7 @@ export interface Snapshot {
   /** How many fights you deleted from this log's list. */
   hiddenFights: number
   compare: CompareState
+  spawns: SpawnView
 }
 
 export type Command =
@@ -340,6 +342,12 @@ export type Command =
   | { type: "delete-fights"; ids: number[] }
   | { type: "restore-fights" }
   | { type: "set-compare"; a: string | null; b: string | null }
+  | { type: "spawn-clear"; id: string }
+  | { type: "spawn-track"; zone: string; mob: string; on: boolean }
+  /** Null goes back to the learned or wiki time. */
+  | { type: "spawn-time"; zone: string; mob: string; sec: number | null }
+  | { type: "spawn-forget"; key: string }
+  | { type: "spawn-options"; warnSec?: number; hereOnly?: boolean }
 
 export interface ProcRuleInput {
   name: string

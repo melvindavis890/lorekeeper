@@ -31,6 +31,7 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
 import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
@@ -70,6 +71,7 @@ import {
   stageLineAlert,
   defaultLook,
   debuffStarterRules,
+  spawnStarterRules,
   evaluateAlerts,
   sanitizeLook,
   sanitizeRules,
@@ -129,6 +131,8 @@ interface Persisted {
   raceBook: CharacterState["raceBook"]
   raidMarks: Record<string, RaidMark[]>
   fightEdits: FightEdits
+  spawnTimers: CharacterState["spawnTimers"]
+  spawnBook: SpawnBook
   raidReset: WeeklyReset
   procRules: ProcRule[]
   observed: ObservedDuration[]
@@ -151,7 +155,7 @@ interface Persisted {
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
-const STARTER_SET = 2
+const STARTER_SET = 3
 
 export interface HostOptions {
   userData: string
@@ -327,6 +331,9 @@ export class Host {
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
+  private respawns: RespawnCatalog | null = null
+  private spawns: SpawnTracker
+  private historySpawns: SpawnTracker | null = null
   private debuffLines: unknown = null
   private debuffs = new DebuffTracker(
     new Map(),
@@ -370,6 +377,7 @@ export class Host {
     bundle.epics = epicGuides(opts.dataDir, opts.userData, bundle.epics)
     this.applyBundle(bundle, Boolean(cached))
     this.timers = this.makeTimers()
+    this.spawns = this.makeSpawns()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
@@ -596,7 +604,8 @@ export class Host {
       farm: this.farm.view(),
       debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
       hiddenFights: hidden.length,
-      compare: this.compareState(listed, active)
+      compare: this.compareState(listed, active),
+      spawns: this.spawns.view(this.wallClock())
     }
     this.lastSnap = snap
     return snap
@@ -940,6 +949,22 @@ export class Host {
       case "restore-fights":
         this.settings.fightEdits = restoreFights(this.settings.fightEdits)
         break
+      case "spawn-clear":
+        this.spawns.clear(String(cmd.id))
+        break
+      case "spawn-track":
+        if (cmd.mob && cmd.zone) this.spawns.track(String(cmd.zone), String(cmd.mob), cmd.on === true)
+        break
+      case "spawn-time":
+        if (cmd.mob && cmd.zone && (cmd.sec === null || cmd.sec > 0)) this.spawns.setTime(String(cmd.zone), String(cmd.mob), cmd.sec)
+        break
+      case "spawn-forget":
+        this.spawns.forget(String(cmd.key))
+        break
+      case "spawn-options":
+        if (cmd.warnSec !== undefined) this.settings.spawnBook.warnSec = clampSpawnWarn(cmd.warnSec)
+        if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
+        break
       case "set-compare":
         this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
         persist = false
@@ -1183,6 +1208,8 @@ export class Host {
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
+    this.spawns = this.makeSpawns()
+    this.historySpawns = null
     this.debuffs.clear()
     this.historyProgression = null
     this.recentLines = []
@@ -1194,6 +1221,18 @@ export class Host {
     this.comparePick = { a: null, b: null }
     this.armWatch()
     this.loadSideFiles()
+  }
+
+  private makeSpawns(saved: CharacterState["spawnTimers"] | null = this.settings.spawnTimers): SpawnTracker {
+    if (!this.respawns) {
+      try {
+        this.respawns = respawnCatalog(JSON.parse(readFileSync(path.join(this.opts.dataDir, "respawns.json"), "utf8")))
+      } catch {
+        // Without the wiki times, tracked mobs still learn from the log.
+        this.respawns = respawnCatalog(null)
+      }
+    }
+    return new SpawnTracker(this.respawns, this.settings.spawnBook, saved ?? undefined)
   }
 
   private makeTimers(book: DurationBook = this.book): BuffTimerBook {
@@ -1543,6 +1582,8 @@ export class Host {
     const casts = new Map<string, number>()
     const older = new ProgressionBook(this.character)
     this.historyProgression = older
+    const spawns = this.makeSpawns(null)
+    this.historySpawns = spawns
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1561,6 +1602,7 @@ export class Host {
       })
       if (gen !== this.historyGen) return
       this.session.absorbHistory(session.exportHistory())
+      this.spawns.absorb(spawns)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
       for (const row of book.all()) {
@@ -1577,6 +1619,7 @@ export class Host {
     } finally {
       this.historyProgression = releaseHistoryBook(this.historyProgression, older)
       if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
+      if (this.historySpawns === spawns) this.historySpawns = null
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1602,6 +1645,7 @@ export class Host {
       return
     }
     session.apply(ev)
+    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev)
     this.historyProgression?.note(ev)
     this.feedHistory(session, timers, casts, ev)
   }
@@ -1667,10 +1711,15 @@ export class Host {
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
     this.acceptingCharm = false
+    this.noteSpawn(this.spawns, this.session, ev)
     const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
     if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
+  }
+
+  private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
+    spawns.note(ev, { zone: session.zone, credited: ev.kind === "death" && session.creditsKill(ev.killer) })
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
@@ -1741,6 +1790,7 @@ export class Host {
     this.pollTimer = setInterval(() => {
       if (this.closed) return
       this.warnDebuffs()
+      this.warnSpawns()
       if (!this.logPath && this.settings.logPath && existsSync(this.settings.logPath)) {
         this.bindLog(true)
         void this.readFile(true)
@@ -1789,7 +1839,7 @@ export class Host {
         else if (st.size < this.offset) {
           this.bindLog(true)
           void this.readFile(true, this.alertsArmed)
-        } else if (this.fileIsLive) this.publish()
+        } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish()
       }
     }, 1000)
     this.pollTimer.unref()
@@ -1800,6 +1850,18 @@ export class Host {
     if (!this.alertsArmed || !this.fileIsLive || this.readBusy) return
     for (const notice of this.debuffs.due(this.clock(), this.settings.buffWarnSec)) {
       this.considerAlert(`${notice.spell} on ${notice.target} is wearing off.`, null, notice)
+    }
+  }
+
+  /** A camp can go quiet for an hour, so spawn timers run on the PC clock, which also stamps the log. */
+  private wallClock(): number {
+    return Math.max(this.lastT, Date.now())
+  }
+
+  private warnSpawns() {
+    if (!this.alertsArmed || this.readBusy || this.historyLoading) return
+    for (const notice of this.spawns.due(this.wallClock())) {
+      this.considerAlert(`${notice.mob} can respawn soon.`, null, null, notice)
     }
   }
 
@@ -2403,6 +2465,7 @@ export class Host {
     } else if (nextKey && nextKey === this.boundKey) {
       this.settings.characters[nextKey] = this.captureCharacter()
       this.settings.observed = this.settings.characters[nextKey].observed
+      this.settings.spawnTimers = this.settings.characters[nextKey].spawnTimers
     }
     this.boundKey = nextKey
     this.skyCacheKey = ""
@@ -2426,6 +2489,7 @@ export class Host {
       raceBook: this.settings.raceBook,
       raidMarks: this.settings.raidMarks,
       fightEdits: this.settings.fightEdits,
+      spawnTimers: this.spawns.saved(),
       procRules: this.settings.procRules,
       observed: this.book.all()
     })
@@ -2449,6 +2513,7 @@ export class Host {
     this.settings.raceBook = next.raceBook
     this.settings.raidMarks = next.raidMarks
     this.settings.fightEdits = next.fightEdits
+    this.settings.spawnTimers = next.spawnTimers
     this.settings.procRules = next.procRules
     this.settings.observed = next.observed
   }
@@ -2498,11 +2563,13 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private considerAlert(body: string, ev: ReturnType<typeof parseLine>, debuff: DebuffNotice | null = null) {
+  private considerAlert(body: string, ev: ReturnType<typeof parseLine>, debuff: DebuffNotice | null = null, spawn: SpawnNotice | null = null) {
     if (!body) return
     const now = Date.now()
     // A warning is not a log line, so custom line rules must not see it.
-    const rules = debuff?.phase === "warn"
+    const rules = spawn
+      ? this.settings.alertRules.filter((rule) => rule.trigger.type === "spawnSoon")
+      : debuff?.phase === "warn"
       ? this.settings.alertRules.filter((rule) => rule.trigger.type === "debuffWarn")
       : this.settings.alertRules
     const plays = evaluateAlerts(rules, {
@@ -2514,7 +2581,8 @@ export class Host {
       now,
       lastFired: this.alertCooldown,
       masterVolume: this.settings.alertVolume,
-      debuff
+      debuff,
+      spawn
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
@@ -2719,6 +2787,8 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     raceBook: {},
     raidMarks: {},
     fightEdits: { hidden: [], merged: [] },
+    spawnTimers: { timers: [], cleared: [] },
+    spawnBook: emptySpawnBook(),
     raidReset: { day: 2, hour: 7, minute: 0 },
     procRules: [],
     observed: [],
@@ -2761,6 +2831,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     epicDone,
     ...plannerFields(raw),
     raidReset: sanitizeReset(raw.raidReset),
+    spawnBook: readSpawnBook(raw.spawnBook),
     procRules: Array.isArray(raw.procRules) ? raw.procRules : [],
     observed: Array.isArray(raw.observed) ? raw.observed : [],
     overlays: typeof raw.overlays === "boolean" ? raw.overlays : base.overlays,
@@ -2790,8 +2861,11 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
 
 function savedRules(raw: Partial<Persisted>): AlertRule[] | null {
   const rules = sanitizeRules(raw.alertRules)
-  if (!rules || (typeof raw.starterSet === "number" && raw.starterSet >= STARTER_SET)) return rules
-  return applyRuleImport(rules, debuffStarterRules())
+  const have = typeof raw.starterSet === "number" ? raw.starterSet : 1
+  if (!rules) return rules
+  // Only sets this file has not seen, so a starter rule you deleted stays deleted.
+  const fresh = [...(have < 2 ? debuffStarterRules() : []), ...(have < 3 ? spawnStarterRules() : [])]
+  return applyRuleImport(rules, fresh)
 }
 
 function readCharacters(value: unknown): Record<string, CharacterState> {
@@ -2841,6 +2915,7 @@ function adoptSavedCharacter(settings: Persisted) {
     raceBook: settings.raceBook,
     raidMarks: settings.raidMarks,
     fightEdits: settings.fightEdits,
+    spawnTimers: settings.spawnTimers,
     procRules: settings.procRules,
     observed: settings.observed
   })

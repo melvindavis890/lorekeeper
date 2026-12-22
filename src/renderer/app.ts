@@ -53,6 +53,7 @@ import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, week
 import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
 import { compareView } from "./compareView"
+import { spawnView } from "./spawnView"
 import { copyButton } from "./clipboard"
 import { discordParse } from "../shared/compare"
 import { MERGED_ID } from "../shared/fightEdits"
@@ -617,6 +618,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     progress: (row) => progressionView(row, render),
     farm: (row) => farmView(row, send),
     compare: (row) => compareView(row, send, render),
+    spawns: (row) => spawnView(row, send, render),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

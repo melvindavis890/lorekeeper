@@ -60,10 +60,10 @@ function custom(partial: Partial<AlertRule> & Pick<AlertRule, "id" | "trigger">)
 }
 
 describe("starter rules", () => {
-  it("leaves every rule off except charm break and death", () => {
+  it("leaves every rule off except charm break, death, mez, and respawns", () => {
     const on = starterRules().filter((rule) => rule.enabled).map((rule) => rule.id)
-    expect(on).toEqual(["starter-charm-break", "starter-you-died", "starter-mez-break", "starter-mez-warn"])
-    expect(starterRules()).toHaveLength(12)
+    expect(on).toEqual(["starter-charm-break", "starter-you-died", "starter-mez-break", "starter-mez-warn", "starter-spawn-soon"])
+    expect(starterRules()).toHaveLength(13)
   })
 })
 

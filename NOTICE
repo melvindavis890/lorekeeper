@@ -22,6 +22,7 @@ Wiki-derived files in data/:
 - key_quests.json
 - races.json
 - debuffs.json
+- respawns.json
 
 raid_targets.json, sky_tests.json, aa.json, and item_uses.json were prepared on 16 December 2026 from the EverQuest Legends Wiki. Gaps are recorded in each file's meta. Nothing in those files was filled in where the wiki was silent.
 

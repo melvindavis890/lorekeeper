@@ -4,6 +4,7 @@ import type { ProcRule } from "./fold"
 import type { RaidMark } from "./lockouts"
 import type { QuestProgress } from "./quests"
 import type { RaceBook } from "./races"
+import { readSpawnSaved, type SpawnSaved } from "./spawns"
 import { readFightEdits, type FightEdits } from "./fightEdits"
 import { cloneBuilds, cloneChase, readBuilds, readChase } from "./exaltations"
 import { readMarks } from "./lockouts"
@@ -30,6 +31,7 @@ export interface CharacterState {
   raceBook: RaceBook
   raidMarks: Record<string, RaidMark[]>
   fightEdits: FightEdits
+  spawnTimers: SpawnSaved
 }
 
 export function characterKey(character: string, server: string | null): string {
@@ -55,7 +57,8 @@ export function defaultCharacter(): CharacterState {
     questProgress: readQuestProgress(null),
     raceBook: {},
     raidMarks: {},
-    fightEdits: { hidden: [], merged: [] }
+    fightEdits: { hidden: [], merged: [] },
+    spawnTimers: { timers: [], cleared: [] }
   }
 }
 
@@ -86,11 +89,12 @@ export function cloneCharacter(state: CharacterState): CharacterState {
     questProgress: cloneQuestProgress(state.questProgress),
     raceBook: cloneRaceBook(state.raceBook),
     raidMarks: readMarks(state.raidMarks),
-    fightEdits: readFightEdits(state.fightEdits)
+    fightEdits: readFightEdits(state.fightEdits),
+    spawnTimers: readSpawnSaved(state.spawnTimers)
   }
 }
 
-export function plannerFields(value: unknown): Pick<CharacterState, "epicHoldOff" | "exaltBuilds" | "exaltBuild" | "exaltDismissed" | "exaltExtras" | "questProgress" | "raceBook" | "raidMarks" | "fightEdits"> {
+export function plannerFields(value: unknown): Pick<CharacterState, "epicHoldOff" | "exaltBuilds" | "exaltBuild" | "exaltDismissed" | "exaltExtras" | "questProgress" | "raceBook" | "raidMarks" | "fightEdits" | "spawnTimers"> {
   const record = value && typeof value === "object" ? value as Partial<CharacterState> : {}
   const filled = cloneCharacter({
     ...defaultCharacter(),
@@ -102,7 +106,8 @@ export function plannerFields(value: unknown): Pick<CharacterState, "epicHoldOff
     questProgress: readQuestProgress(record.questProgress),
     raceBook: readRaceBook(record.raceBook),
     raidMarks: readMarks(record.raidMarks),
-    fightEdits: readFightEdits(record.fightEdits)
+    fightEdits: readFightEdits(record.fightEdits),
+    spawnTimers: readSpawnSaved(record.spawnTimers)
   })
   return {
     epicHoldOff: filled.epicHoldOff,
@@ -113,6 +118,7 @@ export function plannerFields(value: unknown): Pick<CharacterState, "epicHoldOff
     questProgress: filled.questProgress,
     raceBook: filled.raceBook,
     raidMarks: filled.raidMarks,
-    fightEdits: filled.fightEdits
+    fightEdits: filled.fightEdits,
+    spawnTimers: filled.spawnTimers
   }
 }

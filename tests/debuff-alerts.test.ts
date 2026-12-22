@@ -112,7 +112,7 @@ describe("debuff timers in the app", () => {
     const mine = { ...starterRules()[0], id: "mine", name: "Mine" }
     const { host } = await boot(line("You have entered The Field of Bone."), { alertRules: [mine] })
     const ids = () => host.snapshot().alertRules.map((row) => row.id)
-    expect(ids()).toEqual(["mine", "starter-mez-break", "starter-mez-warn", "starter-root-break", "starter-slow-warn"])
+    expect(ids()).toEqual(["mine", "starter-mez-break", "starter-mez-warn", "starter-root-break", "starter-slow-warn", "starter-spawn-soon"])
     await host.command({ type: "delete-alert", id: "starter-mez-break" })
     host.flushSettings()
     const saved = JSON.parse(readFileSync(path.join(dir, "user", "settings.json"), "utf8"))
