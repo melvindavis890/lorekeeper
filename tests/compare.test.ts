@@ -54,7 +54,7 @@ describe("a parse", () => {
 
   it("counts a DoT that is cast again after it ran out", () => {
     const later = ["20:00:50", "20:00:56"].map((at) => `[Mon Dec 21 ${at} 2026] A scaled wolf has taken 30 damage from your Venom Bolt.`)
-    const session = play([TEXT.split("\n").slice(0, 12).join("\n"), ...later].join("\n"))
+    const session = play([TEXT.split(/\r?\n/).slice(0, 12).join("\n"), ...later].join("\n"))
     expect(session.detail("session").abilities.find((row) => row.name === "Venom Bolt")?.lands).toBe(2)
   })
 
