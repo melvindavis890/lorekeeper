@@ -874,3 +874,15 @@ th .th-btn {
 .debuff-kind { flex: 0 0 48px; font-size: 11px; color: var(--muted); }
 .debuff-mez, .debuff-root { color: var(--ink); font-weight: 600; }
 .overlay-split { margin-top: 14px; }
+
+/* Compare, and the fight list tools */
+.fight-tools { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.fight-tools .row { flex-wrap: wrap; gap: 6px; }
+.fight.picking[aria-pressed="true"] { outline: 2px solid var(--copper); outline-offset: -2px; }
+.compare-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+.compare-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.compare-table { table-layout: fixed; }
+.compare-table th:first-child { width: 34%; }
+.compare-table td, .compare-table th { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.change-better { color: var(--good); }
+.change-worse { color: var(--bad); }

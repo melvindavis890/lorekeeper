@@ -38,6 +38,8 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     zoneDetail: thinDetail(full.zoneDetail),
     epics: { credit: "", note: null, classes: [] },
     progression: emptyProgression(),
-    farm: emptyFarmView()
+    farm: emptyFarmView(),
+    fights: [],
+    compare: { a: null, b: null, options: [], sideA: null, sideB: null }
   }
 }

@@ -65,6 +65,8 @@ export interface AbilityRow {
   resists: number
   /** Damage from a damage-shield line (non-melee thorns, flames, frost, and the like). */
   shield: number
+  /** Times it landed. A run of DoT ticks on one mob is one landing. */
+  lands: number
 }
 
 export interface TimelineMark {
@@ -120,6 +122,8 @@ export function listedFight(fight: FightSummary): boolean {
 
 export interface FightSummary {
   id: number
+  /** The same after a restart: when the fight opened, and on what. Merges and deletes are saved under it. */
+  key: string
   label: string
   zone: string
   kunark: boolean
@@ -145,6 +149,8 @@ export interface ProcHit {
   amount: number
   crit: boolean
   kind: "damage" | "heal" | "resist" | "line"
+  /** A damage or heal over time tick. Later ticks of one landing are not new fires. */
+  tick?: boolean
 }
 
 export interface ProcRow {
@@ -159,6 +165,8 @@ export interface ProcRow {
   count: number
   /** Damage or heal lines that landed. */
   hits: number
+  /** Times it went off, landed or resisted. A run of DoT ticks is one, and lines with no number are left out. */
+  fires: number
   /** "Target resisted your …" lines for this proc. Only your own spells use that wording, so pet rows stay at zero. */
   resists: number
   crits: number
@@ -191,6 +199,16 @@ export interface LootRow {
   sessionStart: number
 }
 
+/** Your damage and your pets', split by where it came from. */
+export interface DamageLanes {
+  melee: number
+  /** Spells and DoTs you cast. Procs are taken out. */
+  spells: number
+  procs: number
+  shields: number
+  other: number
+}
+
 export interface Detail {
   scope: "fight" | "session" | "zone"
   label: string
@@ -216,6 +234,13 @@ export interface Detail {
   shield: number
   marks: TimelineMark[]
   lines: FightLine[]
+  lanes: DamageLanes
+  procFires: number
+  /** Your damage spells that landed or were resisted. A slow or a mez has no landing line, so it is left out. */
+  spellLands: number
+  spellResists: number
+  /** Fights in this view, and how many still have their lines. Older ones keep totals only. */
+  coverage: { fights: number; detailed: number; duration: number }
 }
 
 interface Bucket {
@@ -228,6 +253,7 @@ interface Bucket {
   min: number
   resists: number
   shield: number
+  lands: number
   lane: string
 }
 
@@ -251,6 +277,13 @@ interface TargetInfo {
 }
 
 class Tally {
+  id = 0
+  zone: ZoneHit | null = null
+  opener = ""
+  procDamage = 0
+  procFires = 0
+  /** Last tick or hit per ability and target, to tell a new landing from the next tick. */
+  private landed = new Map<string, number>()
   actors = new Map<string, Actor>()
   incoming = new Map<string, Actor>()
   procs = new Map<string, ProcRow>()
@@ -271,7 +304,19 @@ class Tally {
     if (!this.start) this.start = t
     this.end = t
   }
+
+  /** A direct hit is always a landing. A tick is one only when the last was too long ago to be the same DoT. */
+  landing(key: string, t: number, tick: boolean): boolean {
+    const last = this.landed.get(key)
+    this.landed.set(key, t)
+    return !tick || last === undefined || t - last > TICK_RUN_MS
+  }
 }
+
+/** Ticks come every 6 seconds. The slack covers a late line. */
+const TICK_RUN_MS = 9000
+/** Pruned fights keep a negative id that still points back at the live one. */
+const PRUNED_ID = 10_000_000
 
 const QUIET_MS = 12000
 const PET_LOOKBACK_MS = 5000
@@ -343,6 +388,8 @@ export class Session {
   private fights: Tally[] = []
   private fight: Tally | null = null
   private fightId = 0
+  /** Combat time of fights whose lines were dropped but whose hits are still in the session tables. */
+  private prunedMs = 0
   private pendingXp: { pct: number; t: number } | null = null
   private recentEvents: { t: number; ev: LogEvent; inFight: boolean }[] = []
   private recentStart = 0
@@ -440,7 +487,7 @@ export class Session {
     this.bumpRevision()
     const base = this.prefixFights.length
     const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
-    this.prefixFights = [...this.prefixFights, ...older]
+    this.prefixFights = [...older, ...this.prefixFights]
     this.extraDamage += slice.damage
     this.extraHealing += slice.healing
     this.extraIncoming += slice.incoming
@@ -809,15 +856,70 @@ export class Session {
   }
 
   fightSummaries(): FightSummary[] {
-    const live = this.fights.map((f, i) => this.summarize(f, i + 1))
+    const live = this.fights.map((f) => this.summarize(f, f.id))
     return this.prefixFights.length ? [...this.prefixFights, ...live] : live
   }
 
   /** The fight that is still open, if the last hit has not gone quiet. */
   openFightId(): number | null {
     if (!this.fight) return null
-    const idx = this.fights.indexOf(this.fight)
-    return idx < 0 ? null : idx + 1
+    return this.fight.id || null
+  }
+
+  /** The id a fight has now. Its lines may have been dropped since the id was handed out. */
+  resolveId(id: number): number {
+    if (id <= 0 || this.fights.some((fight) => fight.id === id)) return id
+    const pruned = -(PRUNED_ID + id)
+    return this.prefixFights.some((fight) => fight.id === pruned) ? pruned : id
+  }
+
+  /** Several fights as one. The clock is their combat time added up, so the gaps between them do not count. */
+  detailOf(ids: readonly number[], label: string, lean = false): Detail {
+    const tallies: Tally[] = []
+    const older: FightSummary[] = []
+    for (const id of new Set(ids.map((row) => this.resolveId(row)))) {
+      const live = this.fights.find((fight) => fight.id === id)
+      const past = live ? null : this.prefixFights.find((fight) => fight.id === id)
+      if (live) tallies.push(live)
+      else if (past) older.push(past)
+    }
+    const spans = tallies.map((tally) => Math.max(1000, tally.end - tally.start))
+    const detailed = spans.reduce((sum, ms) => sum + ms, 0)
+    const detail = this.toDetail(joinTallies(tallies, lean), "fight", label)
+    detail.duration = Math.max(1000, detailed + older.reduce((sum, fight) => sum + fight.duration, 0))
+    for (const fight of older) {
+      detail.damage += fight.damage
+      detail.healing += fight.healing
+      detail.incoming += fight.incoming
+      detail.kills += fight.kills
+    }
+    detail.dps = detail.damage / (detail.duration / 1000)
+    detail.coverage = { fights: tallies.length + older.length, detailed: tallies.length, duration: detailed }
+    for (const proc of detail.procs) proc.ppm = detailed > 0 ? proc.count / (detailed / 60000) : 0
+    const zones = [...new Set([...tallies.map((tally) => (tally.zone ? zoneLabel(tally.zone) : "Unknown zone")), ...older.map((fight) => fight.zone)])]
+    if (zones.length) detail.zone = zones.length === 1 ? zones[0] : `${zones.length} zones`
+    return detail
+  }
+
+  /** The whole log with some fights taken out of every total. Highest hits stay as they were. */
+  sessionWithout(ids: readonly number[]): Detail {
+    const gone = new Set(ids.map((id) => this.resolveId(id)))
+    const cut = this.fights.filter((fight) => gone.has(fight.id))
+    const older = this.prefixFights.filter((fight) => gone.has(fight.id))
+    const tally = joinTallies([this.session], true)
+    for (const fight of cut) takeOut(tally, fight)
+    const detail = this.toDetail(tally, "session", "Whole log")
+    for (const fight of older) {
+      detail.damage = Math.max(0, detail.damage - fight.damage)
+      detail.healing = Math.max(0, detail.healing - fight.healing)
+      detail.incoming = Math.max(0, detail.incoming - fight.incoming)
+      detail.kills = Math.max(0, detail.kills - fight.kills)
+    }
+    detail.dps = detail.damage / (detail.duration / 1000)
+    detail.coverage.fights -= cut.length + older.length
+    detail.coverage.detailed -= cut.length
+    detail.coverage.duration -= cut.reduce((sum, fight) => sum + Math.max(1000, fight.end - fight.start), 0)
+    return detail
   }
 
   detail(id: number | "session" | "zone"): Detail {
@@ -831,7 +933,8 @@ export class Session {
       if (older) return detailFromSummary(older)
       return this.toDetail(this.session, "session", "Whole log")
     }
-    const fight = this.fights[id - 1]
+    const fight = this.fights.find((row) => row.id === id)
+    if (!fight && this.resolveId(id) !== id) return this.detail(this.resolveId(id))
     if (!fight) return this.toDetail(this.session, "session", "Whole log")
     return this.toDetail(fight, "fight", this.summarize(fight, id).label)
   }
@@ -1127,7 +1230,9 @@ export class Session {
       const old = this.fights[0]
       if (!old || old === this.fight) break
       this.fights.shift()
-      this.prefixFights.push(this.summarize(old, -(this.prefixFights.length + 1)))
+      const summary = this.summarize(old, -(PRUNED_ID + old.id))
+      this.prunedMs += summary.duration
+      this.prefixFights.push(summary)
       if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
     }
   }
@@ -1144,8 +1249,10 @@ export class Session {
     if (!this.fight) {
       this.fight = new Tally()
       this.fight.start = t
+      this.fight.id = ++this.fightId
+      this.fight.zone = this.zone
+      this.fight.opener = target ? keyOf(target) : ""
       this.fights.push(this.fight)
-      this.fightId++
     }
     return this.fight
   }
@@ -1168,7 +1275,7 @@ export class Session {
   private ability(actor: Actor, name: string, lane: string): Bucket {
     let row = actor.abilities.get(name)
     if (!row) {
-      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, min: 0, resists: 0, shield: 0, lane }
+      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, min: 0, resists: 0, shield: 0, lands: 0, lane }
       actor.abilities.set(name, row)
     }
     return row
@@ -1229,6 +1336,7 @@ export class Session {
     ab.damage += ev.amount
     if (ab.hits === 0 || ev.amount < ab.min) ab.min = ev.amount
     ab.hits++
+    if (tally.landing(`${actor.name}|${ev.ability}|${keyOf(ev.target)}`, ev.t, ev.lane === "dot")) ab.lands++
     if (ev.crit) ab.crits++
     ab.max = Math.max(ab.max, ev.amount)
     if (friendly && shieldHit(ev.lane, ev.ability)) {
@@ -1402,7 +1510,7 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "damage" }
+    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "damage", tick: ev.lane === "dot" }
     this.addBoth(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred, this.fireFrom(ev.source, yours, hit))
   }
 
@@ -1420,7 +1528,7 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "A heal with no cast of this name."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "heal" }
+    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "heal", tick: ev.overTime }
     this.addBoth(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred, this.fireFrom(ev.source, fromYou, hit))
   }
 
@@ -1476,16 +1584,7 @@ export class Session {
       this.session.procs.set(key, copyProc(row))
       return
     }
-    existing.count += row.count
-    existing.hits += row.hits
-    existing.resists += row.resists
-    existing.crits += row.crits
-    existing.max = Math.max(existing.max, row.max)
-    existing.damage += row.damage
-    existing.healing += row.healing
-    // Older history comes first in time, so its hits go before the newer ones.
-    existing.recent = [...row.recent, ...existing.recent].slice(-PROC_RECENT_CAP)
-    for (const rank of row.ranks) if (!existing.ranks.includes(rank)) existing.ranks.push(rank)
+    addProcRow(existing, row, true)
   }
 
   private addProc(
@@ -1508,6 +1607,7 @@ export class Session {
         owner: fire.owner,
         ownerKind: fire.ownerKind,
         hits: 0,
+        fires: 0,
         resists: 0,
         crits: 0,
         max: 0,
@@ -1531,6 +1631,11 @@ export class Session {
     if (rank && !row.ranks.includes(rank)) row.ranks.push(rank)
     row.count++
     const { hit } = fire
+    if (hit.kind === "resist" || (hit.kind !== "line" && tally.landing(`proc|${k}|${keyOf(hit.target)}`, hit.t, Boolean(hit.tick)))) {
+      row.fires++
+      tally.procFires++
+    }
+    tally.procDamage += damage
     if (hit.kind === "damage" || hit.kind === "heal") {
       row.hits++
       if (hit.crit) row.crits++
@@ -1602,9 +1707,11 @@ export class Session {
     const named = top ? namedMatch(top.name) : null
     const damage = this.playerDamage(tally)
     const duration = Math.max(1000, tally.end - tally.start)
-    const zone = this.zone
+    // The zone it was fought in, not the one you are in now. A fight with no zone line yet takes the next one.
+    const zone = tally.zone ?? this.zone
     return {
       id,
+      key: `${tally.start}|${tally.opener}`,
       label: top?.name || "Combat",
       zone: zone ? zoneLabel(zone) : "Unknown zone",
       kunark: zone?.kunark ?? false,
@@ -1639,7 +1746,8 @@ export class Session {
       .sort((a, b) => b.playerDamage - a.playerDamage)
       .slice(0, 8)
       .map((t) => ({ name: t.name, damage: t.playerDamage, named: namedMatch(t.name)?.name ?? null }))
-    const zone = this.zone
+    const zone = tally.zone ?? this.zone
+    const fightMs = scope === "session" ? this.fights.reduce((sum, row) => sum + Math.max(1000, row.end - row.start), this.prunedMs) : duration
     const seconds = [...tally.timeline.entries()].sort((a, b) => a[0] - b[0])
     const timeline = seconds.slice(-90).map(([sec, dmg]) => ({ t: sec * 1000, dps: dmg }))
     return {
@@ -1665,8 +1773,46 @@ export class Session {
       timeline,
       shield: tally.shield,
       marks: tally === this.session ? [] : tally.marks.slice(),
-      lines: tally.lines.slice()
+      lines: tally.lines.slice(),
+      lanes: this.lanesOf(tally),
+      procFires: tally.procFires,
+      ...this.spellAttempts(tally),
+      coverage: scope === "session"
+        ? { fights: this.fights.length + this.prefixFights.length, detailed: this.fightId, duration: fightMs }
+        : { fights: 1, detailed: 1, duration: fightMs }
     }
+  }
+
+  private lanesOf(tally: Tally): DamageLanes {
+    const lanes: DamageLanes = { melee: 0, spells: 0, procs: tally.procDamage, shields: 0, other: 0 }
+    for (const actor of tally.actors.values()) {
+      if (!this.yours(actor)) continue
+      for (const ability of actor.abilities.values()) {
+        const rest = ability.damage - ability.shield
+        lanes.shields += ability.shield
+        if (ability.lane === "melee") lanes.melee += rest
+        else if (ability.lane === "spell" || ability.lane === "dot") lanes.spells += rest
+        else lanes.other += rest
+      }
+    }
+    lanes.spells = Math.max(0, lanes.spells - lanes.procs)
+    return lanes
+  }
+
+  private spellAttempts(tally: Tally): { spellLands: number; spellResists: number } {
+    let spellLands = 0
+    let spellResists = 0
+    for (const actor of tally.actors.values()) {
+      if (!this.isYou(actor.name)) continue
+      const known = this.session.actors.get(keyOf(actor.name))
+      for (const [name, ability] of actor.abilities) {
+        if (ability.lane !== "spell" && ability.lane !== "dot") continue
+        if (!(known?.abilities.get(name)?.damage ?? ability.damage)) continue
+        spellLands += ability.lands
+        spellResists += ability.resists
+      }
+    }
+    return { spellLands, spellResists }
   }
 
   private presentActors(tally: Tally): ActorRow[] {
@@ -1807,8 +1953,145 @@ function detailFromSummary(fight: FightSummary): Detail {
     timeline: [],
     shield: 0,
     marks: [],
-    lines: []
+    lines: [],
+    lanes: { melee: 0, spells: 0, procs: 0, shields: 0, other: 0 },
+    procFires: 0,
+    spellLands: 0,
+    spellResists: 0,
+    coverage: { fights: 1, detailed: 0, duration: 0 }
   }
+}
+
+/** Add fights together. `lean` skips the marks and lines, which only the timeline and event log read. */
+function joinTallies(list: readonly Tally[], lean: boolean): Tally {
+  const out = new Tally()
+  const ordered = [...list].sort((a, b) => a.start - b.start)
+  for (const tally of ordered) {
+    if (!out.start || tally.start < out.start) out.start = tally.start
+    out.end = Math.max(out.end, tally.end)
+    out.zone ??= tally.zone
+    out.overheal += tally.overheal
+    out.absorbs += tally.absorbs
+    out.xpPct += tally.xpPct
+    out.kills += tally.kills
+    out.shield += tally.shield
+    out.procDamage += tally.procDamage
+    out.procFires += tally.procFires
+    joinActors(out.actors, tally.actors)
+    joinActors(out.incoming, tally.incoming)
+    for (const [key, row] of tally.procs) {
+      const have = out.procs.get(key)
+      if (have) addProcRow(have, row, false)
+      else out.procs.set(key, copyProc(row))
+    }
+    for (const [key, target] of tally.targets) {
+      const have = out.targets.get(key)
+      if (have) have.playerDamage += target.playerDamage
+      else out.targets.set(key, { ...target })
+    }
+    for (const [sec, damage] of tally.timeline) out.timeline.set(sec, (out.timeline.get(sec) || 0) + damage)
+    out.recent = [...out.recent, ...tally.recent].slice(-MAX_RECENT)
+    if (!lean) {
+      out.marks = out.marks.concat(tally.marks)
+      out.lines = out.lines.concat(tally.lines)
+    }
+  }
+  if (out.marks.length > 20000) out.marks = out.marks.slice(-20000)
+  if (out.lines.length > 12000) out.lines = out.lines.slice(-12000)
+  return out
+}
+
+function joinActors(into: Map<string, Actor>, from: Map<string, Actor>) {
+  for (const [key, row] of from) {
+    let actor = into.get(key)
+    if (!actor) {
+      actor = { ...row, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, abilities: new Map() }
+      into.set(key, actor)
+    }
+    actor.damage += row.damage
+    actor.healing += row.healing
+    actor.hits += row.hits
+    actor.crits += row.crits
+    actor.misses += row.misses
+    actor.pet ||= row.pet
+    actor.sided ||= row.sided
+    for (const [name, add] of row.abilities) {
+      const have = actor.abilities.get(name)
+      if (!have) {
+        actor.abilities.set(name, { ...add })
+        continue
+      }
+      if (add.hits > 0) have.min = have.hits > 0 ? Math.min(have.min, add.min) : add.min
+      have.max = Math.max(have.max, add.max)
+      have.damage += add.damage
+      have.healing += add.healing
+      have.hits += add.hits
+      have.crits += add.crits
+      have.misses += add.misses
+      have.resists += add.resists
+      have.shield += add.shield
+      have.lands += add.lands
+    }
+  }
+}
+
+function takeOut(from: Tally, fight: Tally) {
+  const less = (a: number, b: number) => Math.max(0, a - b)
+  from.overheal = less(from.overheal, fight.overheal)
+  from.absorbs = less(from.absorbs, fight.absorbs)
+  from.kills = less(from.kills, fight.kills)
+  from.shield = less(from.shield, fight.shield)
+  from.procDamage = less(from.procDamage, fight.procDamage)
+  from.procFires = less(from.procFires, fight.procFires)
+  takeOutActors(from.actors, fight.actors)
+  takeOutActors(from.incoming, fight.incoming)
+  for (const [key, row] of fight.procs) {
+    const have = from.procs.get(key)
+    if (!have) continue
+    for (const field of ["count", "hits", "fires", "resists", "crits", "damage", "healing"] as const) have[field] = less(have[field], row[field])
+    if (!have.count && !have.resists) from.procs.delete(key)
+  }
+  for (const [key, target] of fight.targets) {
+    const have = from.targets.get(key)
+    if (!have) continue
+    have.playerDamage = less(have.playerDamage, target.playerDamage)
+    if (!have.playerDamage) from.targets.delete(key)
+  }
+  for (const [sec, damage] of fight.timeline) {
+    const rest = less(from.timeline.get(sec) || 0, damage)
+    if (rest) from.timeline.set(sec, rest)
+    else from.timeline.delete(sec)
+  }
+}
+
+function takeOutActors(from: Map<string, Actor>, gone: Map<string, Actor>) {
+  const fields = ["damage", "healing", "hits", "crits", "misses"] as const
+  for (const [key, row] of gone) {
+    const actor = from.get(key)
+    if (!actor) continue
+    for (const field of fields) actor[field] = Math.max(0, actor[field] - row[field])
+    for (const [name, less] of row.abilities) {
+      const have = actor.abilities.get(name)
+      if (!have) continue
+      for (const field of [...fields, "resists", "shield", "lands"] as const) have[field] = Math.max(0, have[field] - less[field])
+      if (!have.hits && !have.misses && !have.resists && !have.healing && !have.damage) actor.abilities.delete(name)
+    }
+    if (!actor.abilities.size && !actor.damage && !actor.healing && !actor.misses) from.delete(key)
+  }
+}
+
+/** `older` rows come first in time, so their recent hits go in front. */
+function addProcRow(existing: ProcRow, row: ProcRow, older: boolean) {
+  existing.count += row.count
+  existing.hits += row.hits
+  existing.fires += row.fires
+  existing.resists += row.resists
+  existing.crits += row.crits
+  existing.max = Math.max(existing.max, row.max)
+  existing.damage += row.damage
+  existing.healing += row.healing
+  existing.recent = (older ? [...row.recent, ...existing.recent] : [...existing.recent, ...row.recent]).slice(-PROC_RECENT_CAP)
+  for (const rank of row.ranks) if (!existing.ranks.includes(rank)) existing.ranks.push(rank)
 }
 
 function sameNameProc(

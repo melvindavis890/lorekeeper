@@ -1,9 +1,11 @@
 import type { LevelPoint } from "./aa"
 import type { LiveBuff } from "./buffprocs"
-import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
+import type { Detail, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
 import type { ItemNote } from "./itemUses"
+import type { CompareState } from "./compare"
+import type { FightRow } from "./fightEdits"
 import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { ProgressionSnapshot } from "./progression"
@@ -156,7 +158,7 @@ export interface Snapshot {
   selected: number | "session"
   meter: Detail
   session: { dps: number; damage: number; healing: number; duration: number; kills: number; xpPct: number }
-  fights: FightSummary[]
+  fights: FightRow[]
   fightCount: number
   logProcs: ProcRow[]
   buffs: BuffView[]
@@ -257,6 +259,9 @@ export interface Snapshot {
   farm: FarmView
   /** Your debuffs still running, one entry per mob name. The next to run out is first. */
   debuffs: DebuffTargetView[]
+  /** How many fights you deleted from this log's list. */
+  hiddenFights: number
+  compare: CompareState
 }
 
 export type Command =
@@ -330,6 +335,11 @@ export type Command =
   | { type: "overlay-opacity"; opacity: number }
   | { type: "reset-overlays" }
   | { type: "set-epic-scope"; scope: "mine" | "all" }
+  | { type: "merge-fights"; ids: number[] }
+  | { type: "split-fight"; id: number }
+  | { type: "delete-fights"; ids: number[] }
+  | { type: "restore-fights" }
+  | { type: "set-compare"; a: string | null; b: string | null }
 
 export interface ProcRuleInput {
   name: string

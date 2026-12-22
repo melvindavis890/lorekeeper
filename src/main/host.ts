@@ -16,7 +16,7 @@ import { aaMetaFromJson, aaSeries, aaTemplatesFromJson, configureAaTemplates, le
 import { characterKey, cloneCharacter, defaultCharacter, plannerFields, type CharacterState } from "../shared/characterState"
 import { EPIC_CREDIT, epicBundleRevision, guidesFromRefresh, guidesPreferRefresh, mergeWikiRefresh, parseWikiChecklist, prefixEpicNote, progressWithLoot, type EpicGuide } from "../shared/epics"
 import { charmBreakFromWorn, onCharmBreak } from "../shared/charm"
-import { Session, combatFight, formatCoin, listedFight, type ProcRule } from "../shared/fold"
+import { PLAY_GAP_MS, Session, combatFight, formatCoin, listedFight, type Detail, type ProcRule } from "../shared/fold"
 import { classifyBerserk } from "../shared/berserk"
 import { detectClasses, resolveClasses } from "../shared/classes"
 import { alignLogCut, historyCutoff, scanLogPrefix, type HistoryMode } from "../shared/history"
@@ -31,6 +31,8 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
+import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
@@ -126,6 +128,7 @@ interface Persisted {
   questProgress: CharacterState["questProgress"]
   raceBook: CharacterState["raceBook"]
   raidMarks: Record<string, RaidMark[]>
+  fightEdits: FightEdits
   raidReset: WeeklyReset
   procRules: ProcRule[]
   observed: ObservedDuration[]
@@ -267,6 +270,8 @@ export class Host {
   private questCache: { key: string; value: Snapshot["quests"] } | null = null
   private keyCache: { key: string; value: Snapshot["kunarkKeys"] } | null = null
   private summaryCache: { rev: number; value: ReturnType<Session["fightSummaries"]> } | null = null
+  private rowCache: { rev: number; edits: FightEdits; value: { rows: FightRow[]; hidden: ReturnType<typeof hiddenFights> } } | null = null
+  private comparePick: { a: string | null; b: string | null } = { a: null, b: null }
   private detailCache = new Map<string, { rev: number; value: ReturnType<Session["detail"]> }>()
   private lastSnap: Snapshot | null = null
   private reads = new ReadGeneration()
@@ -426,9 +431,13 @@ export class Host {
   snapshot(): Snapshot {
     const now = this.clock()
     const summaries = this.fightSummaries()
-    const listed = summaries.filter(listedFight)
-    const open = this.session.openFightId()
-    const openListed = open != null && listed.some((fight) => fight.id === open)
+    const { rows, hidden } = this.fightRows()
+    const listed = rows.filter(listedFight)
+    const openId = this.session.openFightId()
+    // A combined row stands in for the open fight when it is one of its parts.
+    const open = openId == null ? null : listed.find((fight) => fight.parts.includes(openId))?.id ?? null
+    const openListed = open != null
+    if (typeof this.pin === "number") this.pin = this.session.resolveId(this.pin)
     let selected: number | "session" = "session"
     if (this.pin === "session") selected = "session"
     else if (typeof this.pin === "number" && listed.some((fight) => fight.id === this.pin)) selected = this.pin
@@ -436,9 +445,10 @@ export class Host {
     else if (listed.length) selected = listed[listed.length - 1].id
     const meterRaw = this.cachedDetail(selected)
     const whole = selected === "session" ? meterRaw : this.cachedDetail("session")
-    const activeMs = summaries.filter(combatFight).reduce((sum, fight) => sum + fight.duration, 0)
-    const activeDps = activeMs > 0 ? whole.damage / (activeMs / 1000) : 0
-    const meter = selected === "session" ? { ...meterRaw, dps: activeDps, duration: activeMs, label: "Active combat" } : meterRaw
+    const active = this.activeCombat(whole, summaries, hidden)
+    const activeMs = active.duration
+    const activeDps = active.dps
+    const meter = selected === "session" ? active : meterRaw
     const classes = this.activeClasses()
     const detected = this.detectedClassList()
     const zone = this.session.zone
@@ -520,10 +530,10 @@ export class Host {
       meter,
       session: {
         dps: activeDps,
-        damage: whole.damage,
-        healing: whole.healing,
+        damage: active.damage,
+        healing: active.healing,
         duration: activeMs,
-        kills: whole.kills,
+        kills: active.kills,
         xpPct: whole.xpPct
       },
       fights: listed.slice(-40).reverse(),
@@ -584,7 +594,9 @@ export class Host {
         inventoryRevision: this.inventoryRevision
       }),
       farm: this.farm.view(),
-      debuffs: this.debuffs.view(now, this.settings.buffWarnSec)
+      debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
+      hiddenFights: hidden.length,
+      compare: this.compareState(listed, active)
     }
     this.lastSnap = snap
     return snap
@@ -916,6 +928,22 @@ export class Host {
         if (cmd.scope === "mine" || cmd.scope === "all") this.epicScope = cmd.scope
         persist = false
         break
+      case "merge-fights":
+        this.settings.fightEdits = mergeFights(this.settings.fightEdits, this.pickRows(cmd.ids), this.fightSummaries())
+        break
+      case "split-fight":
+        this.settings.fightEdits = splitFight(this.settings.fightEdits, cmd.id)
+        break
+      case "delete-fights":
+        this.settings.fightEdits = deleteFights(this.settings.fightEdits, this.pickRows(cmd.ids), this.fightSummaries())
+        break
+      case "restore-fights":
+        this.settings.fightEdits = restoreFights(this.settings.fightEdits)
+        break
+      case "set-compare":
+        this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
+        persist = false
+        break
       default:
         break
     }
@@ -1163,6 +1191,7 @@ export class Host {
     this.castCounts = new Map()
     this.berserk = null
     this.pin = null
+    this.comparePick = { a: null, b: null }
     this.armWatch()
     this.loadSideFiles()
   }
@@ -1939,12 +1968,74 @@ export class Host {
     return value
   }
 
-  private cachedDetail(id: number | "session" | "zone") {
+  private fightRows() {
     const rev = this.session.revision
-    const key = String(id)
+    const edits = this.settings.fightEdits
+    if (this.rowCache?.rev === rev && this.rowCache.edits === edits) return this.rowCache.value
+    const all = this.fightSummaries()
+    const value = { rows: applyFightEdits(all, edits), hidden: hiddenFights(all, edits) }
+    this.rowCache = { rev, edits, value }
+    return value
+  }
+
+  private pickRows(ids: readonly number[]): FightRow[] {
+    const wanted = new Set((Array.isArray(ids) ? ids : []).map((id) => this.session.resolveId(Number(id))))
+    return this.fightRows().rows.filter((row) => wanted.has(row.id))
+  }
+
+  /** The whole log over combat time only. Deleted fights come out of the totals and the clock. */
+  private activeCombat(session: Detail, summaries: ReturnType<Session["fightSummaries"]>, hidden: ReturnType<typeof hiddenFights>): Detail {
+    const gone = new Set(hidden.map((fight) => fight.id))
+    const whole = gone.size ? this.rememberDetail(`without:${[...gone].join(",")}`, () => this.session.sessionWithout([...gone])) : session
+    const duration = summaries.filter((fight) => combatFight(fight) && !gone.has(fight.id)).reduce((sum, fight) => sum + fight.duration, 0)
+    return { ...whole, dps: duration > 0 ? whole.damage / (duration / 1000) : 0, duration, label: "Active combat" }
+  }
+
+  private compareState(listed: FightRow[], active: Detail): CompareState {
+    const recent = listed.slice(-40).reverse()
+    const plays = playSessions(listed, PLAY_GAP_MS).slice(0, 12)
+    const options: CompareOption[] = [
+      { id: "session", label: "Active combat, whole log", group: "whole" },
+      ...plays.map((play) => ({ id: `play:${play.start}`, label: `${stamp(play.start)}, ${play.rows.length} ${play.rows.length === 1 ? "fight" : "fights"}`, group: "play" as const })),
+      ...recent.map((fight) => ({ id: `fight:${fight.key}`, label: `${fight.named || fight.label}, ${stamp(fight.start).slice(11)}, ${Math.round(fight.dps).toLocaleString("en-US")} DPS`, group: "fight" as const }))
+    ]
+    const side = (pick: string | null): ParseStats | null => {
+      if (!pick) return null
+      if (pick === "session") return parseStats(pick, "Active combat, whole log", active)
+      const play = pick.startsWith("play:") ? plays.find((row) => `play:${row.start}` === pick) : null
+      if (play) return parseStats(pick, `Play session ${stamp(play.start)}`, this.joinedDetail(play.rows.flatMap((row) => row.parts), "Play session", true))
+      const fight = listed.find((row) => `fight:${row.key}` === pick)
+      if (!fight) return null
+      return parseStats(pick, `${fight.named || fight.label}, ${stamp(fight.start)}`, this.joinedDetail(fight.parts, fight.label, true))
+    }
+    const { a, b } = this.comparePick
+    // A pick that is older than the short list still needs a row in the menu.
+    for (const pick of [a, b]) {
+      if (!pick || options.some((row) => row.id === pick)) continue
+      const fight = listed.find((row) => `fight:${row.key}` === pick)
+      if (fight) options.push({ id: pick, label: `${fight.named || fight.label}, ${stamp(fight.start)}`, group: "fight" })
+    }
+    const sideA = side(a)
+    const sideB = side(b)
+    return { a: sideA ? a : null, b: sideB ? b : null, options, sideA, sideB }
+  }
+
+  private joinedDetail(ids: number[], label: string, lean: boolean): Detail {
+    const key = `${lean ? "lean" : "full"}:${label}:${ids.join(",")}`
+    return this.rememberDetail(key, () => this.session.detailOf(ids, label, lean))
+  }
+
+  private cachedDetail(id: number | "session" | "zone") {
+    const row = typeof id === "number" ? this.fightRows().rows.find((fight) => fight.id === id && fight.parts.length > 1) : null
+    if (row) return this.joinedDetail(row.parts, row.label, false)
+    return this.rememberDetail(String(id), () => this.session.detail(id))
+  }
+
+  private rememberDetail(key: string, make: () => Detail): Detail {
+    const rev = this.session.revision
     const hit = this.detailCache.get(key)
     if (hit && hit.rev === rev) return hit.value
-    const value = this.session.detail(id)
+    const value = make()
     this.detailCache.set(key, { rev, value })
     if (this.detailCache.size > 16) {
       for (const [rowKey, row] of this.detailCache) {
@@ -1963,6 +2054,7 @@ export class Host {
     this.questCache = null
     this.keyCache = null
     this.summaryCache = null
+    this.rowCache = null
     this.detailCache.clear()
     this.lastSnap = null
   }
@@ -2333,6 +2425,7 @@ export class Host {
       questProgress: this.settings.questProgress,
       raceBook: this.settings.raceBook,
       raidMarks: this.settings.raidMarks,
+      fightEdits: this.settings.fightEdits,
       procRules: this.settings.procRules,
       observed: this.book.all()
     })
@@ -2355,6 +2448,7 @@ export class Host {
     this.settings.questProgress = next.questProgress
     this.settings.raceBook = next.raceBook
     this.settings.raidMarks = next.raidMarks
+    this.settings.fightEdits = next.fightEdits
     this.settings.procRules = next.procRules
     this.settings.observed = next.observed
   }
@@ -2624,6 +2718,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     questProgress: plannerFields(null).questProgress,
     raceBook: {},
     raidMarks: {},
+    fightEdits: { hidden: [], merged: [] },
     raidReset: { day: 2, hour: 7, minute: 0 },
     procRules: [],
     observed: [],
@@ -2745,6 +2840,7 @@ function adoptSavedCharacter(settings: Persisted) {
     questProgress: settings.questProgress,
     raceBook: settings.raceBook,
     raidMarks: settings.raidMarks,
+    fightEdits: settings.fightEdits,
     procRules: settings.procRules,
     observed: settings.observed
   })

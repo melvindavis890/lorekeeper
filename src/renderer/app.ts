@@ -52,6 +52,10 @@ import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPend
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
 import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
+import { compareView } from "./compareView"
+import { copyButton } from "./clipboard"
+import { discordParse } from "../shared/compare"
+import { MERGED_ID } from "../shared/fightEdits"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
@@ -61,6 +65,9 @@ let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 const openPetRows = new Set<string>()
 let actorFilter: "all" | "players" = "all"
+/** Fight rows ticked for combine, delete, or compare. Null when the list is not in select mode. */
+let fightPicks: Set<number> | null = null
+let fightPicksLog = ""
 let breakdownScope: "fight" | "zone" = "fight"
 let lineFilter: LineFilter = "all"
 let invQuery = ""
@@ -609,6 +616,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     loot,
     progress: (row) => progressionView(row, render),
     farm: (row) => farmView(row, send),
+    compare: (row) => compareView(row, send, render),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()
@@ -671,20 +679,45 @@ function meter(s: Snapshot): HTMLElement {
   fights.append(el("p", "faint", s.fightCount > s.fights.length ? `Latest ${s.fights.length} of ${s.fightCount}` : `${s.fightCount} fights`))
   if (s.fileLive) fights.append(button(s.live ? "Showing the live fight" : "Back to the live fight", () => send({ type: "select-fight", id: "live" }), "ghost"))
   fights.append(button(s.selected === "session" ? "Showing active combat" : "Active combat", () => send({ type: "select-fight", id: "session" }), "ghost"))
+  if (fightPicksLog !== (s.logPath || "")) {
+    // Another character's fights reuse the same ids.
+    fightPicksLog = s.logPath || ""
+    fightPicks = null
+  }
+  if (s.fights.length || s.hiddenFights) fights.append(fightTools(s))
   for (const fight of s.fights) {
     const b = el("button", "fight") as HTMLButtonElement
     b.type = "button"
-    b.setAttribute("aria-current", s.selected === fight.id ? "true" : "false")
+    b.id = `fight-${fight.id}`
+    if (fightPicks) {
+      const picks = fightPicks
+      b.classList.add("picking")
+      b.setAttribute("aria-pressed", picks.has(fight.id) ? "true" : "false")
+    } else b.setAttribute("aria-current", s.selected === fight.id ? "true" : "false")
     const title = el("b", "", fight.named || fight.label)
     const meta = el("span", "", `${formatNumber(fight.dps)} dps · ${formatDuration(fight.duration)} · ${fight.zone}`)
     b.append(title, meta)
-    b.addEventListener("click", () => send({ type: "select-fight", id: fight.id }))
+    b.addEventListener("click", () => {
+      if (!fightPicks) {
+        send({ type: "select-fight", id: fight.id })
+        return
+      }
+      if (!fightPicks.delete(fight.id)) fightPicks.add(fight.id)
+      render()
+    })
     fights.append(b)
   }
   const hero = el("section", "card")
   const lastId = s.fights[0]?.id
   const kicker = s.live ? "Live fight" : s.selected === "session" ? "Active combat" : s.selected === lastId ? "Last fight" : "Selected fight"
-  hero.append(el("p", "kicker", kicker))
+  const heroTop = el("div", "spread")
+  heroTop.append(el("p", "kicker", kicker))
+  const shown = s.fights.find((fight) => fight.id === s.selected)
+  const heroTools = el("div", "row")
+  if (shown && shown.id > MERGED_ID) heroTools.append(button("Split", () => send({ type: "split-fight", id: shown.id }), "ghost"))
+  if (s.meter.damage > 0) heroTools.append(copyButton("copy-parse", "Copy for Discord", () => discordParse(s.meter, s.character, shown?.start ?? 0)))
+  heroTop.append(heroTools)
+  hero.append(heroTop)
   hero.append(el("p", "dps", dps(s.meter.dps)))
   hero.append(el("p", "muted", "damage per second"))
   hero.append(el("h2", "", s.meter.label))
@@ -715,6 +748,47 @@ function meter(s: Snapshot): HTMLElement {
   grid.append(fights, hero, side)
   wrap.append(grid)
   return wrap
+}
+
+function fightTools(s: Snapshot): HTMLElement {
+  const box = el("div", "fight-tools")
+  const row = el("div", "row")
+  box.append(row)
+  const tool = (id: string, text: string, onClick: () => void, off = false) => {
+    const node = button(text, onClick, "ghost")
+    node.id = id
+    node.disabled = off
+    row.append(node)
+  }
+  if (!fightPicks) {
+    if (s.fights.length) tool("fights-select", "Select fights", () => {
+      fightPicks = new Set()
+      render()
+    })
+    if (s.hiddenFights) tool("fights-restore", `Restore ${s.hiddenFights} deleted`, () => send({ type: "restore-fights" }))
+    return box
+  }
+  // A fight can leave the short list while it is ticked.
+  const picked = s.fights.filter((fight) => fightPicks?.has(fight.id))
+  const ids = picked.map((fight) => fight.id)
+  const finish = (cmd: Command) => {
+    fightPicks = null
+    send(cmd)
+    render()
+  }
+  tool("fights-merge", "Combine", () => finish({ type: "merge-fights", ids }), ids.length < 2)
+  tool("fights-compare", "Compare", () => {
+    // The list is newest first. The older fight is side A, so the change reads forward in time.
+    finish({ type: "set-compare", a: `fight:${picked[1].key}`, b: `fight:${picked[0].key}` })
+    showSection("compare")
+  }, ids.length !== 2)
+  tool("fights-delete", "Delete", () => finish({ type: "delete-fights", ids }), ids.length < 1)
+  tool("fights-cancel", "Cancel", () => {
+    fightPicks = null
+    render()
+  })
+  box.append(el("p", "faint", ids.length ? `${ids.length} selected. Deleted fights leave the session totals and can be restored.` : "Click fights to select them. Pick two to compare."))
+  return box
 }
 
 function breakdown(s: Snapshot): HTMLElement {

@@ -15,6 +15,7 @@ describe("section registry", () => {
       "Loot",
       "Progress",
       "Farm",
+      "Compare",
       "Raids",
       "Races",
       "Alerts",
