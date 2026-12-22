@@ -56,6 +56,7 @@ import { compareView } from "./compareView"
 import { spawnView } from "./spawnView"
 import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
+import { craftView } from "./craftView"
 import { deathView } from "./deathView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
@@ -625,6 +626,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     spawns: (row) => spawnView(row, send, render),
     upgrades: (row) => upgradeView(row, send),
     deaths: (row) => deathView(row, send),
+    crafting: (row) => craftView(row),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

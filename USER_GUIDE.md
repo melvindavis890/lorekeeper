@@ -133,6 +133,16 @@ Plans what to spend motes and fragments on. It needs an inventory export (`/outp
 - **+10 to +11** takes one Void-Touched Potential, then one Void Fragment of the Beyond.
 - The export does not show progress inside a tier, so an item that is part way needs less than shown.
 
+### Crafting
+Matches your inventory export (`/outputfile inventory`) against the wiki's tradeskill recipes. Filter by tradeskill, or by a product or component name.
+
+- **Craftable now:** you hold every component. The number on the right is how many combines they cover.
+- **1 away:** one component is missing or short. It shows how many you need, who sells it, what drops it, and whether you can make it yourself now. Recipes where you hold no component are left out.
+- Loose items in bags, bank, shared bank, and the tradeskill depot count. Worn, upgraded (+1 and up), and socketed items do not, so it never suggests using up your gear.
+- The forge, kit, or oven is named but not checked. Your skill is not checked either; compare it with the trivial.
+- **Attuned items:** an attunable item can attune to whoever receives it in a trade, exaltations in a traded item are attuned when the trade completes, and attuned items cannot go into the tradeskill depot. The export does not show what is attuned, so check in game.
+- Velious recipes are left out. Some wiki recipes have gaps, so check before you spend something rare.
+
 ### Deaths
 The last 15 seconds before each of your deaths, in log order: hits, spells, damage over time, damage shields, heals, absorbs, resists, and buffs that wore off. Totals and damage by source are at the top.
 
@@ -245,6 +255,6 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 
 ## 12. Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, tradeskill recipes, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
 - **Disclaimer.** Chronicle is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is not affiliated with or endorsed by Daybreak.

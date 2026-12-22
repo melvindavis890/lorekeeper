@@ -29,6 +29,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
 - **Raid resists and proc value.** Resist rates on raid bosses and on trash, and the DPS each proc and exaltation really adds.
 - **Upgrades.** What your motes, fragments, and spare copies can upgrade now, what each slot still needs up to +11, and how loadouts compare.
+- **Crafting.** What your bags and bank can craft now, what is one component away, and where to get that component.
 - **Death recap.** The last 15 seconds before each death in order, with the fatal hit marked, ready to copy for Discord.
 - **Overlays.** Always-on-top damage and buff overlays. The buff overlay also lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob, and respawn countdowns for your zone. The damage overlay switches among **Damage**, **Healing**, and **Event log**, for **Fight** or **Zone**.
 - **Character switcher, sidebar navigation, dark and light themes, updater, and a system tray icon.**
@@ -108,7 +109,7 @@ Wiki-derived data files are not MIT. They stay under CC BY-SA 4.0 (see below and
 
 ## Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com). That text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep these data files under that license.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, tradeskill recipes, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com). That text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep these data files under that license.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle fetches them on your computer and shows only titles, dates, short excerpts, and links back to the full article, in line with Daybreak's terms for quoting. Full note text is not bundled.
 - **Daybreak pages.** Official EverQuest Legends pages were used for reward names, the level cap, and Reincarnation facts.
 - **Inspiration.** [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers inspired the idea of a desktop log tracker. None of its code, text, assets, or name are used here.

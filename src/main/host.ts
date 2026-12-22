@@ -31,6 +31,7 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
@@ -336,6 +337,8 @@ export class Host {
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
   private deaths = new DeathRecorder("You")
+  private recipes: RecipeBook | null | undefined
+  private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
@@ -619,7 +622,8 @@ export class Host {
       spawns: this.spawns.view(this.wallClock()),
       upgrades: this.upgradeView(),
       gearProcs: this.gearProcs(),
-      deaths: this.deaths.view(this.deathPick)
+      deaths: this.deaths.view(this.deathPick),
+      crafting: this.craftView()
     }
     this.lastSnap = snap
     return snap
@@ -1265,6 +1269,21 @@ export class Host {
     this.comparePick = { a: null, b: null }
     this.armWatch()
     this.loadSideFiles()
+  }
+
+  private craftView(): CraftView {
+    if (this.craftCache?.items === this.inventoryItems) return this.craftCache.value
+    if (!this.inventoryItems.length) return emptyCraftView()
+    if (this.recipes === undefined) {
+      try {
+        this.recipes = recipeBook(JSON.parse(readFileSync(path.join(this.opts.dataDir, "recipes.json"), "utf8")))
+      } catch {
+        this.recipes = null
+      }
+    }
+    const value = this.recipes ? buildCrafting(this.recipes, this.inventoryItems) : emptyCraftView()
+    this.craftCache = { items: this.inventoryItems, value }
+    return value
   }
 
   private upgradeView(): UpgradeView {
