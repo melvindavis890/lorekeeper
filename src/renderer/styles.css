@@ -910,3 +910,10 @@ th .th-btn {
 .upgrade-current { background: var(--bg-sink); }
 .upgrade-skipped { opacity: 0.55; }
 .upgrade-save { gap: 10px; margin: 12px 0; }
+
+/* Proc value and raid resists */
+.proc-value td { vertical-align: top; font-variant-numeric: tabular-nums; }
+.proc-value td p { margin: 2px 0 0; max-width: 46ch; }
+.proc-stored { opacity: 0.6; }
+.proc-total { font-weight: 600; }
+.proc-value a { color: var(--copper); }

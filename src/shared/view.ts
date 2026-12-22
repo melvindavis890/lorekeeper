@@ -9,6 +9,7 @@ import type { FightRow } from "./fightEdits"
 import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { SpawnView } from "./spawns"
+import type { GearProc } from "./procValue"
 import type { UpgradeView } from "./upgrades"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
@@ -266,6 +267,8 @@ export interface Snapshot {
   compare: CompareState
   spawns: SpawnView
   upgrades: UpgradeView
+  /** Procs your gear and exaltations carry, from the inventory export. */
+  gearProcs: GearProc[]
 }
 
 export type Command =

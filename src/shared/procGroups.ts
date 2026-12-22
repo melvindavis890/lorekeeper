@@ -23,7 +23,8 @@ export function groupProcsByOwner(rows: readonly ProcRow[]): ProcGroup[] {
       groups.set(key, group)
     }
     group.rows.push(row)
-    group.count += row.count
+    // Lines with no number never count as fires, so those rows keep their line count.
+    group.count += row.fires || row.count
     group.damage += row.damage
     group.healing += row.healing
     group.resists += row.resists

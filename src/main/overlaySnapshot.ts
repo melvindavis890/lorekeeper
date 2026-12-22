@@ -43,6 +43,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     fights: [],
     compare: { a: null, b: null, options: [], sideA: null, sideB: null },
     spawns: { ...full.spawns, recent: [], learned: [] },
-    upgrades: emptyUpgradeView()
+    upgrades: emptyUpgradeView(),
+    gearProcs: []
   }
 }

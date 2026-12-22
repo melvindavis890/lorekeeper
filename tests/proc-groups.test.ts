@@ -5,7 +5,7 @@ import { groupProcsByOwner, procAverage, timesText } from "../src/shared/procGro
 function row(over: Partial<ProcRow>): ProcRow {
   return {
     name: "Puma Maw", owner: "Rahh", ownerKind: "you", sourceType: "buff", trigger: null, note: "",
-    count: 1, hits: 1, resists: 0, crits: 0, max: 0, recent: [], ranks: [], inferred: false,
+    count: 1, hits: 1, fires: 0, resists: 0, bossFires: 0, bossResists: 0, bossDamage: 0, crits: 0, max: 0, recent: [], ranks: [], inferred: false,
     damage: 0, healing: 0, ppm: 0, damageShare: 0, healShare: 0, editable: false, ...over
   }
 }

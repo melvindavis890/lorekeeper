@@ -54,6 +54,8 @@ import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
 import { compareView } from "./compareView"
 import { spawnView } from "./spawnView"
+import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
+import { dpsText, procValue, resistText } from "../shared/procValue"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { discordParse } from "../shared/compare"
@@ -942,11 +944,17 @@ function procs(s: Snapshot): HTMLElement {
   const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
   wrap.append(el("p", "faint", viewingSession
     ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
-    : `This view follows the selected fight. The whole log has ${s.logProcs.length} procs.`))
+    : `This view follows the selected fight. The whole log has ${s.logProcs.length} ${s.logProcs.length === 1 ? "proc" : "procs"}. Pick the whole log on the Meter tab for steadier rates.`))
   if (!groups.length) {
     wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
     return wrap
   }
+  const scope = viewingSession ? "Whole log, combat time only." : "Selected fight."
+  const value = procValueCard(all, scope)
+  if (value) wrap.append(value)
+  if (s.gearProcs.length) wrap.append(gearProcCard(s.gearProcs, all))
+  const spells = spellResistCard(s.meter.spells, all, viewingSession)
+  if (spells) wrap.append(spells)
   for (const group of groups) wrap.append(procGroupCard(group, s))
   return wrap
 }
@@ -983,7 +991,7 @@ function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
   tags.append(tag(proc.sourceType, proc.sourceType === "unclassified" ? "warn" : "good"))
   if (proc.inferred) tags.append(tag("Inferred", "warn"))
   summary.append(tags)
-  summary.append(el("span", "proc-count", `× ${formatNumber(proc.count)}`))
+  summary.append(el("span", "proc-count", `× ${formatNumber(proc.fires || proc.count)}`))
   const output = proc.damage ? `${formatNumber(proc.damage)} dmg` : proc.healing ? `${formatNumber(proc.healing)} heal` : ""
   summary.append(el("span", "proc-output muted", output))
   node.append(summary)
@@ -1002,9 +1010,15 @@ function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
     cell.append(el("dt", "", label), el("dd", "", value))
     stats.append(cell)
   }
-  stat("Procced", `${timesText(proc.count)} · ${proc.ppm.toFixed(1)} / min`)
+  stat("Procced", proc.fires ? `${timesText(proc.fires)} · ${proc.ppm.toFixed(1)} / min` : timesText(proc.count))
   stat("Landed", formatNumber(proc.hits))
   stat("Resisted", group.ownerKind === "pet" && proc.resists === 0 ? "Not tracked" : formatNumber(proc.resists))
+  if (group.ownerKind === "you" && proc.resists + proc.bossFires > 0) {
+    const value = procValue(proc)
+    stat("Raid boss resists", resistText(value.boss))
+    stat("Trash resists", resistText(value.trash))
+  }
+  if (proc.damage) stat("Adds", `${dpsText(procValue(proc).dps)} DPS`)
   if (proc.damage || !proc.healing) stat("Damage", proc.damage ? `${formatNumber(proc.damage)} (${Math.round(proc.damageShare * 100)}%)` : "0")
   if (proc.healing) stat("Healing", `${formatNumber(proc.healing)} (${Math.round(proc.healShare * 100)}%)`)
   if (proc.hits) {

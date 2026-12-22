@@ -31,6 +31,7 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
 import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
@@ -333,6 +334,8 @@ export class Host {
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
+  private procRateNotes = new Map<string, string>()
+  private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
   private upgradeCosts: UpgradeTable | null | undefined
   private upgradeCache: { items: InventoryItem[]; state: UpgradeState; value: UpgradeView } | null = null
   private respawns: RespawnCatalog | null = null
@@ -550,7 +553,7 @@ export class Host {
       },
       fights: listed.slice(-40).reverse(),
       fightCount: listed.length,
-      logProcs: whole.procs,
+      logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
       buffs,
       loot: this.session.loot.slice().reverse(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
@@ -610,7 +613,8 @@ export class Host {
       hiddenFights: hidden.length,
       compare: this.compareState(listed, active),
       spawns: this.spawns.view(this.wallClock()),
-      upgrades: this.upgradeView()
+      upgrades: this.upgradeView(),
+      gearProcs: this.gearProcs()
     }
     this.lastSnap = snap
     return snap
@@ -1044,6 +1048,7 @@ export class Host {
     if (overlay) overlayStacking(spells, bundle.stacking)
     const ranks = rankIndexFromJson(bundle.ranks)
     const catalog = procCatalogFromJson(bundle.procs)
+    this.procRateNotes = procRates(bundle.procs)
     const spellLikes = Object.values(spells.classes).flatMap((c) => c.spells)
     configureSpellNames(spellLikes.map((s) => s.name))
     const links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
@@ -2297,11 +2302,25 @@ export class Host {
     }
   }
 
+  private readExaltGear() {
+    const sig = `${this.inventoryUpdated ?? ""}:${epicBagSig(this.inventoryItems)}`
+    if (this.exaltGear?.sig !== sig) this.exaltGear = { sig, gear: readGear(this.inventoryItems) }
+    return this.exaltGear
+  }
+
+  private gearProcs(): GearProc[] {
+    const { gear } = this.readExaltGear()
+    const catalog = this.exaltCatalog
+    const rates = this.procRateNotes
+    const have = this.gearProcCache
+    if (have?.gear === gear && have.catalog === catalog && have.rates === rates) return have.value
+    const value = gearProcs(gear, catalog, rates)
+    this.gearProcCache = { gear, catalog, rates, value }
+    return value
+  }
+
   private exaltPlan() {
-    const gearSig = `${this.inventoryUpdated ?? ""}:${epicBagSig(this.inventoryItems)}`
-    if (!this.exaltGear || this.exaltGear.sig !== gearSig) {
-      this.exaltGear = { sig: gearSig, gear: readGear(this.inventoryItems) }
-    }
+    const { sig: gearSig, gear } = this.readExaltGear()
     const classes = this.activeClasses()
     const key = JSON.stringify({
       gearSig,
@@ -2320,7 +2339,7 @@ export class Host {
       build,
       dismissed: this.settings.exaltDismissed,
       extras: this.settings.exaltExtras,
-      gear: this.exaltGear.gear
+      gear
     })
     plan.builds = this.settings.exaltBuilds.map((row) => row.name)
     this.exaltCache = { key, value: plan }

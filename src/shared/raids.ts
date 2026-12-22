@@ -94,6 +94,8 @@ const DIFFICULTY_RANK: Record<string, number> = {
 const DIFFICULTY_NAME = ["", "Awakened", "Adaptive", "Fused", "Refined"]
 
 let raidKeys = new Set<string>()
+/** Every damage line asks, so answers are kept by the name as logged. */
+const raidSeen = new Map<string, boolean>()
 
 export function raidKey(name: string): string {
   return normalizeItemName(name)
@@ -101,10 +103,17 @@ export function raidKey(name: string): string {
 
 export function configureRaidNames(names: Iterable<string>) {
   raidKeys = new Set([...names].map((name) => raidKey(name)))
+  raidSeen.clear()
 }
 
 export function knownRaidName(name: string): boolean {
-  return raidKeys.has(raidKey(name))
+  let known = raidSeen.get(name)
+  if (known === undefined) {
+    known = raidKeys.has(raidKey(name))
+    if (raidSeen.size > 5000) raidSeen.clear()
+    raidSeen.set(name, known)
+  }
+  return known
 }
 
 export function eraForZone(zone: string): "Classic" | "Rulers of Kunark" {
