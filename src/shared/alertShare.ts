@@ -1,3 +1,4 @@
+import { isDebuffScope } from "./debuffs"
 import { deflateSync, inflateSync } from "node:zlib"
 import {
   applyRuleImport,
@@ -355,6 +356,10 @@ function expandTrigger(input: unknown): AlertTrigger | null {
       return { type: "common", code: spell }
     case "re":
       return { type: "regex", pattern: spell }
+    case "dbreak":
+    case "dwarn":
+      if (!isDebuffScope(row.w)) return null
+      return { type: row.y === "dbreak" ? "debuffBreak" : "debuffWarn", scope: row.w }
     default:
       return null
   }
@@ -394,6 +399,10 @@ function compactTrigger(trigger: AlertTrigger): Record<string, unknown> {
       return { y: "line", w: trigger.code }
     case "regex":
       return { y: "re", w: trigger.pattern }
+    case "debuffBreak":
+      return { y: "dbreak", w: trigger.scope }
+    case "debuffWarn":
+      return { y: "dwarn", w: trigger.scope }
   }
 }
 

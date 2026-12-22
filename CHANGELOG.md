@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Debuff timers: the Buffs overlay lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob. A timer starts when the log shows the spell landed, restarts on a refresh, and clears on a resist, wear-off, mob death, or zone change.
+- New alerts for a debuff that broke early and one that is about to wear off. "Mez broke" and "Mez wearing off" start on and are added to your saved alerts once. "Root broke" and "Slow wearing off" start off.
+- Timers use lengths timed from your own log once there are three. A ~ marks a length estimated from the spell's rank.
 - New Farm tab: kills, XP, AA, motes, fragments and platinum per hour for the play session you are in, and the same rates for each zone.
 - Each looted item shows its total count, drops, drops per hour and count per kill. Motes and fragments are listed apart from other drops.
 - Rates use active time only. A gap of more than 5 minutes between log lines counts as AFK and is left out. A new play session starts the meter over.

@@ -48,7 +48,7 @@ function draw() {
 function dragBar(): HTMLElement {
   const bar = el("header", "overlay-drag")
   const grip = el("span", "overlay-grip")
-  grip.append(el("span", "overlay-grip-mark"), el("span", "overlay-grip-title", panel === "buffs" ? "Buffs" : "DPS"))
+  grip.append(el("span", "overlay-grip-mark"), el("span", "overlay-grip-title", panel === "buffs" ? "Buffs and debuffs" : "DPS"))
   const lock = el("button", "overlay-lock", "Lock") as HTMLButtonElement
   lock.type = "button"
   lock.id = "overlay-lock"
@@ -136,6 +136,8 @@ function buffs(): HTMLElement {
     box.append(el("p", "muted", "Waiting for the log…"))
     return box
   }
+  const mobs = debuffs(snap.debuffs)
+  if (mobs) box.append(mobs, el("p", "kicker overlay-split", "Your buffs"))
   if (snap.berserk === "innate") box.append(el("p", "muted", "Berserk"))
   if (!snap.buffs.length) {
     box.append(el("p", "muted", snap.fileLive ? "No buff timer is running." : "No buff is still up. A finished log freezes timers at the last line."))
@@ -151,6 +153,30 @@ function buffs(): HTMLElement {
     list.append(item)
   }
   box.append(list)
+  return box
+}
+
+/** One block per mob, the next timer to run out on top. */
+function debuffs(targets: Snapshot["debuffs"]): HTMLElement | null {
+  if (!targets?.length) return null
+  const box = el("div", "debuffs")
+  box.append(el("p", "kicker", "On mobs"))
+  for (const mob of targets.slice(0, 8)) {
+    box.append(el("p", "debuff-target", mob.target))
+    const list = el("ul", "buff-list")
+    for (const timer of mob.timers) {
+      const item = el("li", timer.overdue ? "buff debuff overdue" : timer.warn ? "buff debuff warn" : "buff debuff")
+      const name = timer.count > 1 ? `${timer.name} ×${timer.count}` : timer.name
+      item.append(
+        el("span", `debuff-kind debuff-${timer.kind}`, timer.label),
+        el("span", "buff-name", name),
+        el("span", "buff-time", `${timer.estimated ? "~" : ""}${clock(timer.remaining)}`)
+      )
+      list.append(item)
+    }
+    box.append(list)
+  }
+  if (targets.length > 8) box.append(el("p", "faint overlay-note", `${targets.length - 8} more`))
   return box
 }
 

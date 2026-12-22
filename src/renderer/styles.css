@@ -860,3 +860,17 @@ th .th-btn {
   .proc-summary { grid-template-columns: minmax(0, 1fr) auto; }
   .proc-tags { display: none; }
 }
+
+/* Overlay: debuff timers on mobs */
+.debuff-target {
+  margin: 8px 0 2px;
+  font-family: var(--serif);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debuff { padding: 3px 0; }
+.debuff .buff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debuff-kind { flex: 0 0 48px; font-size: 11px; color: var(--muted); }
+.debuff-mez, .debuff-root { color: var(--ink); font-weight: 600; }
+.overlay-split { margin-top: 14px; }
