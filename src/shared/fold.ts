@@ -67,6 +67,9 @@ export interface AbilityRow {
   shield: number
   /** Times it landed. A run of DoT ticks on one mob is one landing. */
   lands: number
+  /** The part of `lands` and `resists` that was on a raid boss. */
+  bossLands: number
+  bossResists: number
 }
 
 export interface TimelineMark {
@@ -153,6 +156,15 @@ export interface ProcHit {
   tick?: boolean
 }
 
+export interface SpellTries {
+  name: string
+  lands: number
+  resists: number
+  /** The part of each that was on a raid boss. */
+  bossLands: number
+  bossResists: number
+}
+
 export interface ProcRow {
   name: string
   /** Who the proc came from: your character's name, or a pet's name. */
@@ -161,7 +173,7 @@ export interface ProcRow {
   sourceType: ProcSourceType
   trigger: string | null
   note: string
-  /** Times it fired: hits that landed, resists, and lines with no number. */
+  /** Log lines for it: every hit and tick, resists, and lines with no number. */
   count: number
   /** Damage or heal lines that landed. */
   hits: number
@@ -169,6 +181,10 @@ export interface ProcRow {
   fires: number
   /** "Target resisted your …" lines for this proc. Only your own spells use that wording, so pet rows stay at zero. */
   resists: number
+  /** The part of `fires`, `resists`, and `damage` that was on a raid boss. */
+  bossFires: number
+  bossResists: number
+  bossDamage: number
   crits: number
   /** Largest single damage or heal. */
   max: number
@@ -179,6 +195,7 @@ export interface ProcRow {
   inferred: boolean
   damage: number
   healing: number
+  /** Fires per minute. */
   ppm: number
   damageShare: number
   healShare: number
@@ -239,6 +256,8 @@ export interface Detail {
   /** Your damage spells that landed or were resisted. A slow or a mez has no landing line, so it is left out. */
   spellLands: number
   spellResists: number
+  /** Your damage spells one by one, procs included. */
+  spells: SpellTries[]
   /** Fights in this view, and how many still have their lines. Older ones keep totals only. */
   coverage: { fights: number; detailed: number; duration: number }
 }
@@ -255,6 +274,8 @@ interface Bucket {
   shield: number
   lands: number
   lane: string
+  bossLands: number
+  bossResists: number
 }
 
 interface Actor {
@@ -895,7 +916,7 @@ export class Session {
     }
     detail.dps = detail.damage / (detail.duration / 1000)
     detail.coverage = { fights: tallies.length + older.length, detailed: tallies.length, duration: detailed }
-    for (const proc of detail.procs) proc.ppm = detailed > 0 ? proc.count / (detailed / 60000) : 0
+    for (const proc of detail.procs) proc.ppm = detailed > 0 ? proc.fires / (detailed / 60000) : 0
     const zones = [...new Set([...tallies.map((tally) => (tally.zone ? zoneLabel(tally.zone) : "Unknown zone")), ...older.map((fight) => fight.zone)])]
     if (zones.length) detail.zone = zones.length === 1 ? zones[0] : `${zones.length} zones`
     return detail
@@ -1275,7 +1296,7 @@ export class Session {
   private ability(actor: Actor, name: string, lane: string): Bucket {
     let row = actor.abilities.get(name)
     if (!row) {
-      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, min: 0, resists: 0, shield: 0, lands: 0, lane }
+      row = { damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, max: 0, min: 0, resists: 0, shield: 0, lands: 0, bossLands: 0, bossResists: 0, lane }
       actor.abilities.set(name, row)
     }
     return row
@@ -1336,7 +1357,10 @@ export class Session {
     ab.damage += ev.amount
     if (ab.hits === 0 || ev.amount < ab.min) ab.min = ev.amount
     ab.hits++
-    if (tally.landing(`${actor.name}|${ev.ability}|${keyOf(ev.target)}`, ev.t, ev.lane === "dot")) ab.lands++
+    if (tally.landing(`${actor.name}|${ev.ability}|${keyOf(ev.target)}`, ev.t, ev.lane === "dot")) {
+      ab.lands++
+      if (knownRaidName(ev.target)) ab.bossLands++
+    }
     if (ev.crit) ab.crits++
     ab.max = Math.max(ab.max, ev.amount)
     if (friendly && shieldHit(ev.lane, ev.ability)) {
@@ -1464,6 +1488,7 @@ export class Session {
       const actor = this.actor(tally.actors, "You", false)
       const ab = this.ability(actor, ev.spell, "spell")
       ab.resists++
+      if (knownRaidName(ev.source)) ab.bossResists++
       if (tally !== this.session) {
         this.pushMark(tally, { t: ev.t, lane: ev.spell, pet: false, kind: "resist", amount: 0, raw: fullLine(ev) })
       }
@@ -1609,6 +1634,9 @@ export class Session {
         hits: 0,
         fires: 0,
         resists: 0,
+        bossFires: 0,
+        bossResists: 0,
+        bossDamage: 0,
         crits: 0,
         max: 0,
         recent: [],
@@ -1631,10 +1659,13 @@ export class Session {
     if (rank && !row.ranks.includes(rank)) row.ranks.push(rank)
     row.count++
     const { hit } = fire
+    const boss = knownRaidName(hit.target)
     if (hit.kind === "resist" || (hit.kind !== "line" && tally.landing(`proc|${k}|${keyOf(hit.target)}`, hit.t, Boolean(hit.tick)))) {
       row.fires++
+      if (boss) row.bossFires++
       tally.procFires++
     }
+    if (boss) row.bossDamage += damage
     tally.procDamage += damage
     if (hit.kind === "damage" || hit.kind === "heal") {
       row.hits++
@@ -1642,6 +1673,7 @@ export class Session {
       if (hit.amount > row.max) row.max = hit.amount
     } else if (hit.kind === "resist") {
       row.resists++
+      if (boss) row.bossResists++
     }
     row.recent.push(hit)
     if (row.recent.length > PROC_RECENT_CAP) row.recent.splice(0, row.recent.length - PROC_RECENT_CAP)
@@ -1738,7 +1770,7 @@ export class Session {
     const abilities = you ? you.abilities : []
     const procs = [...tally.procs.values()].map((p) => ({
       ...copyProc(p),
-      ppm: minutes > 0 ? p.count / minutes : p.count,
+      ppm: p.fires / minutes,
       damageShare: damage > 0 ? p.damage / damage : 0,
       healShare: healing > 0 ? p.healing / healing : 0
     })).sort((a, b) => b.damage + b.healing - (a.damage + a.healing))
@@ -1799,7 +1831,8 @@ export class Session {
     return lanes
   }
 
-  private spellAttempts(tally: Tally): { spellLands: number; spellResists: number } {
+  private spellAttempts(tally: Tally): Pick<Detail, "spellLands" | "spellResists" | "spells"> {
+    const spells: SpellTries[] = []
     let spellLands = 0
     let spellResists = 0
     for (const actor of tally.actors.values()) {
@@ -1810,9 +1843,11 @@ export class Session {
         if (!(known?.abilities.get(name)?.damage ?? ability.damage)) continue
         spellLands += ability.lands
         spellResists += ability.resists
+        if (ability.lands || ability.resists) spells.push({ name, lands: ability.lands, resists: ability.resists, bossLands: ability.bossLands, bossResists: ability.bossResists })
       }
     }
-    return { spellLands, spellResists }
+    spells.sort((a, b) => b.lands + b.resists - (a.lands + a.resists))
+    return { spellLands, spellResists, spells }
   }
 
   private presentActors(tally: Tally): ActorRow[] {
@@ -1958,6 +1993,7 @@ function detailFromSummary(fight: FightSummary): Detail {
     procFires: 0,
     spellLands: 0,
     spellResists: 0,
+    spells: [],
     coverage: { fights: 1, detailed: 0, duration: 0 }
   }
 }
@@ -2031,6 +2067,8 @@ function joinActors(into: Map<string, Actor>, from: Map<string, Actor>) {
       have.resists += add.resists
       have.shield += add.shield
       have.lands += add.lands
+      have.bossLands += add.bossLands
+      have.bossResists += add.bossResists
     }
   }
 }
@@ -2048,7 +2086,7 @@ function takeOut(from: Tally, fight: Tally) {
   for (const [key, row] of fight.procs) {
     const have = from.procs.get(key)
     if (!have) continue
-    for (const field of ["count", "hits", "fires", "resists", "crits", "damage", "healing"] as const) have[field] = less(have[field], row[field])
+    for (const field of ["count", "hits", "fires", "resists", "bossFires", "bossResists", "bossDamage", "crits", "damage", "healing"] as const) have[field] = less(have[field], row[field])
     if (!have.count && !have.resists) from.procs.delete(key)
   }
   for (const [key, target] of fight.targets) {
@@ -2073,7 +2111,7 @@ function takeOutActors(from: Map<string, Actor>, gone: Map<string, Actor>) {
     for (const [name, less] of row.abilities) {
       const have = actor.abilities.get(name)
       if (!have) continue
-      for (const field of [...fields, "resists", "shield", "lands"] as const) have[field] = Math.max(0, have[field] - less[field])
+      for (const field of [...fields, "resists", "shield", "lands", "bossLands", "bossResists"] as const) have[field] = Math.max(0, have[field] - less[field])
       if (!have.hits && !have.misses && !have.resists && !have.healing && !have.damage) actor.abilities.delete(name)
     }
     if (!actor.abilities.size && !actor.damage && !actor.healing && !actor.misses) from.delete(key)
@@ -2086,6 +2124,9 @@ function addProcRow(existing: ProcRow, row: ProcRow, older: boolean) {
   existing.hits += row.hits
   existing.fires += row.fires
   existing.resists += row.resists
+  existing.bossFires += row.bossFires
+  existing.bossResists += row.bossResists
+  existing.bossDamage += row.bossDamage
   existing.crits += row.crits
   existing.max = Math.max(existing.max, row.max)
   existing.damage += row.damage

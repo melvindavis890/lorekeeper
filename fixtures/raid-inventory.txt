@@ -1,0 +1,8 @@
+Location	Name	ID	Count	Slots
+Primary	Short Sword of the Ykesha +4	1101	1	10
+Primary-Slot7	Short Sword of the Ykesha (Exaltation)	1101	1	10
+Secondary	Training Blade +5	1001	1	10
+Secondary-Slot7	Dragon Horn Ykesha (Exaltation)	1102	1	10
+Secondary-Slot8	Sceptre of Destruction (Ornamentation)	1103	1	10
+General 1-Slot1	Earthshaker (Exaltation)	1104	1	0
+Bank1	Earthshaker	1104	1	0

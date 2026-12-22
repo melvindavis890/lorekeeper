@@ -68,6 +68,12 @@ Damage by source, your abilities, targets, and incoming damage for the selected 
 ### Procs
 Procs from weapons, items, exaltations, invocations, and buffs, with counts, procs per minute, and damage or healing share, per fight or for the session. The log never says which item procced, so weapon procs list every possible item. You can map or edit a proc's source.
 
+- **What each proc adds:** DPS over combat time, with a resisted proc counted as zero. **On raid bosses** keeps the same proc rate and uses the damage and resists seen on raid bosses. **Lost to resists** is what the resisted fires would have added.
+- **Raid boss resists** and **Trash resists** are apart. Raid bosses are the targets on the Raids tab. A faded rate has fewer than 10 tries. A pet's resists are not in the log.
+- **Your proc exaltations and weapons** lists the ones in your inventory export. If two worn items give the same proc, the log cannot tell them apart and they share their numbers.
+- **Your damage spells** has the same split for spells you cast.
+- Stuns, debuffs, and hate are not counted in DPS.
+
 ### Leveling
 Your current and upcoming spells for your three classes and level, and a **Recommended loadout** of the best buffs that stack together, with a suggested quick-buff setup. **Upgrades coming** and **Stacking unknown** are collapsed below it. Charts show your level over time and AA over time. A class swap shows as a dashed break, not a level loss.
 

@@ -27,6 +27,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Spawns.** Respawn countdowns for named mobs and their placeholders, seeded from the wiki and corrected by the gaps in your own log, with a warning before the pop.
 - **Alerts.** Sound and speech alerts for charm break, your death, tells, buff fades, named or raid kills, low health, mez breaks, debuffs about to wear off, and custom log lines. The Alerts tab has a voice picker (default voice, rate, and pitch) and a **Preview** button. Alerts and setup can be shared as a short paste string.
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
+- **Raid resists and proc value.** Resist rates on raid bosses and on trash, and the DPS each proc and exaltation really adds.
 - **Upgrades.** What your motes, fragments, and spare copies can upgrade now, what each slot still needs up to +11, and how loadouts compare.
 - **Overlays.** Always-on-top damage and buff overlays. The buff overlay also lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob, and respawn countdowns for your zone. The damage overlay switches among **Damage**, **Healing**, and **Event log**, for **Fight** or **Zone**.
 - **Character switcher, sidebar navigation, dark and light themes, updater, and a system tray icon.**

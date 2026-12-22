@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Procs tab splits resists into raid bosses and trash, for procs and for the damage spells you cast. Raid bosses are the targets on the Raids tab.
+- Each damage proc shows the DPS it really adds with resists counted as zero, what it does on raid bosses, and what resists cost it.
+- New list of the proc exaltations and proc weapons in your inventory export, with the same numbers for each. The log names a proc and not its item, so two sources of one proc share their numbers.
+- Procs per minute counts each fire once. It used to count every tick of a proc's damage over time. In the whole-log view it now uses combat time and leaves out deleted fights.
 - New Upgrades tab: reads your gear, motes, fragments and spare copies from the inventory export, and shows what you can upgrade now, what each slot is missing, and what +11 takes.
 - Save the gear you wear as a loadout, set a target tier for each, and compare how far your motes go on each one. **Leave out** drops an item from the plan.
 - New Spawns tab: a named mob or a known placeholder starts a respawn countdown when it dies. Times and placeholders come from the wiki, then from the zone's usual time.
