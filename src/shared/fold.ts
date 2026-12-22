@@ -755,7 +755,7 @@ export class Session {
         const target = fight.targets.get(k)
         if (target) target.dead = true
       }
-      if (this.isYou(ev.killer) || this.isPetName(ev.killer)) {
+      if (this.creditsKill(ev.killer)) {
         this.session.kills++
         if (fight) fight.kills++
       }
@@ -873,6 +873,11 @@ export class Session {
         row.inFight = true
       }
     }
+  }
+
+  /** A death line counts as your kill when you or your pet landed the killing blow. */
+  creditsKill(killer: string): boolean {
+    return this.isYou(killer) || this.isPetName(killer)
   }
 
   /** Your pet, a charm, or your own warder. Other players' pets stay false so they do not count as your DPS. */

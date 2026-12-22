@@ -4,6 +4,7 @@ import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
 import type { ItemNote } from "./itemUses"
+import type { FarmView } from "./farm"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
@@ -251,6 +252,8 @@ export interface Snapshot {
   /** 0.35–1. Applied with BrowserWindow.setOpacity. */
   overlayOpacity: number
   progression: ProgressionSnapshot
+  /** Farming rates for the play session you are in. */
+  farm: FarmView
 }
 
 export type Command =
@@ -301,6 +304,7 @@ export type Command =
   | { type: "lookup-item"; name: string }
   | { type: "dismiss-settings-notice" }
   | { type: "dismiss-reincarnation-notice" }
+  | { type: "farm"; action: "pause" | "resume" | "reset" }
   | { type: "search-quests"; text: string; zone: string; giver: string; item: string; includeVelious: boolean }
   | { type: "toggle-quest-pin"; id: string }
   | { type: "set-quest-done"; id: string; done: boolean }
