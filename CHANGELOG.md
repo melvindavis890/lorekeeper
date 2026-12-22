@@ -1,33 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-22
 
-- New Crafting tab: matches your bags, bank and tradeskill depot against 2,200 wiki recipes. **Craftable now** shows how many combines you can do. **1 away** shows the one missing component, who sells it, and what drops it.
-- Crafting warns about No Trade and attunable items, and lists the attune-on-trade rules.
-- New Deaths tab: a recap of the 15 seconds before each death, with hits, spells, damage over time, heals, absorbs, resists and buffs that wore off, in order. The fatal hit is marked. It keeps the last 50 deaths in the log.
-- **Copy for Discord** on a recap copies it as one message. The oldest lines are dropped first, so the fatal hit is always in it.
-- The Procs tab splits resists into raid bosses and trash, for procs and for the damage spells you cast. Raid bosses are the targets on the Raids tab.
-- Each damage proc shows the DPS it really adds with resists counted as zero, what it does on raid bosses, and what resists cost it.
-- New list of the proc exaltations and proc weapons in your inventory export, with the same numbers for each. The log names a proc and not its item, so two sources of one proc share their numbers.
-- Procs per minute counts each fire once. It used to count every tick of a proc's damage over time. In the whole-log view it now uses combat time and leaves out deleted fights.
-- New Upgrades tab: reads your gear, motes, fragments and spare copies from the inventory export, and shows what you can upgrade now, what each slot is missing, and what +11 takes.
-- Save the gear you wear as a loadout, set a target tier for each, and compare how far your motes go on each one. **Leave out** drops an item from the plan.
-- New Spawns tab: a named mob or a known placeholder starts a respawn countdown when it dies. Times and placeholders come from the wiki, then from the zone's usual time.
-- Timers learn from your log. When a named mob is seen alive again, the gap is saved, and two gaps that agree replace a wiki time that is too long. You can also type your own time or track any other mob.
-- New alert, "Mob about to respawn", with sound and speech. It is on and is added to your saved alerts once. Set how early it warns on the Spawns tab. The Buffs overlay shows the countdowns for your zone.
-- An alert no longer switches you to the Alerts tab on a computer with no speech voices.
-- New Compare tab: pick two fights, combined fights, play sessions or the whole log, and see DPS, damage, melee, spell and proc split, procs per minute and resist rate side by side with the change.
-- **Copy for Discord** on the Meter and Compare tabs copies a plain-text code block that fits in one message.
-- **Select fights** on the Meter tab combines fights or deletes bad ones. A combined fight counts combat time only, not the gaps between its parts. Deleted fights leave the session totals. **Split** and **Restore** undo both, and the choices are saved per character.
-- A fight keeps the zone it was fought in. The list used to show your current zone on every fight.
-- A fight you selected stays selected when older log lines are dropped from memory.
-- Debuff timers: the Buffs overlay lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob. A timer starts when the log shows the spell landed, restarts on a refresh, and clears on a resist, wear-off, mob death, or zone change.
-- New alerts for a debuff that broke early and one that is about to wear off. "Mez broke" and "Mez wearing off" start on and are added to your saved alerts once. "Root broke" and "Slow wearing off" start off.
-- Timers use lengths timed from your own log once there are three. A ~ marks a length estimated from the spell's rank.
-- New Farm tab: kills, XP, AA, motes, fragments and platinum per hour for the play session you are in, and the same rates for each zone.
-- Each looted item shows its total count, drops, drops per hour and count per kill. Motes and fragments are listed apart from other drops.
-- Rates use active time only. A gap of more than 5 minutes between log lines counts as AFK and is left out. A new play session starts the meter over.
-- Pause, Resume and Reset buttons. Reset starts counting again from the newest log line.
+- **Farm tab**: kills, XP, AA, motes, fragments, platinum and drops per hour for the current play session and for each zone. AFK gaps are left out, and you can pause, resume or reset the meter.
+- **Debuff, DoT and crowd control timers**: the Buffs overlay lists your mez, root, slow, snare, tash, malo and DoT timers on each mob. New alerts fire when one breaks early or is about to wear off.
+- **Compare tab and fight tools**: put any two of your fights, play sessions or the whole log side by side. **Copy for Discord** works on the Meter and Compare tabs, and fights can be combined, split, deleted and restored.
+- **Spawns tab**: respawn countdowns for named mobs and their placeholders. Times start from the wiki and adjust to the respawns seen in your log, with an alert before a mob is due.
+- **Upgrades tab**: plans motes, fragments and spare copies toward +11 from your inventory export, shows what you can upgrade now, and compares saved loadouts.
+- **Raid resists and real proc value**: the Procs tab splits resists into raid bosses and trash, and shows the DPS each proc, proc exaltation and proc weapon really adds after resists.
+- **Deaths tab**: a recap of the 15 seconds before each death with the fatal hit marked, ready to copy for Discord.
+- **Crafting tab**: matches your bags, bank and tradeskill depot against wiki recipes to show what is craftable now and what is one component away, with No Trade and attune warnings.
+- Fixes: procs per minute no longer counts every damage-over-time tick as a proc, each fight keeps the zone it was fought in, a selected fight stays selected when old log lines are dropped, and an alert no longer switches you to the Alerts tab when the computer has no speech voices.
 
 ## 1.0.8 - 2026-12-22
 
