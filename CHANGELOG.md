@@ -1,11 +1,15 @@
 # Changelog
 
+## 1.0.7 - 2026-12-22
+
+- A section you switch to opens at the top instead of at the scroll position of the section you left.
+- Highlighted text stays selected while the log updates. The screen catches up as soon as the highlight is cleared.
+- A release can start from Run workflow on the Actions tab. The workflow creates the version tag itself.
+
 ## 1.0.6 - 2026-12-21
 
 - The sidebar section list keeps its scroll position while the log updates. In a window that is not maximized, the list no longer jumps back to the top before you can click a lower section such as Loot or Leveling.
 - Wide tables keep their sideways scroll position while the log updates, as long as you stay in the same section.
-- A section you switch to opens at the top instead of at the scroll position of the section you left.
-- Highlighted text stays selected while the log updates. The screen catches up as soon as the highlight is cleared.
 
 ## 1.0.5 - 2026-12-19
 
