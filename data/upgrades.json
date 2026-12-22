@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "source": "EverQuest Legends Wiki, https://eqlwiki.com",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "retrieved": "2026-12-22",
+    "pages": [
+      "https://eqlwiki.com/Item_Upgrade_System",
+      "https://eqlwiki.com/Mote_Guide"
+    ],
+    "notes": "next is the experience from this tier to the one above. A merged copy of the item gives the experience in merges and has no tier limit. A mote or fragment works on an item up to max_tier."
+  },
+  "tiers": [
+    {"tier":0,"total":0,"next":1},
+    {"tier":1,"total":1,"next":2},
+    {"tier":2,"total":3,"next":4},
+    {"tier":3,"total":7,"next":8},
+    {"tier":4,"total":15,"next":16},
+    {"tier":5,"total":31,"next":32},
+    {"tier":6,"total":63,"next":64},
+    {"tier":7,"total":127,"next":128},
+    {"tier":8,"total":255,"next":256},
+    {"tier":9,"total":511,"next":512},
+    {"tier":10,"total":1023,"next":null}
+  ],
+  "merges": [
+    {"tier":0,"exp":1},
+    {"tier":1,"exp":2},
+    {"tier":2,"exp":4},
+    {"tier":3,"exp":8},
+    {"tier":4,"exp":16},
+    {"tier":5,"exp":32},
+    {"tier":6,"exp":64},
+    {"tier":7,"exp":128},
+    {"tier":8,"exp":256},
+    {"tier":9,"exp":512}
+  ],
+  "materials": [
+    {"name":"Mote of Infinitesimal Potential","kind":"mote","points":1,"max_tier":0,"spell_points":1},
+    {"name":"Mote of Minor Potential","kind":"mote","points":1,"max_tier":1,"spell_points":2},
+    {"name":"Mote of Lesser Potential","kind":"mote","points":2,"max_tier":2,"spell_points":4},
+    {"name":"Mote of Potential","kind":"mote","points":4,"max_tier":3,"spell_points":8},
+    {"name":"Mote of Major Potential","kind":"mote","points":5,"max_tier":4,"spell_points":16},
+    {"name":"Mote of Greater Potential","kind":"mote","points":6,"max_tier":5,"spell_points":32},
+    {"name":"Mote of Superior Potential","kind":"mote","points":7,"max_tier":6,"spell_points":64},
+    {"name":"Mote of Grand Potential","kind":"mote","points":8,"max_tier":7,"spell_points":128},
+    {"name":"Mote of Ascendant Potential","kind":"mote","points":9,"max_tier":8,"spell_points":256},
+    {"name":"Mote of Infinite Potential","kind":"mote","points":10,"max_tier":9,"spell_points":512},
+    {"name":"Fragment of Infinitesimal Potential","kind":"fragment","points":2,"max_tier":0,"spell_points":2},
+    {"name":"Fragment of Minor Potential","kind":"fragment","points":3,"max_tier":1,"spell_points":4},
+    {"name":"Fragment of Lesser Potential","kind":"fragment","points":4,"max_tier":2,"spell_points":8},
+    {"name":"Fragment of Potential","kind":"fragment","points":6,"max_tier":3,"spell_points":16},
+    {"name":"Fragment of Major Potential","kind":"fragment","points":8,"max_tier":4,"spell_points":32},
+    {"name":"Fragment of Greater Potential","kind":"fragment","points":11,"max_tier":5,"spell_points":64},
+    {"name":"Fragment of Superior Potential","kind":"fragment","points":16,"max_tier":6,"spell_points":128},
+    {"name":"Fragment of Grand Potential","kind":"fragment","points":22,"max_tier":7,"spell_points":256},
+    {"name":"Fragment of Ascendant Potential","kind":"fragment","points":32,"max_tier":8,"spell_points":512},
+    {"name":"Fragment of Infinite Potential","kind":"fragment","points":45,"max_tier":9,"spell_points":1024}
+  ],
+  "advance": {"name":"Void-Touched Potential","max_tier":9,"held_limit":3},
+  "beyond": {"from":10,"to":11,"materials":["Void-Touched Potential","Void Fragment of the Beyond"]}
+}

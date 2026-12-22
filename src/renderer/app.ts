@@ -54,6 +54,7 @@ import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
 import { compareView } from "./compareView"
 import { spawnView } from "./spawnView"
+import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { discordParse } from "../shared/compare"
 import { MERGED_ID } from "../shared/fightEdits"
@@ -619,6 +620,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     farm: (row) => farmView(row, send),
     compare: (row) => compareView(row, send, render),
     spawns: (row) => spawnView(row, send, render),
+    upgrades: (row) => upgradeView(row, send),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

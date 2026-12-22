@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New Upgrades tab: reads your gear, motes, fragments and spare copies from the inventory export, and shows what you can upgrade now, what each slot is missing, and what +11 takes.
+- Save the gear you wear as a loadout, set a target tier for each, and compare how far your motes go on each one. **Leave out** drops an item from the plan.
 - New Spawns tab: a named mob or a known placeholder starts a respawn countdown when it dies. Times and placeholders come from the wiki, then from the zone's usual time.
 - Timers learn from your log. When a named mob is seen alive again, the gap is saved, and two gaps that agree replace a wiki time that is too long. You can also type your own time or track any other mob.
 - New alert, "Mob about to respawn", with sound and speech. It is on and is added to your saved alerts once. Set how early it warns on the Spawns tab. The Buffs overlay shows the countdowns for your zone.
