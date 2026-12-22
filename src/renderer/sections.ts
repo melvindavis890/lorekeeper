@@ -34,6 +34,7 @@ export const SECTIONS: Section[] = [
   { id: "compare", label: "Compare", icon: "M5 20 V9|M10 20 V4|M15 20 V13|M20 20 V7|M12.5 3 v18" },
   { id: "spawns", label: "Spawns", icon: "M7 3 h10|M7 21 h10|M8 3 c0 6 8 6 8 9 s-8 3 -8 9|M16 3 c0 6 -8 6 -8 9 s8 3 8 9" },
   { id: "upgrades", label: "Upgrades", icon: "M12 20 V5|M6 11 l6 -6 6 6|M5 20 h14" },
+  { id: "crafting", label: "Crafting", icon: "M14 6 l4 4|M12 8 L4 16 v4 h4 l8 -8|M13 5 l6 6" },
   { id: "deaths", label: "Deaths", icon: "M12 3 a7 7 0 0 1 7 7 c0 3 -2 5 -3 6 v4 h-8 v-4 c-1 -1 -3 -3 -3 -6 a7 7 0 0 1 7 -7|M9 11 h1|M14 11 h1" },
   { id: "raids", label: "Raids", icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6" },
   { id: "races", label: "Races", icon: "M8 8 a3 3 0 1 0 .01 0|M4 20 c1 -4 3 -6 4 -6 h8 c1 0 3 2 4 6" },

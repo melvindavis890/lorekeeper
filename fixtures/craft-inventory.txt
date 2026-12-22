@@ -1,0 +1,16 @@
+Location	Name	ID	Count	Slots
+Primary	Mortar and Pestle	5000	1	0
+General 1-Slot1	Cask	5001	1	0
+General 1-Slot2	Barley	5002	3	0
+General 1-Slot3	Malt	5003	2	0
+Bank1-Slot1	Water Flask	5004	5	0
+General 1-Slot4	Bat Wing	5005	4	0
+Personal-Depot1	Lactera	5006	4	0
+SharedBank1	Lined Poison Vial	5007	1	0
+General 1-Slot5	Rat Ears	5008	2	0
+General 1-Slot6	Sprockets	5009	1	0
+General 1-Slot7	Gears	5010	1	0
+Bank2	Smithy Hammer	5011	1	0
+Bank3	Iron Visor +3	5012	1	0
+Bank3-Slot1-Slot7	Frosting	5013	1	0
+Head	Frosting	5014	1	0

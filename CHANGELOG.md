@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New Crafting tab: matches your bags, bank and tradeskill depot against 2,200 wiki recipes. **Craftable now** shows how many combines you can do. **1 away** shows the one missing component, who sells it, and what drops it.
+- Crafting warns about No Trade and attunable items, and lists the attune-on-trade rules.
 - New Deaths tab: a recap of the 15 seconds before each death, with hits, spells, damage over time, heals, absorbs, resists and buffs that wore off, in order. The fatal hit is marked. It keeps the last 50 deaths in the log.
 - **Copy for Discord** on a recap copies it as one message. The oldest lines are dropped first, so the fatal hit is always in it.
 - The Procs tab splits resists into raid bosses and trash, for procs and for the damage spells you cast. Raid bosses are the targets on the Raids tab.

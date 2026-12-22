@@ -10,6 +10,7 @@ import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { SpawnView } from "./spawns"
 import type { GearProc } from "./procValue"
+import type { CraftView } from "./crafting"
 import type { DeathView } from "./deaths"
 import type { UpgradeView } from "./upgrades"
 import type { ProgressionSnapshot } from "./progression"
@@ -271,6 +272,7 @@ export interface Snapshot {
   /** Procs your gear and exaltations carry, from the inventory export. */
   gearProcs: GearProc[]
   deaths: DeathView
+  crafting: CraftView
 }
 
 export type Command =

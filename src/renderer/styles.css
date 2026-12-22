@@ -930,3 +930,17 @@ th .th-btn {
 .death-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .death-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px; text-align: left; border-radius: 8px; }
 .death-pick[aria-pressed="true"] { border-color: var(--copper); }
+
+/* Crafting */
+.craft-filters { gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+.craft-filters input { min-width: 240px; }
+.craft-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.craft-row a, .craft-missing a { color: var(--copper); font-weight: 600; }
+.craft-row p { margin: 3px 0 0; }
+.craft-times { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.craft-parts { font-size: 13px; }
+.craft-have { color: var(--muted); }
+.craft-short, .craft-warn { color: var(--warn); }
+.craft-warn, .craft-good { font-size: 13px; }
+.craft-good { color: var(--good); }
+.craft-missing { margin: 6px 0; padding: 8px 10px; background: var(--bg-sink); border-radius: 8px; }
