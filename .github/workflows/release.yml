@@ -4,15 +4,47 @@ on:
   push:
     tags:
       - "v*"
+  # "Run workflow" on the Actions tab releases the version in package.json from main.
+  # The workflow creates the vX.Y.Z tag on that commit when it publishes the release.
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Choose the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$version"
+          if ("${{ github.event_name }}" -eq "push") {
+            if ("${{ github.ref_name }}" -ne $tag) {
+              throw "Tag ${{ github.ref_name }} does not match package.json version $version"
+            }
+          } else {
+            if ("${{ github.ref }}" -ne "refs/heads/main") {
+              throw "Run the release from main, not ${{ github.ref_name }}."
+            }
+            gh api "repos/${{ github.repository }}/git/ref/tags/$tag" --silent 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              throw "$tag already exists. Bump the version in package.json and src/shared/version.ts first."
+            }
+          }
+          Write-Host "Releasing $tag from ${{ github.sha }}"
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "tag=$tag`n")
+          exit 0
 
       - uses: actions/setup-node@v4
         with:
@@ -125,13 +157,9 @@ jobs:
           }
           exit 1
 
-      - name: Check the tag and write the checksum
+      - name: Write the checksums
         shell: pwsh
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ("v$version" -ne "${{ github.ref_name }}") {
-            throw "Tag ${{ github.ref_name }} does not match package.json version $version"
-          }
           $exe = "release/Lorekeeper.exe"
           $setup = "release/Lorekeeper-Setup.exe"
           if (-not (Test-Path $exe)) { throw "Lorekeeper.exe was not built." }
@@ -147,7 +175,7 @@ jobs:
         shell: pwsh
         run: |
           @"
-          Chronicle ${{ github.ref_name }} is an unofficial log tracker and DPS meter for EverQuest Legends.
+          Chronicle ${{ steps.tag.outputs.tag }} is an unofficial log tracker and DPS meter for EverQuest Legends.
 
           ## Features
 
@@ -174,4 +202,4 @@ jobs:
 
           EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak. The Windows files stay Lorekeeper.exe and Lorekeeper-Setup.exe, and updates still come from melvindavis890/lorekeeper, so an existing install updates in place.
           "@ | Set-Content -Encoding utf8 release-notes.txt
-          gh release create "${{ github.ref_name }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 release/Lorekeeper-Setup.exe release/Lorekeeper-Setup.exe.sha256 --title "Chronicle ${{ github.ref_name }}" --notes-file release-notes.txt
+          gh release create "${{ steps.tag.outputs.tag }}" release/Lorekeeper.exe release/Lorekeeper.exe.sha256 release/Lorekeeper-Setup.exe release/Lorekeeper-Setup.exe.sha256 --target "${{ github.sha }}" --title "Chronicle ${{ steps.tag.outputs.tag }}" --notes-file release-notes.txt
