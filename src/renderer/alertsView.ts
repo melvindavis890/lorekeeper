@@ -9,6 +9,7 @@ import {
   type AlertTrigger,
   type CommonCode
 } from "../shared/alerts"
+import { DEBUFF_SCOPES, type DebuffScope } from "../shared/debuffs"
 import { pendingAlertPlays } from "../shared/alertQueue"
 import { clampPitch, clampSpeechRate, resolveVoice, speechPlan, type SpeechPrefs } from "../shared/speech"
 import type { Command, Snapshot } from "../shared/view"
@@ -180,7 +181,7 @@ function intro(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   actions.append(button("Add missing starters", () => send({ type: "restore-starter-alerts" }), "ghost"))
   head.append(actions)
   card.append(head)
-  card.append(el("p", "", "Each rule listens to the log. Charm break and death start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
+  card.append(el("p", "", "Each rule listens to the log. Charm break, death, mez broke, and mez wearing off start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
   card.append(slider("Master volume", s.alertVolume, 0, 100, (value) => send({ type: "set-alert-volume", volume: value })))
   card.append(speechPicker(s, send))
   card.append(el("p", "faint", "The four tones were synthesized for Chronicle. Speech uses a voice installed on this computer. Preview plays a sample and ignores the cooldown."))
@@ -378,6 +379,22 @@ function triggerFields(draft: AlertRule, s: Snapshot): HTMLElement {
     wrap.append(el("p", "faint", "The pattern is matched against the log line, without the timestamp. Create alert from this line escapes the text and turns numbers into capture groups."))
     return wrap
   }
+  if (trigger.type === "debuffBreak" || trigger.type === "debuffWarn") {
+    const type = trigger.type
+    const select = document.createElement("select")
+    select.id = "alert-debuff-scope"
+    for (const scope of DEBUFF_SCOPES) {
+      const option = document.createElement("option")
+      option.value = scope.id
+      option.textContent = scope.label
+      if (scope.id === trigger.scope) option.selected = true
+      select.append(option)
+    }
+    select.addEventListener("change", () => patch({ trigger: { type, scope: select.value as DebuffScope } }))
+    const wrap = field("Debuff", select)
+    wrap.append(el("p", "faint", triggerHelp(trigger)))
+    return wrap
+  }
   return el("p", "faint", triggerHelp(trigger))
 }
 
@@ -495,7 +512,11 @@ function playOf(rule: AlertRule, master: number): AlertPlay {
   const sample: Record<string, string> = {
     "0": "sample line",
     "1": "1",
-    spell: rule.trigger.type === "buffFaded" && rule.trigger.spell ? rule.trigger.spell : "Spirit of the Wolf",
+    spell: sampleSpell(rule.trigger),
+    target: "a goblin",
+    kind: "Mez",
+    seconds: "6",
+    by: "Rahh",
     from: "Rahh",
     message: "incoming",
     victim: "Emperor Chottal",
@@ -512,6 +533,11 @@ function playOf(rule: AlertRule, master: number): AlertPlay {
     voice: rule.voice,
     rate: rule.rate
   }
+}
+
+function sampleSpell(trigger: AlertTrigger): string {
+  if (trigger.type === "debuffBreak" || trigger.type === "debuffWarn") return "Mesmerize"
+  return trigger.type === "buffFaded" && trigger.spell ? trigger.spell : "Spirit of the Wolf"
 }
 
 const waitingSpeech: { play: AlertPlay; speech: SpeechPrefs }[] = []
@@ -604,10 +630,16 @@ function triggerHelp(trigger: AlertTrigger): string {
       return "Fires on an incoming tell. Pet attack lines are not tells."
     case "youDied":
       return "Fires on “You have been slain”. A kill you make does not."
+    case "debuffBreak":
+      return "Fires when a debuff you put on a mob ends before its time. Words you can use: {target}, {spell}, {kind}, {seconds} left, and {by} when the log names who woke it."
+    case "debuffWarn":
+      return `Fires once per landing, ${WARN_NOTE}. Words you can use: {target}, {spell}, {kind}, and {seconds}.`
     default:
       return ""
   }
 }
+
+const WARN_NOTE = "at the buff warning time or in the last quarter of a short debuff"
 
 function triggerSelect(draft: AlertRule): HTMLSelectElement {
   const select = document.createElement("select")
@@ -615,6 +647,8 @@ function triggerSelect(draft: AlertRule): HTMLSelectElement {
   const options: [AlertTrigger["type"], string][] = [
     ["charmBreak", "Charm break"],
     ["buffFaded", "Buff faded"],
+    ["debuffBreak", "Debuff on a mob broke early"],
+    ["debuffWarn", "Debuff on a mob is wearing off"],
     ["namedSlain", "Raid target or named slain"],
     ["tell", "Tell received"],
     ["youDied", "You died"],
@@ -642,6 +676,9 @@ function defaultTrigger(type: AlertTrigger["type"]): AlertTrigger {
       return { type, code: "lowHealth" }
     case "regex":
       return { type, pattern: "" }
+    case "debuffBreak":
+    case "debuffWarn":
+      return { type, scope: "mez" }
     default:
       return { type }
   }

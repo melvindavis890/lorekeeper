@@ -1,4 +1,5 @@
 import { emitAlertFromLine } from "./alertLine"
+import { DEBUFF_SCOPES, debuffKindLabel, isDebuffScope, scopeHas, type DebuffNotice, type DebuffScope } from "./debuffs"
 import type { LogEvent } from "./parse"
 import { clampSpeechRate, sanitizeVoiceName } from "./speech"
 import { spellKey } from "./text"
@@ -44,6 +45,10 @@ export type AlertTrigger =
   | { type: "youDied" }
   | { type: "common"; code: CommonCode }
   | { type: "regex"; pattern: string }
+  /** A debuff you put on a mob ended before its time. */
+  | { type: "debuffBreak"; scope: DebuffScope }
+  /** A debuff you put on a mob is about to run out. */
+  | { type: "debuffWarn"; scope: DebuffScope }
 
 export interface AlertRule {
   id: string
@@ -118,6 +123,8 @@ export interface AlertContext {
   now: number
   lastFired: ReadonlyMap<string, number>
   masterVolume: number
+  /** A debuff timer that broke on this line, or that is about to run out. */
+  debuff?: DebuffNotice | null
 }
 
 const COMMON_PATTERNS: Record<CommonCode, RegExp> = {
@@ -224,6 +231,57 @@ export function starterRules(): AlertRule[] {
       speech: "Spell fizzled.",
       volume: 50,
       cooldownSec: 3
+    }),
+    ...debuffStarterRules()
+  ]
+}
+
+/** No cooldown: two mobs waking in the same second are two alerts. */
+export function debuffStarterRules(): AlertRule[] {
+  return [
+    rule({
+      id: "starter-mez-break",
+      name: "Mez broke",
+      enabled: true,
+      trigger: { type: "debuffBreak", scope: "mez" },
+      action: "both",
+      sound: "alarm",
+      speech: "Mez broke on {target}.",
+      volume: 100,
+      cooldownSec: 0
+    }),
+    rule({
+      id: "starter-mez-warn",
+      name: "Mez wearing off",
+      enabled: true,
+      trigger: { type: "debuffWarn", scope: "mez" },
+      action: "both",
+      sound: "bell",
+      speech: "{spell} on {target} ends in {seconds} seconds.",
+      volume: 90,
+      cooldownSec: 0
+    }),
+    rule({
+      id: "starter-root-break",
+      name: "Root broke",
+      enabled: false,
+      trigger: { type: "debuffBreak", scope: "root" },
+      action: "both",
+      sound: "alarm",
+      speech: "Root broke on {target}.",
+      volume: 90,
+      cooldownSec: 0
+    }),
+    rule({
+      id: "starter-slow-warn",
+      name: "Slow wearing off",
+      enabled: false,
+      trigger: { type: "debuffWarn", scope: "slow" },
+      action: "speech",
+      sound: "click",
+      speech: "Slow on {target} ends in {seconds} seconds.",
+      volume: 80,
+      cooldownSec: 0
     })
   ]
 }
@@ -299,7 +357,15 @@ export function describeTrigger(rule: AlertRule): string {
       return COMMON_LINES.find((row) => row.code === trigger.code)?.label || "Common line"
     case "regex":
       return "Custom log line"
+    case "debuffBreak":
+      return `Debuff broke early: ${scopeLabel(trigger.scope)}`
+    case "debuffWarn":
+      return `Debuff wearing off: ${scopeLabel(trigger.scope)}`
   }
+}
+
+function scopeLabel(scope: DebuffScope): string {
+  return DEBUFF_SCOPES.find((row) => row.id === scope)?.label ?? scope
 }
 
 export function ruleBlurb(rule: AlertRule): string {
@@ -514,6 +580,20 @@ function triggerCaps(trigger: AlertTrigger, ctx: AlertContext): Record<string, s
       }
       return caps
     }
+    case "debuffBreak":
+    case "debuffWarn": {
+      const debuff = ctx.debuff
+      if (!debuff || debuff.phase !== (trigger.type === "debuffBreak" ? "break" : "warn")) return null
+      if (!scopeHas(trigger.scope, debuff.kind)) return null
+      return {
+        target: debuff.target,
+        spell: debuff.spell,
+        kind: debuffKindLabel(debuff.kind),
+        seconds: String(debuff.seconds),
+        by: debuff.by || "",
+        "1": debuff.target
+      }
+    }
   }
 }
 
@@ -571,6 +651,10 @@ function coerceTrigger(input: unknown): AlertTrigger | null {
       if (!compile(row.pattern)) return null
       return { type: "regex", pattern: row.pattern }
     }
+    case "debuffBreak":
+    case "debuffWarn":
+      if (!isDebuffScope(row.scope)) return null
+      return { type: row.type, scope: row.scope }
     default:
       return null
   }

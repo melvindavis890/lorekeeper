@@ -1,0 +1,1473 @@
+{
+ "dataset": "Lorekeeper - debuff landing lines",
+ "source": "EverQuest Legends Wiki spell pages (fields msg_cast_on_other and casting_time)",
+ "license": "CC BY-SA 4.0 (EverQuest Legends Wiki, https://eqlwiki.com)",
+ "scraped_at": "2026-12-22",
+ "note": "lands_on_other is the text after the target's name. Several spells share a line, so a line alone does not name the spell. Null means the wiki page has no line.",
+ "spells": [
+  {
+   "spell": "Affliction",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Affliction"
+  },
+  {
+   "spell": "Allure",
+   "lands_on_other": null,
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Allure"
+  },
+  {
+   "spell": "Allure of the Wild",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 9,
+   "source_url": "https://eqlwiki.com/Allure_of_the_Wild"
+  },
+  {
+   "spell": "Angstlich's Appalling Screech",
+   "lands_on_other": " flees in terror.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Angstlich%27s_Appalling_Screech"
+  },
+  {
+   "spell": "Angstlich's Assonance",
+   "lands_on_other": " has been deafened.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Angstlich%27s_Assonance"
+  },
+  {
+   "spell": "Asystole",
+   "lands_on_other": " clutches their chest.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Asystole"
+  },
+  {
+   "spell": "Atol's Spectral Shackles",
+   "lands_on_other": "'s feet are shackled to the ground.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Atol%27s_Spectral_Shackles"
+  },
+  {
+   "spell": "Auspice",
+   "lands_on_other": " goes pale with fear.",
+   "cast_time_s": 8,
+   "source_url": "https://eqlwiki.com/Auspice"
+  },
+  {
+   "spell": "Bane of Nife",
+   "lands_on_other": "'s veins have been filled with deadly poison.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Bane_of_Nife"
+  },
+  {
+   "spell": "Befriend Animal",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Befriend_Animal"
+  },
+  {
+   "spell": "Beguile",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Beguile"
+  },
+  {
+   "spell": "Beguile Animals",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Beguile_Animals"
+  },
+  {
+   "spell": "Beguile Plants",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Beguile_Plants"
+  },
+  {
+   "spell": "Beguile Undead",
+   "lands_on_other": " moans.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Beguile_Undead"
+  },
+  {
+   "spell": "Bind Sight",
+   "lands_on_other": "'s eyes gleam and then go dark.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Bind_Sight"
+  },
+  {
+   "spell": "Blinding Luminance",
+   "lands_on_other": " is blinded by a flash of light.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Blinding_Luminance"
+  },
+  {
+   "spell": "Blood of Pain",
+   "lands_on_other": " is tormented by the blood of pain.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Blood_of_Pain"
+  },
+  {
+   "spell": "Boil Blood",
+   "lands_on_other": "'s blood boils.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Boil_Blood"
+  },
+  {
+   "spell": "Boltran's Agacerie",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Boltran%27s_Agacerie"
+  },
+  {
+   "spell": "Bond of Death",
+   "lands_on_other": " staggers.",
+   "cast_time_s": 7,
+   "source_url": "https://eqlwiki.com/Bond_of_Death"
+  },
+  {
+   "spell": "Bonds of Force",
+   "lands_on_other": "'s feet are bound by strands of force.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Bonds_of_Force"
+  },
+  {
+   "spell": "Bonds of Tunare",
+   "lands_on_other": " is dragged down by dark vines.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Bonds_of_Tunare"
+  },
+  {
+   "spell": "Breath of Ro",
+   "lands_on_other": " is immolated by blazing flames.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Breath_of_Ro"
+  },
+  {
+   "spell": "Burning Arrow",
+   "lands_on_other": "'s skin ignites.",
+   "cast_time_s": 0.5,
+   "source_url": "https://eqlwiki.com/Burning_Arrow"
+  },
+  {
+   "spell": "Cajole Undead",
+   "lands_on_other": " moans.",
+   "cast_time_s": 9,
+   "source_url": "https://eqlwiki.com/Cajole_Undead"
+  },
+  {
+   "spell": "Cajoling Whispers",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 5.5,
+   "source_url": "https://eqlwiki.com/Cajoling_Whispers"
+  },
+  {
+   "spell": "Call of Karana",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Call_of_Karana"
+  },
+  {
+   "spell": "Calm",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Calm"
+  },
+  {
+   "spell": "Calm Animal",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Calm_Animal"
+  },
+  {
+   "spell": "Cancelling of Life",
+   "lands_on_other": " is shrouded by anti-life magic.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Cancelling_of_Life"
+  },
+  {
+   "spell": "Cascading Darkness",
+   "lands_on_other": " is engulfed in darkness.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Cascading_Darkness"
+  },
+  {
+   "spell": "Cassindra's Insipid Ditty",
+   "lands_on_other": " winces in an asinine way.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Cassindra%27s_Insipid_Ditty"
+  },
+  {
+   "spell": "Cast Sight",
+   "lands_on_other": "'s eyes gleam and then go dark.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Cast_Sight"
+  },
+  {
+   "spell": "Cessation of Cor",
+   "lands_on_other": "'s blood stills within their veins.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Cessation_of_Cor"
+  },
+  {
+   "spell": "Cessation of Life",
+   "lands_on_other": " is shrouded by anti-life magic.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Cessation_of_Life"
+  },
+  {
+   "spell": "Charm",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 2.4,
+   "source_url": "https://eqlwiki.com/Charm"
+  },
+  {
+   "spell": "Charm Animals",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Charm_Animals"
+  },
+  {
+   "spell": "Chase the Moon",
+   "lands_on_other": " begins to run.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Chase_the_Moon"
+  },
+  {
+   "spell": "Chill Bones",
+   "lands_on_other": "'s skin freezes and cracks off.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Chill_Bones"
+  },
+  {
+   "spell": "Chilling Embrace",
+   "lands_on_other": " is wracked by chilling poison.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Chilling_Embrace"
+  },
+  {
+   "spell": "Choke",
+   "lands_on_other": " begins to choke.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Choke"
+  },
+  {
+   "spell": "Chords of Dissonance",
+   "lands_on_other": " winces.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Chords_of_Dissonance"
+  },
+  {
+   "spell": "Cinda's Charismatic Carillon",
+   "lands_on_other": null,
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Cinda%27s_Charismatic_Carillon"
+  },
+  {
+   "spell": "Clinging Darkness",
+   "lands_on_other": " is surrounded by darkness.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Clinging_Darkness"
+  },
+  {
+   "spell": "Creeping Crud",
+   "lands_on_other": " is engulfed in a swarm.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Creeping_Crud"
+  },
+  {
+   "spell": "Cripple",
+   "lands_on_other": " has been crippled.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Cripple"
+  },
+  {
+   "spell": "Crission's Pixie Strike",
+   "lands_on_other": "'s eyes glaze over.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Crission%27s_Pixie_Strike"
+  },
+  {
+   "spell": "Curse",
+   "lands_on_other": " has been cursed.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Curse"
+  },
+  {
+   "spell": "Curse of the Simple Mind",
+   "lands_on_other": " looks stupid.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Curse_of_the_Simple_Mind"
+  },
+  {
+   "spell": "Dark Soul",
+   "lands_on_other": " has been surrounded in cold darkness.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Dark_Soul"
+  },
+  {
+   "spell": "Dazzle",
+   "lands_on_other": " has been mesmerized.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Dazzle"
+  },
+  {
+   "spell": "Denon's Bereavement",
+   "lands_on_other": " convulses.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Denon%27s_Bereavement"
+  },
+  {
+   "spell": "Denon's Disruptive Discord",
+   "lands_on_other": " winces.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Denon%27s_Disruptive_Discord"
+  },
+  {
+   "spell": "Despair",
+   "lands_on_other": " is lost in a fit of despair.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Despair"
+  },
+  {
+   "spell": "Devouring Darkness",
+   "lands_on_other": " is engulfed in devouring darkness.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Devouring_Darkness"
+  },
+  {
+   "spell": "Dictate",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Dictate"
+  },
+  {
+   "spell": "Disease Cloud",
+   "lands_on_other": " doubles over in pain.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Disease_Cloud"
+  },
+  {
+   "spell": "Disempower",
+   "lands_on_other": " looks frail.",
+   "cast_time_s": 2.25,
+   "source_url": "https://eqlwiki.com/Disempower"
+  },
+  {
+   "spell": "Dominate Undead",
+   "lands_on_other": " moans.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Dominate_Undead"
+  },
+  {
+   "spell": "Dooming Darkness",
+   "lands_on_other": " is engulfed in darkness.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Dooming_Darkness"
+  },
+  {
+   "spell": "Dread of Night",
+   "lands_on_other": " has been instilled with the dread of night.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Dread_of_Night"
+  },
+  {
+   "spell": "Dreams of Ayonae",
+   "lands_on_other": "'s head nods.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Dreams_of_Ayonae"
+  },
+  {
+   "spell": "Drifting Death",
+   "lands_on_other": " is engulfed in a swarm.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Drifting_Death"
+  },
+  {
+   "spell": "Drones of Doom",
+   "lands_on_other": " is engulfed in a swarm.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Drones_of_Doom"
+  },
+  {
+   "spell": "Drowsy",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Drowsy"
+  },
+  {
+   "spell": "Dyn's Dizzying Draught",
+   "lands_on_other": " begins to spin.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Dyn%27s_Dizzying_Draught"
+  },
+  {
+   "spell": "Ebbing Strength",
+   "lands_on_other": " weakens.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Ebbing_Strength"
+  },
+  {
+   "spell": "Elemental Maelstrom",
+   "lands_on_other": "'s skin shreds and tears as bolts of elemental power strike.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Elemental_Maelstrom"
+  },
+  {
+   "spell": "Elnerick's Entombment of Ice",
+   "lands_on_other": " is entombed by elemental ice.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Elnerick%27s_Entombment_of_Ice"
+  },
+  {
+   "spell": "Enfeeblement",
+   "lands_on_other": " is enfeebled.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Enfeeblement"
+  },
+  {
+   "spell": "Engorging Roots",
+   "lands_on_other": "'s feet become entangled.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Engorging_Roots"
+  },
+  {
+   "spell": "Engulfing Darkness",
+   "lands_on_other": " is engulfed in darkness.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Engulfing_Darkness"
+  },
+  {
+   "spell": "Engulfing Roots",
+   "lands_on_other": "'s feet become entwined.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Engulfing_Roots"
+  },
+  {
+   "spell": "Enslave Death",
+   "lands_on_other": " moans.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Enslave_Death"
+  },
+  {
+   "spell": "Ensnare",
+   "lands_on_other": " has been ensnared.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Ensnare"
+  },
+  {
+   "spell": "Ensnaring Roots",
+   "lands_on_other": "'s feet become entwined.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Ensnaring_Roots"
+  },
+  {
+   "spell": "Enthrall",
+   "lands_on_other": " has been enthralled.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Enthrall"
+  },
+  {
+   "spell": "Entrance",
+   "lands_on_other": " has been entranced.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Entrance"
+  },
+  {
+   "spell": "Entrancing Lights",
+   "lands_on_other": null,
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Entrancing_Lights"
+  },
+  {
+   "spell": "Entrapping Roots",
+   "lands_on_other": " is entrapped by roots.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Entrapping_Roots"
+  },
+  {
+   "spell": "Enveloping Roots",
+   "lands_on_other": "'s feet become entwined.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Enveloping_Roots"
+  },
+  {
+   "spell": "Envenomed Bolt",
+   "lands_on_other": " has been poisoned.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Envenomed_Bolt"
+  },
+  {
+   "spell": "Envenomed Breath",
+   "lands_on_other": " has been poisoned.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Envenomed_Breath"
+  },
+  {
+   "spell": "Epitaph of Life",
+   "lands_on_other": " staggers under the weight of divine words.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Epitaph_of_Life"
+  },
+  {
+   "spell": "Eternities Torment",
+   "lands_on_other": " is tortured by a reflection of eternity without rest.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Eternities_Torment"
+  },
+  {
+   "spell": "Eye of Confusion",
+   "lands_on_other": " looks confused.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Eye_of_Confusion"
+  },
+  {
+   "spell": "Fascination",
+   "lands_on_other": " has been fascinated.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Fascination"
+  },
+  {
+   "spell": "Fear",
+   "lands_on_other": " looks very afraid.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Fear"
+  },
+  {
+   "spell": "Feckless Might",
+   "lands_on_other": " is weakened.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Feckless_Might"
+  },
+  {
+   "spell": "Fetter",
+   "lands_on_other": "'s feet adhere to the ground.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Fetter"
+  },
+  {
+   "spell": "Fire",
+   "lands_on_other": " is immolated by flame.",
+   "cast_time_s": 6.5,
+   "source_url": "https://eqlwiki.com/Fire"
+  },
+  {
+   "spell": "Fixation of Ro",
+   "lands_on_other": " is surrounded by an outline of cold flame.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Fixation_of_Ro"
+  },
+  {
+   "spell": "Flame Lick",
+   "lands_on_other": " is surrounded by flickering flames.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Flame_Lick"
+  },
+  {
+   "spell": "Flaming Arrow",
+   "lands_on_other": "'s skin ignites.",
+   "cast_time_s": 0.5,
+   "source_url": "https://eqlwiki.com/Flaming_Arrow"
+  },
+  {
+   "spell": "Flash of Light",
+   "lands_on_other": " is blinded by a flash of light.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Flash_of_Light"
+  },
+  {
+   "spell": "Forlorn Deeds",
+   "lands_on_other": " slows down.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Forlorn_Deeds"
+  },
+  {
+   "spell": "Fufil's Curtailing Chant",
+   "lands_on_other": "'s hair stands on end.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Fufil%27s_Curtailing_Chant"
+  },
+  {
+   "spell": "Fufil's Diminishing Dirge",
+   "lands_on_other": "'s hair stands on end.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Fufil%27s_Diminishing_Dirge"
+  },
+  {
+   "spell": "Gasping Embrace",
+   "lands_on_other": " begins to choke.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Gasping_Embrace"
+  },
+  {
+   "spell": "Glamour of Kintaz",
+   "lands_on_other": " has been mesmerized by the Glamour of Kintaz.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Glamour_of_Kintaz"
+  },
+  {
+   "spell": "Glamour of Tunare",
+   "lands_on_other": " is surrounded by a Tunarian glamour.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Glamour_of_Tunare"
+  },
+  {
+   "spell": "Grasping Roots",
+   "lands_on_other": "'s feet become entwined.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Grasping_Roots"
+  },
+  {
+   "spell": "Harmony",
+   "lands_on_other": null,
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Harmony"
+  },
+  {
+   "spell": "Harmony of Nature",
+   "lands_on_other": null,
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Harmony_of_Nature"
+  },
+  {
+   "spell": "Heart Flutter",
+   "lands_on_other": " clutches their chest.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Heart_Flutter"
+  },
+  {
+   "spell": "Heat Blood",
+   "lands_on_other": "'s blood simmers.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Heat_Blood"
+  },
+  {
+   "spell": "Hungry Earth",
+   "lands_on_other": "'s feet sink into the ground.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Hungry_Earth"
+  },
+  {
+   "spell": "Ice",
+   "lands_on_other": " is encased in frost.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Ice"
+  },
+  {
+   "spell": "Ignite Blood",
+   "lands_on_other": "'s blood ignites.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Ignite_Blood"
+  },
+  {
+   "spell": "Ignite Bones",
+   "lands_on_other": "'s skin burns away.",
+   "cast_time_s": 6.1,
+   "source_url": "https://eqlwiki.com/Ignite_Bones"
+  },
+  {
+   "spell": "Immobilize",
+   "lands_on_other": "'s feet adhere to the ground.",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Immobilize"
+  },
+  {
+   "spell": "Immolate",
+   "lands_on_other": " is surrounded by blazing flames.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Immolate"
+  },
+  {
+   "spell": "Incapacitate",
+   "lands_on_other": " looks frail.",
+   "cast_time_s": 3.25,
+   "source_url": "https://eqlwiki.com/Incapacitate"
+  },
+  {
+   "spell": "Infectious Cloud",
+   "lands_on_other": " starts to retch.",
+   "cast_time_s": 2.75,
+   "source_url": "https://eqlwiki.com/Infectious_Cloud"
+  },
+  {
+   "spell": "Insidious Decay",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Insidious_Decay"
+  },
+  {
+   "spell": "Insidious Fever",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Insidious_Fever"
+  },
+  {
+   "spell": "Insidious Malady",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Insidious_Malady"
+  },
+  {
+   "spell": "Insidious Retrogression",
+   "lands_on_other": "'s body is pelted by spores.",
+   "cast_time_s": 6.1,
+   "source_url": "https://eqlwiki.com/Insidious_Retrogression"
+  },
+  {
+   "spell": "Insipid Weakness",
+   "lands_on_other": " is weakened.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Insipid_Weakness"
+  },
+  {
+   "spell": "Inspire Fear",
+   "lands_on_other": " looks very afraid.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Inspire_Fear"
+  },
+  {
+   "spell": "Instill",
+   "lands_on_other": "'s feet adhere to the ground.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Instill"
+  },
+  {
+   "spell": "Invoke Fear",
+   "lands_on_other": " looks very afraid.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Invoke_Fear"
+  },
+  {
+   "spell": "Kelin's Lucid Lullaby",
+   "lands_on_other": "'s head nods.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Kelin%27s_Lucid_Lullaby"
+  },
+  {
+   "spell": "Kelin's Lugubrious Lament",
+   "lands_on_other": " looks sad.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Kelin%27s_Lugubrious_Lament"
+  },
+  {
+   "spell": "Languid Pace",
+   "lands_on_other": " slows down.",
+   "cast_time_s": 2.25,
+   "source_url": "https://eqlwiki.com/Languid_Pace"
+  },
+  {
+   "spell": "Largo's Assonant Binding",
+   "lands_on_other": " is bound by strands of solid music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Largo%27s_Assonant_Binding"
+  },
+  {
+   "spell": "Largo's Melodic Binding",
+   "lands_on_other": " is bound in strands of solid music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Largo%27s_Melodic_Binding"
+  },
+  {
+   "spell": "Leech",
+   "lands_on_other": " pales.",
+   "cast_time_s": 2.4,
+   "source_url": "https://eqlwiki.com/Leech"
+  },
+  {
+   "spell": "Lull",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Lull"
+  },
+  {
+   "spell": "Lull Animal",
+   "lands_on_other": null,
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Lull_Animal"
+  },
+  {
+   "spell": "Lyssa's Solidarity of Vision",
+   "lands_on_other": "'s eyes are covered by notes of solid music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Lyssa%27s_Solidarity_of_Vision"
+  },
+  {
+   "spell": "Mala",
+   "lands_on_other": " looks very uncomfortable.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Mala"
+  },
+  {
+   "spell": "Malaise",
+   "lands_on_other": " looks somewhat uncomfortable.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Malaise"
+  },
+  {
+   "spell": "Malaisement",
+   "lands_on_other": " looks uncomfortable.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Malaisement"
+  },
+  {
+   "spell": "Malaria",
+   "lands_on_other": " coughs and chokes.",
+   "cast_time_s": null,
+   "source_url": "https://eqlwiki.com/Malaria"
+  },
+  {
+   "spell": "Malo",
+   "lands_on_other": " looks very uncomfortable.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Malo"
+  },
+  {
+   "spell": "Malosi",
+   "lands_on_other": " looks very uncomfortable.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Malosi"
+  },
+  {
+   "spell": "Malosini",
+   "lands_on_other": " looks very uncomfortable.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Malosini"
+  },
+  {
+   "spell": "Mark of Karn",
+   "lands_on_other": "'s skin gleams with a pure aura.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Mark_of_Karn"
+  },
+  {
+   "spell": "Mark of Retribution",
+   "lands_on_other": "'s skin gleams with a dull red aura.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Mark_of_Retribution"
+  },
+  {
+   "spell": "Mesmerization",
+   "lands_on_other": " has been mesmerized.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Mesmerization"
+  },
+  {
+   "spell": "Mesmerize",
+   "lands_on_other": " has been mesmerized.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Mesmerize"
+  },
+  {
+   "spell": "Negation of Life",
+   "lands_on_other": " is shrouded by anti-life magic.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Negation_of_Life"
+  },
+  {
+   "spell": "Numb the Dead",
+   "lands_on_other": " looks ambivalent.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Numb_the_Dead"
+  },
+  {
+   "spell": "Occlusion of Sound",
+   "lands_on_other": " reels in pain and loses concentration.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Occlusion_of_Sound"
+  },
+  {
+   "spell": "Odium",
+   "lands_on_other": " staggers under a dark curse.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Odium"
+  },
+  {
+   "spell": "Ordinance",
+   "lands_on_other": " has been charmed.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Ordinance"
+  },
+  {
+   "spell": "Pacify",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Pacify"
+  },
+  {
+   "spell": "Pact of Shadow",
+   "lands_on_other": " pulses with a blue-green aura.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Pact_of_Shadow"
+  },
+  {
+   "spell": "Panic Animal",
+   "lands_on_other": " flees in a state of total panic!",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Panic_Animal"
+  },
+  {
+   "spell": "Panic the Dead",
+   "lands_on_other": " has the fear of life put in them.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Panic_the_Dead"
+  },
+  {
+   "spell": "Paralyzing Earth",
+   "lands_on_other": "'s feet adhere to the ground.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Paralyzing_Earth"
+  },
+  {
+   "spell": "Plague",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Plague"
+  },
+  {
+   "spell": "Poison Bolt",
+   "lands_on_other": " has been poisoned.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Poison_Bolt"
+  },
+  {
+   "spell": "Pox of Bertoxxulous",
+   "lands_on_other": "'s skin erupts in purulent pock marks.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Pox_of_Bertoxxulous"
+  },
+  {
+   "spell": "Pyrocruor",
+   "lands_on_other": "'s blood ignites.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Pyrocruor"
+  },
+  {
+   "spell": "Rapture",
+   "lands_on_other": " swoons in raptured bliss.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Rapture"
+  },
+  {
+   "spell": "Reoccurring Amnesia",
+   "lands_on_other": " blinks a few times.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Reoccurring_Amnesia"
+  },
+  {
+   "spell": "Repulse Animal",
+   "lands_on_other": " is utterly repulsed!",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Repulse_Animal"
+  },
+  {
+   "spell": "Rest the Dead",
+   "lands_on_other": " looks ambivalent.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Rest_the_Dead"
+  },
+  {
+   "spell": "Ro's Fiery Sundering",
+   "lands_on_other": " is immolated in blazing flames.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Ro%27s_Fiery_Sundering"
+  },
+  {
+   "spell": "Ro's Smoldering Disjunction",
+   "lands_on_other": " is surrounded by an outline of cold flame.",
+   "cast_time_s": 4.5,
+   "source_url": "https://eqlwiki.com/Ro%27s_Smoldering_Disjunction"
+  },
+  {
+   "spell": "Root",
+   "lands_on_other": "'s feet adhere to the ground.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Root"
+  },
+  {
+   "spell": "Scent of Darkness",
+   "lands_on_other": " is surrounded by a dark haze.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Scent_of_Darkness"
+  },
+  {
+   "spell": "Scent of Dusk",
+   "lands_on_other": " is surrounded by a dull haze.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Scent_of_Dusk"
+  },
+  {
+   "spell": "Scent of Shadow",
+   "lands_on_other": " is surrounded by a dim haze.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Scent_of_Shadow"
+  },
+  {
+   "spell": "Scent of Terris",
+   "lands_on_other": " is surrounded by a dark haze.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Scent_of_Terris"
+  },
+  {
+   "spell": "Scorching Arrow",
+   "lands_on_other": "'s skin ignites.",
+   "cast_time_s": 0.5,
+   "source_url": "https://eqlwiki.com/Scorching_Arrow"
+  },
+  {
+   "spell": "Scourge",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Scourge"
+  },
+  {
+   "spell": "Scream of Hate",
+   "lands_on_other": " is washed over by a wave of shadows.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Scream_of_Hate"
+  },
+  {
+   "spell": "Scream of Pain",
+   "lands_on_other": " is engulfed in a seething mass of darkness.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Scream_of_Pain"
+  },
+  {
+   "spell": "Screaming Terror",
+   "lands_on_other": " begins to scream.",
+   "cast_time_s": 2.6,
+   "source_url": "https://eqlwiki.com/Screaming_Terror"
+  },
+  {
+   "spell": "Scryer's Trespass",
+   "lands_on_other": " looks around wildly.",
+   "cast_time_s": 4.5,
+   "source_url": "https://eqlwiki.com/Scryer%27s_Trespass"
+  },
+  {
+   "spell": "Searing Arrow",
+   "lands_on_other": "'s skin ignites.",
+   "cast_time_s": 0.5,
+   "source_url": "https://eqlwiki.com/Searing_Arrow"
+  },
+  {
+   "spell": "Selo's Assonant Strain",
+   "lands_on_other": " is bound by silver strands of music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Selo%27s_Assonant_Strain"
+  },
+  {
+   "spell": "Selo's Chords of Cessation",
+   "lands_on_other": " is bound in chords of music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Selo%27s_Chords_of_Cessation"
+  },
+  {
+   "spell": "Selo's Consonant Chain",
+   "lands_on_other": " is surrounded by chains of music.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Selo%27s_Consonant_Chain"
+  },
+  {
+   "spell": "Sermon of the Righteous",
+   "lands_on_other": " shrieks in pain.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Sermon_of_the_Righteous"
+  },
+  {
+   "spell": "Sha's Advantage",
+   "lands_on_other": " loses their fighting edge.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Sha%27s_Advantage"
+  },
+  {
+   "spell": "Sha's Lethargy",
+   "lands_on_other": " feels lethargic.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Sha%27s_Lethargy"
+  },
+  {
+   "spell": "Shackle of Bone",
+   "lands_on_other": " is hindered by a shackle of bone.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Shackle_of_Bone"
+  },
+  {
+   "spell": "Shackle of Spirit",
+   "lands_on_other": " is hindered by a shackle of spirit.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Shackle_of_Spirit"
+  },
+  {
+   "spell": "Shadow Compact",
+   "lands_on_other": " pulses with a blue-green aura.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Shadow_Compact"
+  },
+  {
+   "spell": "Shadow Vortex",
+   "lands_on_other": " is surrounded by a vortex of shadows.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Shadow_Vortex"
+  },
+  {
+   "spell": "Shadowbond",
+   "lands_on_other": " pulses with a blue-green aura.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Shadowbond"
+  },
+  {
+   "spell": "Shallow Breath",
+   "lands_on_other": " begins to choke.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Shallow_Breath"
+  },
+  {
+   "spell": "Shiftless Deeds",
+   "lands_on_other": " slows down.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Shiftless_Deeds"
+  },
+  {
+   "spell": "Shroud of Hate",
+   "lands_on_other": " is washed over by a wave of shadows.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Shroud_of_Hate"
+  },
+  {
+   "spell": "Shroud of Pain",
+   "lands_on_other": " is engulfed in a seething mass of darkness.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Shroud_of_Pain"
+  },
+  {
+   "spell": "Sicken",
+   "lands_on_other": " sweats and shivers, looking feverish.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Sicken"
+  },
+  {
+   "spell": "Sionachie's Dreams",
+   "lands_on_other": "'s eyes glaze over.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Sionachie%27s_Dreams"
+  },
+  {
+   "spell": "Siphon Strength",
+   "lands_on_other": " weakens.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Siphon_Strength"
+  },
+  {
+   "spell": "Snare",
+   "lands_on_other": " has been ensnared.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Snare"
+  },
+  {
+   "spell": "Solon's Bewitching Bravura",
+   "lands_on_other": "'s eyes glaze over.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Solon%27s_Bewitching_Bravura"
+  },
+  {
+   "spell": "Solon's Song of the Sirens",
+   "lands_on_other": "'s eyes glaze over.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Solon%27s_Song_of_the_Sirens"
+  },
+  {
+   "spell": "Song of Midnight",
+   "lands_on_other": " flees in nocturnal terror.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Song_of_Midnight"
+  },
+  {
+   "spell": "Song of Twilight",
+   "lands_on_other": " stumbles toward you.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Song_of_Twilight"
+  },
+  {
+   "spell": "Soothe",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Soothe"
+  },
+  {
+   "spell": "Splurt",
+   "lands_on_other": "'s body begins to splurt.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Splurt"
+  },
+  {
+   "spell": "Spook the Dead",
+   "lands_on_other": " has the fear of life put in them.",
+   "cast_time_s": 2,
+   "source_url": "https://eqlwiki.com/Spook_the_Dead"
+  },
+  {
+   "spell": "Stinging Swarm",
+   "lands_on_other": " is engulfed in a swarm.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Stinging_Swarm"
+  },
+  {
+   "spell": "Suffocate",
+   "lands_on_other": " begins to choke.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Suffocate"
+  },
+  {
+   "spell": "Suffocating Sphere",
+   "lands_on_other": " gasps for breath.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Suffocating_Sphere"
+  },
+  {
+   "spell": "Sunbeam",
+   "lands_on_other": " is blinded by a sunbeam.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Sunbeam"
+  },
+  {
+   "spell": "Surge of Enfeeblement",
+   "lands_on_other": " weakens.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Surge_of_Enfeeblement"
+  },
+  {
+   "spell": "Swarm of Pain",
+   "lands_on_other": " is covered in a swarm of nifiliks.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Swarm_of_Pain"
+  },
+  {
+   "spell": "Tagar's Insects",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 4.25,
+   "source_url": "https://eqlwiki.com/Tagar%27s_Insects"
+  },
+  {
+   "spell": "Tainted Breath",
+   "lands_on_other": " has been poisoned.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Tainted_Breath"
+  },
+  {
+   "spell": "Tangling Weeds",
+   "lands_on_other": "'s movements slow as their feet are covered in tangling weeds.",
+   "cast_time_s": 0.5,
+   "source_url": "https://eqlwiki.com/Tangling_Weeds"
+  },
+  {
+   "spell": "Tashani",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Tashani"
+  },
+  {
+   "spell": "Tashania",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Tashania"
+  },
+  {
+   "spell": "Tashanian",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Tashanian"
+  },
+  {
+   "spell": "Tashina",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Tashina"
+  },
+  {
+   "spell": "Tepid Deeds",
+   "lands_on_other": " slows down.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Tepid_Deeds"
+  },
+  {
+   "spell": "Terrorize Animal",
+   "lands_on_other": " runs away in terror!",
+   "cast_time_s": 1.75,
+   "source_url": "https://eqlwiki.com/Terrorize_Animal"
+  },
+  {
+   "spell": "The Unspoken Word",
+   "lands_on_other": " writhes and staggers.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/The_Unspoken_Word"
+  },
+  {
+   "spell": "Thrall of Bones",
+   "lands_on_other": " moans.",
+   "cast_time_s": 6,
+   "source_url": "https://eqlwiki.com/Thrall_of_Bones"
+  },
+  {
+   "spell": "Tigir's Insects",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Tigir%27s_Insects"
+  },
+  {
+   "spell": "Togor's Insects",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 5,
+   "source_url": "https://eqlwiki.com/Togor%27s_Insects"
+  },
+  {
+   "spell": "Torment of Argli",
+   "lands_on_other": " screams from the Torment of Argli.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Torment_of_Argli"
+  },
+  {
+   "spell": "Trepidation",
+   "lands_on_other": " is filled with trepidation.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Trepidation"
+  },
+  {
+   "spell": "Tunare's Request",
+   "lands_on_other": " blinks.",
+   "cast_time_s": 8,
+   "source_url": "https://eqlwiki.com/Tunare%27s_Request"
+  },
+  {
+   "spell": "Turgur's Insects",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Turgur%27s_Insects"
+  },
+  {
+   "spell": "Turning of the Unnatural",
+   "lands_on_other": " staggers under the weight of divine words.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Turning_of_the_Unnatural"
+  },
+  {
+   "spell": "Tuyen's Chant of Disease",
+   "lands_on_other": " begins to chant.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Tuyen%27s_Chant_of_Disease"
+  },
+  {
+   "spell": "Tuyen's Chant of Flame",
+   "lands_on_other": " begins to chant.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Tuyen%27s_Chant_of_Flame"
+  },
+  {
+   "spell": "Tuyen's Chant of Frost",
+   "lands_on_other": " begins to chant.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Tuyen%27s_Chant_of_Frost"
+  },
+  {
+   "spell": "Tuyen's Chant of Poison",
+   "lands_on_other": " begins to chant.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Tuyen%27s_Chant_of_Poison"
+  },
+  {
+   "spell": "Vampiric Curse",
+   "lands_on_other": " pales.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Vampiric_Curse"
+  },
+  {
+   "spell": "Vengeance of Nature",
+   "lands_on_other": " has been consumed in the flames of nature.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Vengeance_of_Nature"
+  },
+  {
+   "spell": "Vengeance of the Wild",
+   "lands_on_other": " has been consumed in the flames of the wild.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Vengeance_of_the_Wild"
+  },
+  {
+   "spell": "Venom of the Snake",
+   "lands_on_other": " has been poisoned.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Venom_of_the_Snake"
+  },
+  {
+   "spell": "Vexing Mordinia",
+   "lands_on_other": " staggers under the curse of Vexing Mordinia.",
+   "cast_time_s": 5.5,
+   "source_url": "https://eqlwiki.com/Vexing_Mordinia"
+  },
+  {
+   "spell": "Vision",
+   "lands_on_other": "'s eyes shimmer.",
+   "cast_time_s": 4,
+   "source_url": "https://eqlwiki.com/Vision"
+  },
+  {
+   "spell": "Wake of Tranquility",
+   "lands_on_other": " looks less aggressive.",
+   "cast_time_s": 4.5,
+   "source_url": "https://eqlwiki.com/Wake_of_Tranquility"
+  },
+  {
+   "spell": "Walking Sleep",
+   "lands_on_other": " yawns.",
+   "cast_time_s": 3.25,
+   "source_url": "https://eqlwiki.com/Walking_Sleep"
+  },
+  {
+   "spell": "Wandering Mind",
+   "lands_on_other": " stares off into space.",
+   "cast_time_s": 4.5,
+   "source_url": "https://eqlwiki.com/Wandering_Mind"
+  },
+  {
+   "spell": "Wave of Enfeeblement",
+   "lands_on_other": " weakens.",
+   "cast_time_s": 2.5,
+   "source_url": "https://eqlwiki.com/Wave_of_Enfeeblement"
+  },
+  {
+   "spell": "Wave of Fear",
+   "lands_on_other": " looks very afraid.",
+   "cast_time_s": 4.5,
+   "source_url": "https://eqlwiki.com/Wave_of_Fear"
+  },
+  {
+   "spell": "Weaken",
+   "lands_on_other": " weakens.",
+   "cast_time_s": 1.5,
+   "source_url": "https://eqlwiki.com/Weaken"
+  },
+  {
+   "spell": "Weakness",
+   "lands_on_other": " is weakened.",
+   "cast_time_s": 3.5,
+   "source_url": "https://eqlwiki.com/Weakness"
+  },
+  {
+   "spell": "Wind of Tashani",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Wind_of_Tashani"
+  },
+  {
+   "spell": "Wind of Tashanian",
+   "lands_on_other": " glances nervously about.",
+   "cast_time_s": 1,
+   "source_url": "https://eqlwiki.com/Wind_of_Tashanian"
+  },
+  {
+   "spell": "Winged Death",
+   "lands_on_other": " is engulfed in a swarm of deadly insects.",
+   "cast_time_s": 3,
+   "source_url": "https://eqlwiki.com/Winged_Death"
+  }
+ ]
+}

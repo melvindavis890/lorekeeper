@@ -111,7 +111,16 @@ Recent official EverQuest Legends patch notes, shown as a title, a date, and a s
 Press **Overlays** to open two small always-on-top windows:
 
 - **DPS overlay:** the current fight's DPS, the target, and the fight time and damage. The mode buttons are **Damage**, **Healing**, and **Event log**. The scope buttons are **Fight** and **Zone**. On the event log, the filters are **All**, **You**, **Pet**, and **In**.
-- **Buffs overlay:** your active buffs with the time left on each. The bar at the top is labeled **Buffs**.
+- **Buffs overlay:** your active buffs with the time left on each. The bar at the top is labeled **Buffs and debuffs**.
+
+The buffs overlay also has an **On mobs** list: the mez, root, slow, snare, tash, malo, other resist debuffs, and DoTs you have running, grouped by mob, with the next one to run out on top. It appears once you land one.
+
+- A timer starts when the log shows your spell landed. A resisted, fizzled, interrupted, or blocked cast does not start one.
+- It clears when the spell wears off, the mob dies, or you zone. A timer that runs out with no wear-off line leaves after 30 seconds.
+- **~** in front of a time means the length is estimated from the spell's rank. After three full timings in your own log, Chronicle uses those instead.
+- **×3** means one area spell landed on three mobs of the same name.
+- The log does not tell two mobs of the same name apart. Casting a single-target spell on a second one looks like a refresh, and when either one dies its name's timer is cleared.
+- Only your own casts are tracked, not a groupmate's or your pet's.
 
 Drag either overlay by that top bar to move it, including onto another monitor. Resize from the edges. The smallest size is 240 by 180, and Chronicle remembers the position and size. Both overlays follow your theme.
 
@@ -127,8 +136,9 @@ EverQuest Legends must run in **borderless windowed** mode for overlays to appea
 
 Open **Alerts** to manage sound and speech alerts. Each rule listens to the log and can play a sound, speak, or both. The card at the top is **Sounds and speech**.
 
-- **Starter rules:** Charm break and You died start on. Tell received, Buff faded, Named or raid target slain, Low health, Out of mana, and Spell fizzle are included and stay off until you enable them.
+- **Starter rules:** Charm break, You died, Mez broke, and Mez wearing off start on. Root broke, Slow wearing off, Tell received, Buff faded, Named or raid target slain, Low health, Out of mana, and Spell fizzle are included and stay off until you enable them.
 - **New alert** opens the editor: name, **When** (the trigger, including a custom log line pattern), **Do this** (Play a sound, Speak, or Sound and speech), the sound, the words to say, rule volume, and cooldown seconds. **Test** plays the rule, and **Save alert** keeps it.
+- **Debuff rules:** **Debuff on a mob broke early** and **Debuff on a mob is wearing off** can listen for one kind (mez, root, slow, snare, resist, DoT), for mez or root, or for any. The wearing-off warning comes at your buff warning time, or in the last quarter of a short debuff. The words can use {target}, {spell}, {kind}, and {seconds}.
 - **Master volume** scales every rule.
 - **Share:** copy one rule, the whole set, or a setup string (alerts, volumes, overlay look, theme, and view choices). To import, paste a string and preview it first. An import only adds rules and never removes any. Log paths, window positions, and progress are never included.
 

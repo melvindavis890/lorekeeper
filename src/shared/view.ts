@@ -4,6 +4,7 @@ import type { Detail, FightSummary, LootRow, ProcRow } from "./fold"
 import type { HistoryMode } from "./history"
 import type { InventoryLayout } from "./inventoryLayout"
 import type { ItemNote } from "./itemUses"
+import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
@@ -254,6 +255,8 @@ export interface Snapshot {
   progression: ProgressionSnapshot
   /** Farming rates for the play session you are in. */
   farm: FarmView
+  /** Your debuffs still running, one entry per mob name. The next to run out is first. */
+  debuffs: DebuffTargetView[]
 }
 
 export type Command =

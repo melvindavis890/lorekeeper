@@ -29,6 +29,7 @@ import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellF
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
+import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
@@ -66,6 +67,7 @@ import {
   coerceRule,
   stageLineAlert,
   defaultLook,
+  debuffStarterRules,
   evaluateAlerts,
   sanitizeLook,
   sanitizeRules,
@@ -141,7 +143,12 @@ interface Persisted {
   overlayBounds: OverlayBounds
   overlayLocked: boolean
   overlayOpacity: number
+  /** Which starter alerts these settings have been offered. 2 added the debuff rules. */
+  starterSet: number
 }
+
+/** Bump when starter alerts are added, so saved settings get the new ones once. */
+const STARTER_SET = 2
 
 export interface HostOptions {
   userData: string
@@ -315,6 +322,15 @@ export class Host {
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
+  private debuffLines: unknown = null
+  private debuffs = new DebuffTracker(
+    new Map(),
+    (spell, rank) => this.debuffDuration(spell, rank),
+    (name, rank, seconds) => {
+      this.book.add(name, rank, seconds)
+      this.settingsDirty = true
+    }
+  )
   private historyProgression: ProgressionBook | null = null
   private questRecords: QuestRecord[] = []
   private questCredit = ""
@@ -567,7 +583,8 @@ export class Host {
         inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
         inventoryRevision: this.inventoryRevision
       }),
-      farm: this.farm.view()
+      farm: this.farm.view(),
+      debuffs: this.debuffs.view(now, this.settings.buffWarnSec)
     }
     this.lastSnap = snap
     return snap
@@ -972,12 +989,37 @@ export class Host {
     this.buffChoiceCache = null
     this.petNames = spellLikes.filter((s) => s.buff?.category === "pet buff").map((s) => s.name)
     this.spellOwners = owners
+    this.debuffs.setCatalog(debuffCatalog(spellLikes, this.debuffLandings()))
     this.clearDerived()
     if (!this.booted) return
     this.session.setLinks(this.links)
     this.retimer()
     if (this.inventoryText) this.rebuildGear()
     else this.inventoryRevision += 1
+  }
+
+  private debuffLandings(): unknown {
+    if (this.debuffLines) return this.debuffLines
+    try {
+      this.debuffLines = JSON.parse(readFileSync(path.join(this.opts.dataDir, "debuffs.json"), "utf8")) as unknown
+    } catch {
+      // Without the landing lines, DoT ticks can still start a timer.
+      this.debuffLines = {}
+    }
+    return this.debuffLines
+  }
+
+  /**
+   * The rank formula compounds 10% a rank, but the wiki only gives "+5-10%?" for crowd control.
+   * An early mez warning is better than a late one, so those use the low end until the log has timed them.
+   */
+  private debuffDuration(spell: DebuffSpell, rank: number | null): DebuffDuration {
+    const answer = this.book.resolve(spell.name, rank, spell.seconds, this.ranks)
+    if (answer.source === "observed" && answer.seconds !== null) return { seconds: answer.seconds, estimated: false }
+    // One or two samples can come from a debuff that was cut short. The wiki length is better at rank 0.
+    if (!rank) return { seconds: spell.seconds, estimated: false }
+    if (isCrowdControl(spell.kind)) return { seconds: Math.round(spell.seconds * (1 + 0.05 * rank)), estimated: true }
+    return { seconds: answer.seconds ?? spell.seconds, estimated: true }
   }
 
   private retimer() {
@@ -1113,6 +1155,7 @@ export class Host {
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
+    this.debuffs.clear()
     this.historyProgression = null
     this.recentLines = []
     this.factionLines = []
@@ -1578,10 +1621,11 @@ export class Host {
       }
       this.timers.onFadeLine(body, t)
       this.timers.onLandLine(body, t)
+      const broke = this.debuffs.note(null, body, t)
       this.onBerserkLine(body, t)
       if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
       if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
-      if (alert) this.considerAlert(body, null)
+      if (alert) this.considerAlert(body, null, broke)
       return
     }
     if (ev.t) this.lastT = ev.t
@@ -1594,9 +1638,10 @@ export class Host {
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
     this.acceptingCharm = false
+    const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
-    if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev)
+    if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
@@ -1666,6 +1711,7 @@ export class Host {
     this.armWatch()
     this.pollTimer = setInterval(() => {
       if (this.closed) return
+      this.warnDebuffs()
       if (!this.logPath && this.settings.logPath && existsSync(this.settings.logPath)) {
         this.bindLog(true)
         void this.readFile(true)
@@ -1718,6 +1764,14 @@ export class Host {
       }
     }, 1000)
     this.pollTimer.unref()
+  }
+
+  /** A timer runs out between log lines, so the poll watches it. */
+  private warnDebuffs() {
+    if (!this.alertsArmed || !this.fileIsLive || this.readBusy) return
+    for (const notice of this.debuffs.due(this.clock(), this.settings.buffWarnSec)) {
+      this.considerAlert(`${notice.spell} on ${notice.target} is wearing off.`, null, notice)
+    }
   }
 
   private clock(): number {
@@ -2350,10 +2404,14 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private considerAlert(body: string, ev: ReturnType<typeof parseLine>) {
+  private considerAlert(body: string, ev: ReturnType<typeof parseLine>, debuff: DebuffNotice | null = null) {
     if (!body) return
     const now = Date.now()
-    const plays = evaluateAlerts(this.settings.alertRules, {
+    // A warning is not a log line, so custom line rules must not see it.
+    const rules = debuff?.phase === "warn"
+      ? this.settings.alertRules.filter((rule) => rule.trigger.type === "debuffWarn")
+      : this.settings.alertRules
+    const plays = evaluateAlerts(rules, {
       body,
       event: ev,
       fadedBuffs: this.links.fades.get(normalizeFade(body)) || [],
@@ -2361,7 +2419,8 @@ export class Host {
       zoneKind: this.session.zone?.kind ?? null,
       now,
       lastFired: this.alertCooldown,
-      masterVolume: this.settings.alertVolume
+      masterVolume: this.settings.alertVolume,
+      debuff
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
@@ -2584,7 +2643,8 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
       buffs: { ...DEFAULT_OVERLAY_BOUNDS.buffs }
     },
     overlayLocked: false,
-    overlayOpacity: DEFAULT_OVERLAY_OPACITY
+    overlayOpacity: DEFAULT_OVERLAY_OPACITY,
+    starterSet: STARTER_SET
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
@@ -2614,7 +2674,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     updateCheckedAt: typeof raw.updateCheckedAt === "number" ? raw.updateCheckedAt : null,
     dismissedUpdate: typeof raw.dismissedUpdate === "string" ? raw.dismissedUpdate : null,
     minimizeToTray: raw.minimizeToTray === true,
-    alertRules: sanitizeRules(raw.alertRules) ?? base.alertRules,
+    alertRules: savedRules(raw) ?? base.alertRules,
     alertVolume: clampVolume(raw.alertVolume, base.alertVolume),
     overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
     speech: sanitizeSpeech(raw.speech ?? base.speech),
@@ -2631,6 +2691,12 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     }
   }
   return { settings, notice: loaded.reset ? SETTINGS_NOTICE : null }
+}
+
+function savedRules(raw: Partial<Persisted>): AlertRule[] | null {
+  const rules = sanitizeRules(raw.alertRules)
+  if (!rules || (typeof raw.starterSet === "number" && raw.starterSet >= STARTER_SET)) return rules
+  return applyRuleImport(rules, debuffStarterRules())
 }
 
 function readCharacters(value: unknown): Record<string, CharacterState> {
