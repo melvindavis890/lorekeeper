@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New Deaths tab: a recap of the 15 seconds before each death, with hits, spells, damage over time, heals, absorbs, resists and buffs that wore off, in order. The fatal hit is marked. It keeps the last 50 deaths in the log.
+- **Copy for Discord** on a recap copies it as one message. The oldest lines are dropped first, so the fatal hit is always in it.
 - The Procs tab splits resists into raid bosses and trash, for procs and for the damage spells you cast. Raid bosses are the targets on the Raids tab.
 - Each damage proc shows the DPS it really adds with resists counted as zero, what it does on raid bosses, and what resists cost it.
 - New list of the proc exaltations and proc weapons in your inventory export, with the same numbers for each. The log names a proc and not its item, so two sources of one proc share their numbers.

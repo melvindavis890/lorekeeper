@@ -917,3 +917,16 @@ th .th-btn {
 .proc-stored { opacity: 0.6; }
 .proc-total { font-weight: 600; }
 .proc-value a { color: var(--copper); }
+
+/* Death recap */
+.death-table td { font-variant-numeric: tabular-nums; }
+.death-table .tag { margin-left: 8px; }
+.death-amount { white-space: nowrap; }
+.death-damage .death-amount { color: var(--bad); }
+.death-heal .death-amount { color: var(--good); }
+.death-fade td { color: var(--warn); }
+.death-fatal td { background: var(--bg-sink); font-weight: 600; }
+.death-fatal td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.death-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.death-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px; text-align: left; border-radius: 8px; }
+.death-pick[aria-pressed="true"] { border-color: var(--copper); }
