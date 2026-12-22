@@ -79,7 +79,7 @@ export function wikiPlain(input: string): string {
 }
 
 export function extractChecklist(wikitext: string): string {
-  const lines = wikitext.split(/\n/)
+  const lines = wikitext.split(/\r?\n/)
   const heading = /^(=+)\s*(.*?)\s*\1\s*$/
   let start = -1
   let level = 2
@@ -127,7 +127,7 @@ export function checklistIsThin(wikitext: string): boolean {
 export function eqlNotesFrom(wikitext: string): string[] {
   const brackets = wikitext.match(/\[EQL:[^\]\n]+[)\]]|\(EQL:[^)\n]+\)/gi) || []
   const lines: string[] = []
-  for (const line of wikitext.split(/\n/)) {
+  for (const line of wikitext.split(/\r?\n/)) {
     if (!/\bEQL\b|EverQuest Legends/i.test(line)) continue
     const plain = wikiPlain(line)
     const at = plain.search(/EverQuest Legends|\bEQL\b/i)
@@ -329,7 +329,7 @@ function splitChecklist(checklist: string): RawStep[] {
 }
 
 function flatSteps(body: string): RawStep[] {
-  const lines = body.split(/\n/)
+  const lines = body.split(/\r?\n/)
   const steps: RawStep[] = []
   let current: string[] = []
   const flush = () => {
@@ -362,7 +362,7 @@ function flatSteps(body: string): RawStep[] {
 function bulletSplit(chunk: string): { rawBullets: string[]; bullets: string[]; prose: string } {
   const rawBullets: string[] = []
   const prose: string[] = []
-  for (const line of chunk.split(/\n/)) {
+  for (const line of chunk.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (!trimmed || /^\{\{/.test(trimmed)) continue
     if (/^[:*#]/.test(trimmed)) rawBullets.push(trimmed.replace(/^[:*#]+\s*/, ""))
@@ -624,13 +624,13 @@ function checklistNotesFrom(checklist: string): string[] {
   const firstHeading = body.search(/^={3,}/m)
   const scope = firstHeading >= 0 ? body.slice(0, firstHeading) : body
   const notes: string[] = []
-  for (const line of scope.split(/\n/)) {
+  for (const line of scope.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (!trimmed || /^[=:*#]/.test(trimmed) || /^\{\{/.test(trimmed)) continue
     const plain = wikiPlain(trimmed)
     if (plain.length >= 40) notes.push(plain)
   }
-  const notRequired = body.split(/\n/).find((row) => /\bare not required\b/i.test(row))
+  const notRequired = body.split(/\r?\n/).find((row) => /\bare not required\b/i.test(row))
   if (notRequired) notes.push(wikiPlain(notRequired))
   return unique(notes).slice(0, 4)
 }

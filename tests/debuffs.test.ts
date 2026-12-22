@@ -10,7 +10,9 @@ const landings = JSON.parse(readFileSync("data/debuffs.json", "utf8")) as unknow
 const all = Object.values(spells.classes).flatMap((row) => row.spells)
 configureSpellNames(all.map((row) => row.name))
 const catalog = debuffCatalog(all, landings)
-const fixture = readFileSync("fixtures/debuff-session.log", "utf8").split("\n").filter(Boolean)
+const logLines = (text: string) => text.split(/\r?\n/).filter(Boolean)
+const LOG = readFileSync("fixtures/debuff-session.log", "utf8")
+const fixture = logLines(LOG)
 
 let tracker: DebuffTracker
 let learned: [string, number | null, number][]
@@ -28,9 +30,9 @@ function say(time: string, body: string): DebuffNotice | null {
   const line = `[Tue Dec 22 ${time} 2026] ${body}`
   return tracker.note(parseLine(line), body, at(time))
 }
-function playUntil(time: string): DebuffNotice[] {
+function playUntil(time: string, lines = fixture): DebuffNotice[] {
   const out: DebuffNotice[] = []
-  for (const line of fixture) {
+  for (const line of lines) {
     const t = parseTimestamp(line.slice(1, 25))
     if (t > at(time)) break
     const notice = tracker.note(parseLine(line), line.slice(27), t)
@@ -87,6 +89,14 @@ describe("debuff catalog", () => {
 })
 
 describe("debuff timers from a log", () => {
+  it("plays a CRLF log the same as LF", () => {
+    const lf = LOG.replace(/\r\n/g, "\n")
+    const lines = logLines(lf.replace(/\n/g, "\r\n"))
+    expect(lines).toEqual(logLines(lf))
+    playUntil("19:01:01", lines)
+    expect(rows("19:01:31")).toEqual(["a goblin legate|Tashani|810"])
+  })
+
   it("starts a timer when the spell lands, not when the cast begins", () => {
     playUntil("19:01:00")
     expect(rows("19:01:00")).toEqual([])

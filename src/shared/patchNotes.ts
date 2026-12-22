@@ -131,7 +131,7 @@ export function excerptFromArticle(html: string, entry: Pick<PatchIndexEntry, "p
 
 /** Wiki fallback. Headings look like `== 2026-12-10 - Hotfix ==`. Text is CC BY-SA; still only an excerpt is kept. */
 export function excerptsFromWiki(wikitext: string): PatchCard[] {
-  const chunks = wikitext.split(/\n(?=== )/)
+  const chunks = wikitext.split(/\r?\n(?=== )/)
   const cards: PatchCard[] = []
   for (const chunk of chunks) {
     const head = chunk.match(/^==\s*(.+?)\s*==/)
@@ -145,7 +145,7 @@ export function excerptsFromWiki(wikitext: string): PatchCard[] {
       return `${heading.includes("Hotfix") ? "Hotfix Notes" : "Patch Notes"} - ${MONTHS[mo - 1] || ""} ${d}, ${y}`.replace(heading, "")
     })
     const pretty = prettyWikiTitle(heading)
-    const bullet = chunk.split("\n").map((line) => line.replace(/^[\*\#]+\s*/, "").replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1").trim()).find((line) => line && !line.startsWith("=") && !line.startsWith("{{"))
+    const bullet = chunk.split(/\r?\n/).map((line) => line.replace(/^[\*\#]+\s*/, "").replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1").trim()).find((line) => line && !line.startsWith("=") && !line.startsWith("{{"))
     cards.push({
       pageName: `wiki-${heading.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       title: pretty,

@@ -12,7 +12,7 @@ const LOG = readFileSync(path.join(ROOT, "fixtures", "death-recap.log"), "utf8")
 
 function record(text: string, character = "Rahh", fades = new Map<string, string[]>()) {
   const recorder = new DeathRecorder(character, fades)
-  for (const line of text.split("\n").filter(Boolean)) {
+  for (const line of text.split(/\r?\n/).filter(Boolean)) {
     const [, stamp, body] = /^\[(.+?)\] (.*)$/.exec(line)!
     recorder.note(parseLine(line), body, parseTimestamp(stamp), "Sebilis")
   }
@@ -39,6 +39,11 @@ describe("the seconds before a death", () => {
     ])
     expect(boss).toMatchObject({ killer: "Trakanon", zone: "Sebilis", damage: 1554, healing: 250, avoided: 1 })
     expect(boss.sources[0]).toEqual({ name: "Trakanon", damage: 1542, hits: 4 })
+  })
+
+  it("reads a CRLF log the same as LF", () => {
+    const lf = LOG.replace(/\r\n/g, "\n")
+    expect(record(lf.replace(/\n/g, "\r\n")).view(null)).toEqual(record(lf).view(null))
   })
 
   it("marks the killer's last hit, not a later scratch from someone else", () => {

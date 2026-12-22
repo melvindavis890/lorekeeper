@@ -57,7 +57,7 @@ describe("timers", () => {
     const tracker = run(CAMP)
     // Seen 8:25 and 8:28 after it died. The wiki says 9 minutes.
     expect(tracker.time("Crushbone", "Ambassador Dvinn")).toMatchObject({ seconds: 505, source: "log", seen: 2 })
-    const once = run(CAMP.split("\n").slice(0, 7).join("\n"))
+    const once = run(CAMP.split(/\r?\n/).slice(0, 7).join("\n"))
     expect(once.time("Crushbone", "Ambassador Dvinn")).toMatchObject({ seconds: 540, source: "wiki", seen: 1 })
   })
 
@@ -69,7 +69,7 @@ describe("timers", () => {
   })
 
   it("clears when the named mob is seen alive, not when its DoT ticks after it died", () => {
-    const text = CAMP.split("\n")
+    const text = CAMP.split(/\r?\n/)
     expect(run(text.slice(0, 5).join("\n")).view(at("18:02:00")).timers).toHaveLength(1)
     expect(run(text.slice(0, 6).join("\n")).view(at("18:09:30")).timers).toHaveLength(0)
   })
@@ -138,7 +138,7 @@ describe("timers", () => {
   })
 
   it("joins the older part of a log to the newer part", () => {
-    const rows = CAMP.trim().split("\n")
+    const rows = CAMP.trim().split(/\r?\n/)
     const book = emptySpawnBook()
     const older = run(rows.slice(0, 5).join("\n"), book)
     // The newer part has no zone line, and first names the mob when it is back up.

@@ -367,7 +367,7 @@ export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
       if (title) steps.push({ title, bullets })
       current = null
     }
-    for (const line of body.split(/\n/)) {
+    for (const line of body.split(/\r?\n/)) {
       if (/^\*\s+/.test(line)) {
         flush()
         current = [line.replace(/^\*\s+/, "")]
@@ -381,7 +381,7 @@ export function parseWikiChecklist(wikitext: string): ParsedChecklistStep[] {
     const title = wikiChecklistTitle(marks[i][2] || "")
     const from = (marks[i].index ?? 0) + marks[i][0].length
     const to = i + 1 < marks.length ? (marks[i + 1].index ?? body.length) : body.length
-    const bullets = body.slice(from, to).split(/\n/)
+    const bullets = body.slice(from, to).split(/\r?\n/)
       .map((line) => line.replace(/^[:*#]+\s*/, "").trim())
       .filter((line) => line.length > 0 && !line.startsWith("{{") && !line.startsWith("="))
       .map(wikiChecklistTitle)
