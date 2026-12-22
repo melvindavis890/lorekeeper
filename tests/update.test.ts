@@ -162,6 +162,11 @@ describe("update checks", () => {
     expect(workflow).toContain("Bin\\makensis.exe")
     expect(workflow).toContain("plugins\\x86-unicode\\StdUtils.dll")
     expect(workflow).toContain("Start-Sleep -Seconds 15")
+    expect(workflow).toContain("workflow_dispatch:")
+    expect(workflow).toContain('if ("${{ github.ref }}" -ne "refs/heads/main")')
+    expect(workflow).toContain("already exists. Bump the version")
+    expect(workflow).toContain('--target "${{ github.sha }}"')
+    expect(workflow).not.toContain('gh release create "${{ github.ref_name }}"')
   })
 })
 
