@@ -31,6 +31,7 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { DeathRecorder } from "../shared/deaths"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -334,6 +335,9 @@ export class Host {
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
+  private deaths = new DeathRecorder("You")
+  private historyDeaths: DeathRecorder | null = null
+  private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
   private upgradeCosts: UpgradeTable | null | undefined
@@ -614,7 +618,8 @@ export class Host {
       compare: this.compareState(listed, active),
       spawns: this.spawns.view(this.wallClock()),
       upgrades: this.upgradeView(),
-      gearProcs: this.gearProcs()
+      gearProcs: this.gearProcs(),
+      deaths: this.deaths.view(this.deathPick)
     }
     this.lastSnap = snap
     return snap
@@ -974,6 +979,9 @@ export class Host {
         if (cmd.warnSec !== undefined) this.settings.spawnBook.warnSec = clampSpawnWarn(cmd.warnSec)
         if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
         break
+      case "select-death":
+        this.deathPick = typeof cmd.id === "number" ? cmd.id : null
+        break
       case "upgrade-view":
         this.editUpgrades({ view: this.settings.upgradeState.sets.some((set) => set.id === cmd.id) ? cmd.id : "worn" })
         break
@@ -1243,6 +1251,9 @@ export class Host {
     this.farm = new FarmMeter()
     this.spawns = this.makeSpawns()
     this.historySpawns = null
+    this.deaths = new DeathRecorder(this.character, this.links.fades)
+    this.historyDeaths = null
+    this.deathPick = null
     this.debuffs.clear()
     this.historyProgression = null
     this.recentLines = []
@@ -1637,6 +1648,8 @@ export class Host {
     this.historyProgression = older
     const spawns = this.makeSpawns(null)
     this.historySpawns = spawns
+    const deaths = new DeathRecorder(this.character, this.links.fades)
+    this.historyDeaths = deaths
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1656,6 +1669,7 @@ export class Host {
       if (gen !== this.historyGen) return
       this.session.absorbHistory(session.exportHistory())
       this.spawns.absorb(spawns)
+      this.deaths.absorb(deaths)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
       for (const row of book.all()) {
@@ -1673,6 +1687,7 @@ export class Host {
       this.historyProgression = releaseHistoryBook(this.historyProgression, older)
       if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
       if (this.historySpawns === spawns) this.historySpawns = null
+      if (this.historyDeaths === deaths) this.historyDeaths = null
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1688,6 +1703,7 @@ export class Host {
     const t = stampTime(trimmed)
     if (cutoff && t && t < cutoff) return
     const ev = parseLine(trimmed)
+    this.historyDeaths?.note(ev, stripStamp(trimmed), t, session.zone ? zoneLabel(session.zone) : "")
     if (!ev) {
       if (t) session.noteStamp(t)
       const body = stripStamp(trimmed)
@@ -1736,6 +1752,7 @@ export class Host {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
+    this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT

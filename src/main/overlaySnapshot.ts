@@ -1,5 +1,6 @@
 import { emptyFarmView } from "../shared/farm"
 import { emptyProgression } from "../shared/progression"
+import { emptyDeathView } from "../shared/deaths"
 import { emptyUpgradeView } from "../shared/upgrades"
 import type { Snapshot } from "../shared/view"
 
@@ -44,6 +45,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     compare: { a: null, b: null, options: [], sideA: null, sideB: null },
     spawns: { ...full.spawns, recent: [], learned: [] },
     upgrades: emptyUpgradeView(),
-    gearProcs: []
+    gearProcs: [],
+    deaths: emptyDeathView()
   }
 }

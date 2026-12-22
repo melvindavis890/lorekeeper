@@ -133,6 +133,14 @@ Plans what to spend motes and fragments on. It needs an inventory export (`/outp
 - **+10 to +11** takes one Void-Touched Potential, then one Void Fragment of the Beyond.
 - The export does not show progress inside a tier, so an item that is part way needs less than shown.
 
+### Deaths
+The last 15 seconds before each of your deaths, in log order: hits, spells, damage over time, damage shields, heals, absorbs, resists, and buffs that wore off. Totals and damage by source are at the top.
+
+- **Fatal hit** is the killer's last hit before the death line. If the killer has none, it is the last hit you took.
+- The newest death is shown and followed. Pick an older one from the list to keep it on screen. The list holds the last 50.
+- **Copy for Discord** fits one message. If it is too long, the oldest lines are left out.
+- The log does not show your health, and it only has full detail for the character that wrote it, so other players' deaths are not covered.
+
 ### Alerts
 See section 5.
 

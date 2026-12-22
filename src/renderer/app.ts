@@ -56,6 +56,7 @@ import { compareView } from "./compareView"
 import { spawnView } from "./spawnView"
 import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
+import { deathView } from "./deathView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { discordParse } from "../shared/compare"
@@ -623,6 +624,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     compare: (row) => compareView(row, send, render),
     spawns: (row) => spawnView(row, send, render),
     upgrades: (row) => upgradeView(row, send),
+    deaths: (row) => deathView(row, send),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

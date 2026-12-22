@@ -10,6 +10,7 @@ import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { SpawnView } from "./spawns"
 import type { GearProc } from "./procValue"
+import type { DeathView } from "./deaths"
 import type { UpgradeView } from "./upgrades"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
@@ -269,6 +270,7 @@ export interface Snapshot {
   upgrades: UpgradeView
   /** Procs your gear and exaltations carry, from the inventory export. */
   gearProcs: GearProc[]
+  deaths: DeathView
 }
 
 export type Command =
@@ -359,6 +361,8 @@ export type Command =
   | { type: "upgrade-save"; name: string }
   | { type: "upgrade-delete"; id: string }
   | { type: "upgrade-skip"; item: string; on: boolean }
+  /** Null follows the newest death. */
+  | { type: "select-death"; id: number | null }
 
 export interface ProcRuleInput {
   name: string

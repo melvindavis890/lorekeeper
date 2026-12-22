@@ -29,6 +29,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
 - **Raid resists and proc value.** Resist rates on raid bosses and on trash, and the DPS each proc and exaltation really adds.
 - **Upgrades.** What your motes, fragments, and spare copies can upgrade now, what each slot still needs up to +11, and how loadouts compare.
+- **Death recap.** The last 15 seconds before each death in order, with the fatal hit marked, ready to copy for Discord.
 - **Overlays.** Always-on-top damage and buff overlays. The buff overlay also lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob, and respawn countdowns for your zone. The damage overlay switches among **Damage**, **Healing**, and **Event log**, for **Fight** or **Zone**.
 - **Character switcher, sidebar navigation, dark and light themes, updater, and a system tray icon.**
 
