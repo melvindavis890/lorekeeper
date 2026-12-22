@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New Compare tab: pick two fights, combined fights, play sessions or the whole log, and see DPS, damage, melee, spell and proc split, procs per minute and resist rate side by side with the change.
+- **Copy for Discord** on the Meter and Compare tabs copies a plain-text code block that fits in one message.
+- **Select fights** on the Meter tab combines fights or deletes bad ones. A combined fight counts combat time only, not the gaps between its parts. Deleted fights leave the session totals. **Split** and **Restore** undo both, and the choices are saved per character.
+- A fight keeps the zone it was fought in. The list used to show your current zone on every fight.
+- A fight you selected stays selected when older log lines are dropped from memory.
 - Debuff timers: the Buffs overlay lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob. A timer starts when the log shows the spell landed, restarts on a refresh, and clears on a resist, wear-off, mob death, or zone change.
 - New alerts for a debuff that broke early and one that is about to wear off. "Mez broke" and "Mez wearing off" start on and are added to your saved alerts once. "Root broke" and "Slow wearing off" start off.
 - Timers use lengths timed from your own log once there are three. A ~ marks a length estimated from the spell's rank.

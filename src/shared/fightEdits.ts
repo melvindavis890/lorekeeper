@@ -1,0 +1,137 @@
+import type { FightSummary } from "./fold"
+
+/** Fights you deleted or combined. Saved per character under each fight's key, so a restart keeps them. */
+export interface FightEdits {
+  hidden: string[]
+  merged: { n: number; keys: string[] }[]
+}
+
+/** One row in the fight list: a fight, or several combined. */
+export interface FightRow extends FightSummary {
+  /** Ids of the fights behind this row. */
+  parts: number[]
+}
+
+/** Combined rows sit far above any real fight id. */
+export const MERGED_ID = 1_000_000_000
+const HIDDEN_CAP = 2000
+const MERGED_CAP = 300
+const KEY = /^\d+\|/
+
+export function readFightEdits(value: unknown): FightEdits {
+  const raw = value && typeof value === "object" ? value as Partial<FightEdits> : {}
+  const keys = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter((key): key is string => typeof key === "string" && KEY.test(key)))] : []
+  const taken = new Set<string>()
+  const used = new Set<number>()
+  const merged: FightEdits["merged"] = []
+  for (const row of Array.isArray(raw.merged) ? raw.merged : []) {
+    if (!row || !Number.isInteger(row.n) || row.n < 1 || used.has(row.n)) continue
+    const mine = keys(row.keys).filter((key) => !taken.has(key))
+    if (mine.length < 2) continue
+    used.add(row.n)
+    for (const key of mine) taken.add(key)
+    merged.push({ n: row.n, keys: mine })
+  }
+  return { hidden: keys(raw.hidden).slice(-HIDDEN_CAP), merged: merged.slice(-MERGED_CAP) }
+}
+
+/** The list you see: deleted fights gone, combined fights in the place of their newest part. */
+export function applyFightEdits(fights: readonly FightSummary[], edits: FightEdits): FightRow[] {
+  if (!edits.hidden.length && !edits.merged.length) return fights.map(single)
+  const hidden = new Set(edits.hidden)
+  const groupOf = new Map<string, number>()
+  for (const group of edits.merged) for (const key of group.keys) groupOf.set(key, group.n)
+  const members = new Map<number, FightSummary[]>()
+  for (const fight of fights) {
+    const n = groupOf.get(fight.key)
+    if (n === undefined || hidden.has(fight.key)) continue
+    const list = members.get(n)
+    if (list) list.push(fight)
+    else members.set(n, [fight])
+  }
+  const rows: FightRow[] = []
+  for (const fight of fights) {
+    if (hidden.has(fight.key)) continue
+    const n = groupOf.get(fight.key)
+    const list = n === undefined ? undefined : members.get(n)
+    if (n === undefined || !list || list.length < 2) rows.push(single(fight))
+    else if (list[list.length - 1] === fight) rows.push(combine(n, list))
+  }
+  return rows
+}
+
+export function hiddenFights(fights: readonly FightSummary[], edits: FightEdits): FightSummary[] {
+  const hidden = new Set(edits.hidden)
+  return hidden.size ? fights.filter((fight) => hidden.has(fight.key)) : []
+}
+
+export function mergeFights(edits: FightEdits, rows: readonly FightRow[], fights: readonly FightSummary[]): FightEdits {
+  const keys = keysOf(rows, fights)
+  if (keys.length < 2) return edits
+  const picked = new Set(keys)
+  const n = edits.merged.reduce((max, group) => Math.max(max, group.n), 0) + 1
+  return readFightEdits({
+    hidden: edits.hidden,
+    merged: [...edits.merged.filter((group) => !group.keys.some((key) => picked.has(key))), { n, keys }]
+  })
+}
+
+export function splitFight(edits: FightEdits, id: number): FightEdits {
+  return { hidden: edits.hidden, merged: edits.merged.filter((group) => MERGED_ID + group.n !== id) }
+}
+
+export function deleteFights(edits: FightEdits, rows: readonly FightRow[], fights: readonly FightSummary[]): FightEdits {
+  return readFightEdits({ hidden: [...edits.hidden, ...keysOf(rows, fights)], merged: edits.merged })
+}
+
+export function restoreFights(edits: FightEdits): FightEdits {
+  return { hidden: [], merged: edits.merged }
+}
+
+function keysOf(rows: readonly FightRow[], fights: readonly FightSummary[]): string[] {
+  const ids = new Set(rows.flatMap((row) => row.parts))
+  return fights.filter((fight) => ids.has(fight.id)).map((fight) => fight.key)
+}
+
+function single(fight: FightSummary): FightRow {
+  return { ...fight, parts: [fight.id] }
+}
+
+function combine(n: number, fights: FightSummary[]): FightRow {
+  const top = fights.reduce((best, fight) => (fight.damage > best.damage ? fight : best))
+  const sum = (field: "duration" | "damage" | "healing" | "incoming" | "kills") => fights.reduce((total, fight) => total + fight[field], 0)
+  const duration = sum("duration")
+  const damage = sum("damage")
+  const zones = new Set(fights.map((fight) => fight.zone))
+  return {
+    ...top,
+    id: MERGED_ID + n,
+    key: `merge:${n}`,
+    label: `${top.named || top.label} + ${fights.length - 1} more`,
+    named: null,
+    namedNote: null,
+    zone: zones.size === 1 ? top.zone : `${zones.size} zones`,
+    start: Math.min(...fights.map((fight) => fight.start)),
+    end: Math.max(...fights.map((fight) => fight.end)),
+    duration,
+    damage,
+    dps: duration > 0 ? damage / (duration / 1000) : 0,
+    healing: sum("healing"),
+    incoming: sum("incoming"),
+    kills: sum("kills"),
+    parts: fights.map((fight) => fight.id)
+  }
+}
+
+/** Fights split where the log went quiet for `gapMs`. Newest session first. */
+export function playSessions(rows: readonly FightRow[], gapMs: number): { start: number; end: number; rows: FightRow[] }[] {
+  const out: { start: number; end: number; rows: FightRow[] }[] = []
+  for (const row of [...rows].sort((a, b) => a.start - b.start)) {
+    const last = out[out.length - 1]
+    if (last && row.start - last.end < gapMs) {
+      last.rows.push(row)
+      last.end = Math.max(last.end, row.end)
+    } else out.push({ start: row.start, end: row.end, rows: [row] })
+  }
+  return out.reverse()
+}

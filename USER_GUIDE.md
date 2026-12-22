@@ -50,6 +50,14 @@ The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveli
 ### Meter
 The big number is the DPS of the fight that is open, or of the last fight. Below it are damage, healing, incoming damage, kills, XP gained this session, and coin, plus a DPS sparkline. The fight list is on the left and recent lines are on the right. Session DPS counts only time spent fighting. Fights shorter than 3 seconds are hidden.
 
+Click **Select fights** to work with several fights at once:
+
+- **Combine** joins them into one row. Its DPS uses combat time only, so the gaps between pulls do not count. Open the row and click **Split** to undo.
+- **Compare** opens two fights in the Compare tab.
+- **Delete** takes AFK or bad fights out of the list and the session totals. **Restore** brings them back.
+
+**Copy for Discord** copies the shown parse as a code block.
+
 ### Breakdown
 Damage by source, your abilities, targets, and incoming damage for the selected fight. The meter number is still your damage. The table lists every player: pets fold into that player's row, yours included, and **Show pets** expands them. **All / Players** hides NPCs. A **Player** or **NPC** tag sits on each name. Charm pets count toward you while they are charmed.
 - **This fight / Zone overall:** switch between one fight and everything in the current zone visit.
@@ -89,6 +97,11 @@ Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is co
 
 ### Races
 Seventeen race unlocks. Each required faction has a bar from -2000 to +2000. Hand-ins and faction-raising mobs are listed with wiki links. Type a faction value, mark a step, or mark the race unlocked. A log line such as "Your faction standing with Merchants of Halas has been adjusted by 10." moves the bar unless you have typed a value for that faction. **Use log** clears that override. An achievement line that names the race marks it unlocked unless you have marked it yourself.
+
+### Compare
+Pick a parse for side A and side B: a fight, a combined fight, a play session, or the whole log. The tables show DPS, damage by source, procs per minute, and resist rate, with the change from A to B. Type a label for each side, such as the weapon you used, and click **Copy for Discord**.
+
+Old fights that Chronicle read from the start of a long log keep their totals only. The page says so when a side has no damage sources for some fights.
 
 ### Alerts
 See section 5.
