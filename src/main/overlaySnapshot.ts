@@ -1,3 +1,4 @@
+import { emptyFarmView } from "../shared/farm"
 import { emptyProgression } from "../shared/progression"
 import type { Snapshot } from "../shared/view"
 
@@ -36,6 +37,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     meter: thinDetail(full.meter),
     zoneDetail: thinDetail(full.zoneDetail),
     epics: { credit: "", note: null, classes: [] },
-    progression: emptyProgression()
+    progression: emptyProgression(),
+    farm: emptyFarmView()
   }
 }

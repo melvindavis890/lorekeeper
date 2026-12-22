@@ -51,6 +51,7 @@ import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
 import { progressionView } from "./progressionView"
+import { farmView } from "./farmView"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
@@ -607,6 +608,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     races: (row) => raceView(row, send, render),
     loot,
     progress: (row) => progressionView(row, render),
+    farm: (row) => farmView(row, send),
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()

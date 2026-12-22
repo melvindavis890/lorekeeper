@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New Farm tab: kills, XP, AA, motes, fragments and platinum per hour for the play session you are in, and the same rates for each zone.
+- Each looted item shows its total count, drops, drops per hour and count per kill. Motes and fragments are listed apart from other drops.
+- Rates use active time only. A gap of more than 5 minutes between log lines counts as AFK and is left out. A new play session starts the meter over.
+- Pause, Resume and Reset buttons. Reset starts counting again from the newest log line.
+
 ## 1.0.8 - 2026-12-22
 
 - The Procs tab groups procs by character: yours first, then each pet. Your procs and your pet's procs of the same name are no longer added together.

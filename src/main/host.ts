@@ -29,6 +29,7 @@ import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellF
 import { meleeSummary } from "../shared/melee"
 import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
+import { FarmMeter } from "../shared/farm"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
@@ -313,6 +314,7 @@ export class Host {
   private exaltCatalog: ExaltCatalog = { effects: [], slots: [], credit: "", rules: [] }
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
+  private farm = new FarmMeter()
   private historyProgression: ProgressionBook | null = null
   private questRecords: QuestRecord[] = []
   private questCredit = ""
@@ -564,7 +566,8 @@ export class Host {
         hints: this.equipHints,
         inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
         inventoryRevision: this.inventoryRevision
-      })
+      }),
+      farm: this.farm.view()
     }
     this.lastSnap = snap
     return snap
@@ -583,6 +586,12 @@ export class Host {
         break
       case "dismiss-reincarnation-notice":
         this.reincarnationNoticeDismissed = true
+        persist = false
+        break
+      case "farm":
+        if (cmd.action === "pause") this.farm.pause()
+        else if (cmd.action === "resume") this.farm.resume()
+        else this.farm.reset()
         persist = false
         break
       case "select-fight":
@@ -1103,6 +1112,7 @@ export class Host {
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
+    this.farm = new FarmMeter()
     this.historyProgression = null
     this.recentLines = []
     this.factionLines = []
@@ -1579,6 +1589,10 @@ export class Host {
     this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
     this.progressionBook.note(ev)
+    this.farm.note(ev, {
+      kill: ev.kind === "death" && this.session.creditsKill(ev.killer),
+      self: ev.kind === "who" && youName(ev.name, this.character)
+    })
     this.acceptingCharm = false
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)

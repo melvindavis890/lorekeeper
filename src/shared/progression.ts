@@ -849,7 +849,7 @@ function tradeskillRows(
   }))
 }
 
-function aaGained(text: string): number {
+export function aaGained(text: string): number {
   const parsed = parseAaText(text, activeAaTemplates())
   if (parsed) return Math.max(0, parsed.gained)
   return looseAaGain(text)
