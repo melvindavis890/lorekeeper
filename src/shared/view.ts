@@ -9,6 +9,7 @@ import type { FightRow } from "./fightEdits"
 import type { DebuffTargetView } from "./debuffs"
 import type { FarmView } from "./farm"
 import type { SpawnView } from "./spawns"
+import type { UpgradeView } from "./upgrades"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
 import type { MeleeClassView } from "./melee"
@@ -264,6 +265,7 @@ export interface Snapshot {
   hiddenFights: number
   compare: CompareState
   spawns: SpawnView
+  upgrades: UpgradeView
 }
 
 export type Command =
@@ -348,6 +350,12 @@ export type Command =
   | { type: "spawn-time"; zone: string; mob: string; sec: number | null }
   | { type: "spawn-forget"; key: string }
   | { type: "spawn-options"; warnSec?: number; hereOnly?: boolean }
+  /** `id` is a saved set, or "worn". */
+  | { type: "upgrade-view"; id: string }
+  | { type: "upgrade-target"; id: string; target: number }
+  | { type: "upgrade-save"; name: string }
+  | { type: "upgrade-delete"; id: string }
+  | { type: "upgrade-skip"; item: string; on: boolean }
 
 export interface ProcRuleInput {
   name: string

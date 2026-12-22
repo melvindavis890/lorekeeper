@@ -117,6 +117,16 @@ Set how many seconds before the pop to warn you, and whether to warn only for th
 
 The log does not say when a mob spawns. A countdown is the earliest time to expect it, and a server restart resets mobs without a log line.
 
+### Upgrades
+Plans what to spend motes and fragments on. It needs an inventory export (`/outputfile inventory`).
+
+- **Loadouts:** *Worn now* is always listed. **Save worn gear as a loadout** keeps a copy of what you wear, so you can swap gear, save another, and compare. Saving a name again replaces it. Set a target tier for each. Every row spends all your motes on that loadout alone.
+- **Spend now:** the merges to make, in order. The cheapest tier goes first, so the same motes buy the most tiers.
+- **By slot:** what each item needs on its own for the next tier and for the target. Missing amounts are in the mote made for that tier. **Leave out** drops an item from the plan.
+- A mote or fragment only works on an item up to its own tier limit. A spare copy of the item works at any tier up to +10.
+- **+10 to +11** takes one Void-Touched Potential, then one Void Fragment of the Beyond.
+- The export does not show progress inside a tier, so an item that is part way needs less than shown.
+
 ### Alerts
 See section 5.
 
@@ -221,6 +231,6 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 
 ## 12. Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
 - **Disclaimer.** Chronicle is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is not affiliated with or endorsed by Daybreak.

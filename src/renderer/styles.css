@@ -900,3 +900,13 @@ th .th-btn {
 .spawn-options input[type="number"] { width: 80px; }
 .spawn-actions { justify-content: flex-end; }
 .spawn-rows .buff.overdue .buff-time { color: var(--good); }
+
+/* Upgrade planner */
+.upgrade-held { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.upgrade-chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.upgrade-table td { vertical-align: top; }
+.upgrade-table td p { margin: 2px 0 0; }
+.upgrade-table td button { white-space: nowrap; }
+.upgrade-current { background: var(--bg-sink); }
+.upgrade-skipped { opacity: 0.55; }
+.upgrade-save { gap: 10px; margin: 12px 0; }

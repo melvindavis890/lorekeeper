@@ -1,0 +1,22 @@
+Location	Name	ID	Count	Slots
+Primary	Training Blade +5	1001	1	10
+Primary-Slot7	Training Blade (Exaltation)	1001	1	10
+Ear	Copper Hoop	2002	1	11
+Ear	Copper Hoop +2	2002	1	11
+Head	Iron Visor +10	2100	1	10
+Chest	Iron Tunic +3	2101	1	10
+Ammo	Class 1 Wood Point Arrow	2102	200	0
+General 1	Travel Satchel	2003	1	40
+General 1-Slot1	Mote of Infinitesimal Potential	3001	3	0
+General 1-Slot2	Mote of Potential	3002	2	0
+General 1-Slot3	Copper Hoop	2002	1	11
+General 1-Slot4	Mote of Major Potential	3003	4	0
+Bank1-Slot1	Fragment of Potential	3004	1	0
+Bank1-Slot2	Training Blade +4	1001	1	10
+Bank2	Void-Touched Potential	3005	1	0
+SharedBank1	Void Fragment of the Beyond	3006	1	0
+Bank3	Torn Fragment of Parchment	3007	9	0
+Held	Empty	0	0	0
+
+KeyRing	Name	ID
+Equipment	Practice Sword +1	2010

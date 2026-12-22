@@ -1,5 +1,6 @@
 import { emptyFarmView } from "../shared/farm"
 import { emptyProgression } from "../shared/progression"
+import { emptyUpgradeView } from "../shared/upgrades"
 import type { Snapshot } from "../shared/view"
 
 const OVERLAY_LINE_CAP = 240
@@ -41,6 +42,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     farm: emptyFarmView(),
     fights: [],
     compare: { a: null, b: null, options: [], sideA: null, sideB: null },
-    spawns: { ...full.spawns, recent: [], learned: [] }
+    spawns: { ...full.spawns, recent: [], learned: [] },
+    upgrades: emptyUpgradeView()
   }
 }

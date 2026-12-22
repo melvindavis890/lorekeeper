@@ -31,13 +31,14 @@ import { parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
+import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
 import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
 import { CLASSES, classByCode, spellsWithinCap } from "../shared/spells"
-import { configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
+import { normalizeItemName, configureSpellNames, formatExportStamp, formatRanked, parseTimestamp, spellKey, splitRank } from "../shared/text"
 import { parseLogName } from "../shared/logName"
 export { parseLogName }
 import { AlertRing } from "../shared/alertQueue"
@@ -133,6 +134,7 @@ interface Persisted {
   fightEdits: FightEdits
   spawnTimers: CharacterState["spawnTimers"]
   spawnBook: SpawnBook
+  upgradeState: UpgradeState
   raidReset: WeeklyReset
   procRules: ProcRule[]
   observed: ObservedDuration[]
@@ -331,6 +333,8 @@ export class Host {
   private equipHints: Map<string, EquipHint> = new Map()
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
+  private upgradeCosts: UpgradeTable | null | undefined
+  private upgradeCache: { items: InventoryItem[]; state: UpgradeState; value: UpgradeView } | null = null
   private respawns: RespawnCatalog | null = null
   private spawns: SpawnTracker
   private historySpawns: SpawnTracker | null = null
@@ -605,7 +609,8 @@ export class Host {
       debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
       hiddenFights: hidden.length,
       compare: this.compareState(listed, active),
-      spawns: this.spawns.view(this.wallClock())
+      spawns: this.spawns.view(this.wallClock()),
+      upgrades: this.upgradeView()
     }
     this.lastSnap = snap
     return snap
@@ -965,6 +970,29 @@ export class Host {
         if (cmd.warnSec !== undefined) this.settings.spawnBook.warnSec = clampSpawnWarn(cmd.warnSec)
         if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
         break
+      case "upgrade-view":
+        this.editUpgrades({ view: this.settings.upgradeState.sets.some((set) => set.id === cmd.id) ? cmd.id : "worn" })
+        break
+      case "upgrade-target": {
+        const target = clampTarget(cmd.target)
+        if (cmd.id === "worn") this.editUpgrades({ wornTarget: target })
+        else this.editUpgrades({ sets: this.settings.upgradeState.sets.map((set) => (set.id === cmd.id ? { ...set, target } : set)) })
+        break
+      }
+      case "upgrade-save":
+        this.settings.upgradeState = saveWornSet(this.settings.upgradeState, String(cmd.name ?? ""), this.inventoryItems)
+        break
+      case "upgrade-delete": {
+        const { sets, view } = this.settings.upgradeState
+        this.editUpgrades({ sets: sets.filter((set) => set.id !== cmd.id), view: view === cmd.id ? "worn" : view })
+        break
+      }
+      case "upgrade-skip": {
+        const key = normalizeItemName(String(cmd.item ?? ""))
+        const rest = this.settings.upgradeState.skip.filter((name) => name !== key)
+        this.editUpgrades({ skip: cmd.on === true && key ? [...rest, key] : rest })
+        break
+      }
       case "set-compare":
         this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
         persist = false
@@ -1221,6 +1249,26 @@ export class Host {
     this.comparePick = { a: null, b: null }
     this.armWatch()
     this.loadSideFiles()
+  }
+
+  private upgradeView(): UpgradeView {
+    const state = this.settings.upgradeState
+    if (this.upgradeCache?.items === this.inventoryItems && this.upgradeCache.state === state) return this.upgradeCache.value
+    if (this.upgradeCosts === undefined) {
+      try {
+        this.upgradeCosts = upgradeTable(JSON.parse(readFileSync(path.join(this.opts.dataDir, "upgrades.json"), "utf8")))
+      } catch {
+        this.upgradeCosts = null
+      }
+    }
+    const value = this.upgradeCosts && this.inventoryItems.length ? buildUpgrades(this.upgradeCosts, this.inventoryItems, state) : emptyUpgradeView()
+    this.upgradeCache = { items: this.inventoryItems, state, value }
+    return value
+  }
+
+  /** A new object each time, because the view is cached by it. */
+  private editUpgrades(change: Partial<UpgradeState>) {
+    this.settings.upgradeState = { ...this.settings.upgradeState, ...change }
   }
 
   private makeSpawns(saved: CharacterState["spawnTimers"] | null = this.settings.spawnTimers): SpawnTracker {
@@ -2490,6 +2538,7 @@ export class Host {
       raidMarks: this.settings.raidMarks,
       fightEdits: this.settings.fightEdits,
       spawnTimers: this.spawns.saved(),
+      upgradeState: this.settings.upgradeState,
       procRules: this.settings.procRules,
       observed: this.book.all()
     })
@@ -2514,6 +2563,7 @@ export class Host {
     this.settings.raidMarks = next.raidMarks
     this.settings.fightEdits = next.fightEdits
     this.settings.spawnTimers = next.spawnTimers
+    this.settings.upgradeState = next.upgradeState
     this.settings.procRules = next.procRules
     this.settings.observed = next.observed
   }
@@ -2789,6 +2839,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     fightEdits: { hidden: [], merged: [] },
     spawnTimers: { timers: [], cleared: [] },
     spawnBook: emptySpawnBook(),
+    upgradeState: defaultUpgradeState(),
     raidReset: { day: 2, hour: 7, minute: 0 },
     procRules: [],
     observed: [],
@@ -2916,6 +2967,7 @@ function adoptSavedCharacter(settings: Persisted) {
     raidMarks: settings.raidMarks,
     fightEdits: settings.fightEdits,
     spawnTimers: settings.spawnTimers,
+    upgradeState: settings.upgradeState,
     procRules: settings.procRules,
     observed: settings.observed
   })
