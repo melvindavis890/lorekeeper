@@ -83,3 +83,20 @@ export function restoreScroll(root: ScrollRoot, marks: readonly ScrollMark[]): v
 export function scrollKeptFor(marks: readonly ScrollMark[], sameSection: boolean): ScrollMark[] {
   return sameSection ? [...marks] : marks.filter((mark) => mark.selector === ".side-nav")
 }
+
+/** The main pane keeps its offset on a live redraw. A different section opens at the top. */
+export function mainScrollAfter(previous: number, sameSection: boolean): number {
+  return sameSection ? previous : 0
+}
+
+export interface SelectionMark {
+  /** No text is highlighted, only a caret or nothing. */
+  collapsed: boolean
+  /** The highlight starts or ends inside the app's own page. */
+  inApp: boolean
+}
+
+/** A live redraw would replace highlighted text and drop the selection, so it waits. */
+export function selectionBlocksSnapshot(mark: SelectionMark | null): boolean {
+  return Boolean(mark && !mark.collapsed && mark.inApp)
+}
