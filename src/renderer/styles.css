@@ -886,3 +886,17 @@ th .th-btn {
 .compare-table td, .compare-table th { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .change-better { color: var(--good); }
 .change-worse { color: var(--bad); }
+
+/* Spawn timers */
+.spawn-table td { vertical-align: top; }
+.spawn-table td p { margin: 2px 0 0; }
+.spawn-clock { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spawn-soon .spawn-clock, .spawn-window .spawn-clock { color: var(--warn); }
+.spawn-due .spawn-clock { color: var(--good); }
+.spawn-away { opacity: 0.7; }
+.spawn-edit { display: flex; gap: 6px; align-items: center; }
+.spawn-edit input { width: 90px; }
+.spawn-options { flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 10px; }
+.spawn-options input[type="number"] { width: 80px; }
+.spawn-actions { justify-content: flex-end; }
+.spawn-rows .buff.overdue .buff-time { color: var(--good); }

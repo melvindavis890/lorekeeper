@@ -179,9 +179,10 @@ function intro(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   const actions = el("div", "row")
   actions.append(button("New alert", () => openEditor(blankish()), "primary"))
   actions.append(button("Add missing starters", () => send({ type: "restore-starter-alerts" }), "ghost"))
+  head.id = "alert-head"
   head.append(actions)
   card.append(head)
-  card.append(el("p", "", "Each rule listens to the log. Charm break, death, mez broke, and mez wearing off start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
+  card.append(el("p", "", "Each rule listens to the log. Charm break, death, mez broke, mez wearing off, and mob about to respawn start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
   card.append(slider("Master volume", s.alertVolume, 0, 100, (value) => send({ type: "set-alert-volume", volume: value })))
   card.append(speechPicker(s, send))
   card.append(el("p", "faint", "The four tones were synthesized for Chronicle. Speech uses a voice installed on this computer. Preview plays a sample and ignores the cooldown."))
@@ -521,7 +522,10 @@ function playOf(rule: AlertRule, master: number): AlertPlay {
     message: "incoming",
     victim: "Emperor Chottal",
     killer: "a goblin",
-    pet: "a wolf"
+    pet: "a wolf",
+    mob: "Emperor Chottal",
+    zone: "The Ruins of Sebilis",
+    time: "60 seconds"
   }
   return {
     ruleId: rule.id,
@@ -566,12 +570,12 @@ function perform(play: AlertPlay, speech: SpeechPrefs, phase: "all" | "speech" =
     }
     if (plan === "unavailable" || !synth) {
       ui.speechNote = "No speech voices are installed on this computer."
-      renderSoon()
+      renderIfOpen()
       return
     }
     if (ui.speechNote) {
       ui.speechNote = ""
-      renderSoon()
+      renderIfOpen()
     }
     const utter = new SpeechSynthesisUtterance(play.speech)
     utter.volume = volume
@@ -634,6 +638,8 @@ function triggerHelp(trigger: AlertTrigger): string {
       return "Fires when a debuff you put on a mob ends before its time. Words you can use: {target}, {spell}, {kind}, {seconds} left, and {by} when the log names who woke it."
     case "debuffWarn":
       return `Fires once per landing, ${WARN_NOTE}. Words you can use: {target}, {spell}, {kind}, and {seconds}.`
+    case "spawnSoon":
+      return "Fires once per timer, at the warning time set on the Spawns tab. Words you can use: {mob}, {zone}, {time}, {seconds}, and {named} when the mob is a placeholder."
     default:
       return ""
   }
@@ -650,6 +656,7 @@ function triggerSelect(draft: AlertRule): HTMLSelectElement {
     ["debuffBreak", "Debuff on a mob broke early"],
     ["debuffWarn", "Debuff on a mob is wearing off"],
     ["namedSlain", "Raid target or named slain"],
+    ["spawnSoon", "Tracked mob about to respawn"],
     ["tell", "Tell received"],
     ["youDied", "You died"],
     ["common", "Low health or a common line"],
@@ -817,6 +824,11 @@ function el(tagName: string, className?: string, text?: string): HTMLElement {
   if (className) node.className = className
   if (text) node.textContent = text
   return node
+}
+
+/** An alert plays while you are on any tab, so it must not switch to this one. */
+function renderIfOpen() {
+  if (document.getElementById("alert-head")) renderSoon()
 }
 
 function renderSoon() {

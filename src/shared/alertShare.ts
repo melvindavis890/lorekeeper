@@ -360,6 +360,8 @@ function expandTrigger(input: unknown): AlertTrigger | null {
     case "dwarn":
       if (!isDebuffScope(row.w)) return null
       return { type: row.y === "dbreak" ? "debuffBreak" : "debuffWarn", scope: row.w }
+    case "spawn":
+      return { type: "spawnSoon" }
     default:
       return null
   }
@@ -403,6 +405,8 @@ function compactTrigger(trigger: AlertTrigger): Record<string, unknown> {
       return { y: "dbreak", w: trigger.scope }
     case "debuffWarn":
       return { y: "dwarn", w: trigger.scope }
+    case "spawnSoon":
+      return { y: "spawn" }
   }
 }
 

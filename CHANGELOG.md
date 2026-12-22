@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New Spawns tab: a named mob or a known placeholder starts a respawn countdown when it dies. Times and placeholders come from the wiki, then from the zone's usual time.
+- Timers learn from your log. When a named mob is seen alive again, the gap is saved, and two gaps that agree replace a wiki time that is too long. You can also type your own time or track any other mob.
+- New alert, "Mob about to respawn", with sound and speech. It is on and is added to your saved alerts once. Set how early it warns on the Spawns tab. The Buffs overlay shows the countdowns for your zone.
+- An alert no longer switches you to the Alerts tab on a computer with no speech voices.
 - New Compare tab: pick two fights, combined fights, play sessions or the whole log, and see DPS, damage, melee, spell and proc split, procs per minute and resist rate side by side with the change.
 - **Copy for Discord** on the Meter and Compare tabs copies a plain-text code block that fits in one message.
 - **Select fights** on the Meter tab combines fights or deletes bad ones. A combined fight counts combat time only, not the gaps between its parts. Deleted fights leave the session totals. **Split** and **Restore** undo both, and the choices are saved per character.

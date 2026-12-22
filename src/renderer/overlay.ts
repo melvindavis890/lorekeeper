@@ -2,6 +2,7 @@ import { filterFightLines, type LineFilter } from "../shared/eventlog"
 import { BORDERLESS_NOTE, describeOverlay, type OverlayMode, type OverlayScope } from "../shared/overlayView"
 import type { Command, Snapshot } from "../shared/view"
 import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
+import { formatSpawn } from "../shared/spawns"
 import { mountVirtualList } from "./vlist"
 
 const panel = new URLSearchParams(location.search).get("panel")
@@ -137,7 +138,10 @@ function buffs(): HTMLElement {
     return box
   }
   const mobs = debuffs(snap.debuffs)
-  if (mobs) box.append(mobs, el("p", "kicker overlay-split", "Your buffs"))
+  const pops = spawnRows(snap.spawns)
+  if (pops) box.append(pops)
+  if (mobs) box.append(mobs)
+  if (mobs || pops) box.append(el("p", "kicker overlay-split", "Your buffs"))
   if (snap.berserk === "innate") box.append(el("p", "muted", "Berserk"))
   if (!snap.buffs.length) {
     box.append(el("p", "muted", snap.fileLive ? "No buff timer is running." : "No buff is still up. A finished log freezes timers at the last line."))
@@ -153,6 +157,25 @@ function buffs(): HTMLElement {
     list.append(item)
   }
   box.append(list)
+  return box
+}
+
+/** Respawn countdowns for the zone you are in, the next one first. */
+function spawnRows(spawns: Snapshot["spawns"]): HTMLElement | null {
+  const here = (spawns?.timers || []).filter((timer) => timer.here && timer.remaining != null)
+  if (!here.length) return null
+  const box = el("div", "spawn-rows")
+  box.append(el("p", "kicker", "Respawns"))
+  const list = el("ul", "buff-list")
+  for (const timer of here.slice(0, 5)) {
+    const item = el("li", timer.state === "soon" ? "buff debuff warn" : timer.state === "waiting" ? "buff debuff" : "buff debuff overdue")
+    const time = timer.state === "due" ? "Up?" : timer.state === "window" ? "Window" : `${timer.source === "zone" ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
+    item.append(el("span", "buff-name", timer.mob), el("span", "buff-time", time))
+    if (timer.placeholderFor.length) item.title = `Placeholder for ${timer.placeholderFor.join(", ")}`
+    list.append(item)
+  }
+  box.append(list)
+  if (here.length > 5) box.append(el("p", "faint overlay-note", `${here.length - 5} more`))
   return box
 }
 

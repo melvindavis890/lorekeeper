@@ -40,6 +40,7 @@ export function thinOverlaySnapshot(full: Snapshot): Snapshot {
     progression: emptyProgression(),
     farm: emptyFarmView(),
     fights: [],
-    compare: { a: null, b: null, options: [], sideA: null, sideB: null }
+    compare: { a: null, b: null, options: [], sideA: null, sideB: null },
+    spawns: { ...full.spawns, recent: [], learned: [] }
   }
 }

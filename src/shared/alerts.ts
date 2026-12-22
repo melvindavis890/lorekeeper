@@ -2,6 +2,7 @@ import { emitAlertFromLine } from "./alertLine"
 import { DEBUFF_SCOPES, debuffKindLabel, isDebuffScope, scopeHas, type DebuffNotice, type DebuffScope } from "./debuffs"
 import type { LogEvent } from "./parse"
 import { clampSpeechRate, sanitizeVoiceName } from "./speech"
+import type { SpawnNotice } from "./spawns"
 import { spellKey } from "./text"
 import { namedMatch } from "./zones"
 
@@ -49,6 +50,8 @@ export type AlertTrigger =
   | { type: "debuffBreak"; scope: DebuffScope }
   /** A debuff you put on a mob is about to run out. */
   | { type: "debuffWarn"; scope: DebuffScope }
+  /** A spawn timer reached its warning time. */
+  | { type: "spawnSoon" }
 
 export interface AlertRule {
   id: string
@@ -125,6 +128,8 @@ export interface AlertContext {
   masterVolume: number
   /** A debuff timer that broke on this line, or that is about to run out. */
   debuff?: DebuffNotice | null
+  /** A tracked mob that is about to respawn. */
+  spawn?: SpawnNotice | null
 }
 
 const COMMON_PATTERNS: Record<CommonCode, RegExp> = {
@@ -232,7 +237,24 @@ export function starterRules(): AlertRule[] {
       volume: 50,
       cooldownSec: 3
     }),
-    ...debuffStarterRules()
+    ...debuffStarterRules(),
+    ...spawnStarterRules()
+  ]
+}
+
+export function spawnStarterRules(): AlertRule[] {
+  return [
+    rule({
+      id: "starter-spawn-soon",
+      name: "Mob about to respawn",
+      enabled: true,
+      trigger: { type: "spawnSoon" },
+      action: "both",
+      sound: "bell",
+      speech: "{mob} can respawn in {time}.",
+      volume: 90,
+      cooldownSec: 0
+    })
   ]
 }
 
@@ -361,6 +383,8 @@ export function describeTrigger(rule: AlertRule): string {
       return `Debuff broke early: ${scopeLabel(trigger.scope)}`
     case "debuffWarn":
       return `Debuff wearing off: ${scopeLabel(trigger.scope)}`
+    case "spawnSoon":
+      return "Tracked mob about to respawn"
   }
 }
 
@@ -594,7 +618,26 @@ function triggerCaps(trigger: AlertTrigger, ctx: AlertContext): Record<string, s
         "1": debuff.target
       }
     }
+    case "spawnSoon": {
+      const { spawn } = ctx
+      if (!spawn) return null
+      return {
+        mob: spawn.mob,
+        target: spawn.mob,
+        zone: spawn.zone,
+        seconds: String(spawn.seconds),
+        time: spokenTime(spawn.seconds),
+        named: spawn.placeholderFor.join(" or "),
+        "1": spawn.mob
+      }
+    }
   }
+}
+
+/** "45 seconds", "2 minutes". Rounded, because it is read aloud. */
+export function spokenTime(seconds: number): string {
+  if (seconds < 90) return `${seconds} ${seconds === 1 ? "second" : "seconds"}`
+  return `${Math.round(seconds / 60)} minutes`
 }
 
 function matchingBuff(wanted: string, ctx: AlertContext): string | null {
@@ -638,6 +681,7 @@ function coerceTrigger(input: unknown): AlertTrigger | null {
     case "namedSlain":
     case "tell":
     case "youDied":
+    case "spawnSoon":
       return { type: row.type }
     case "buffFaded": {
       if (typeof row.spell !== "string" || row.spell.length > 80) return null

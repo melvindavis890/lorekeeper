@@ -103,6 +103,20 @@ Pick a parse for side A and side B: a fight, a combined fight, a play session, o
 
 Old fights that Chronicle read from the start of a long log keep their totals only. The page says so when a side has no damage sources for some fights.
 
+### Spawns
+A timer starts when the log shows a named mob or one of its known placeholders die, no matter who killed it. Each row says where its time came from:
+
+- **Wiki time:** the respawn time on the mob's wiki page.
+- **Usual time for this zone:** the zone's default, shown with a ~.
+- **From your log:** Chronicle measured it. It saves the gap from a death to the next line that names the mob alive.
+- **Set by you:** click **Set time** and type a time such as 22:00 or 3h. **Use automatic** goes back.
+
+**Clear** removes one timer. **Stop tracking** ends timers for that mob. To time a mob that is not on the list, click **Track** in the kill list. A placeholder that dies all over the zone is treated as trash until you track it.
+
+Set how many seconds before the pop to warn you, and whether to warn only for the zone you are in. Timers run on your computer's clock, so they keep counting while the log is quiet. A mob with a window, such as a raid boss, warns before the start of the window.
+
+The log does not say when a mob spawns. A countdown is the earliest time to expect it, and a server restart resets mobs without a log line.
+
 ### Alerts
 See section 5.
 
@@ -126,7 +140,7 @@ Press **Overlays** to open two small always-on-top windows:
 - **DPS overlay:** the current fight's DPS, the target, and the fight time and damage. The mode buttons are **Damage**, **Healing**, and **Event log**. The scope buttons are **Fight** and **Zone**. On the event log, the filters are **All**, **You**, **Pet**, and **In**.
 - **Buffs overlay:** your active buffs with the time left on each. The bar at the top is labeled **Buffs and debuffs**.
 
-The buffs overlay also has an **On mobs** list: the mez, root, slow, snare, tash, malo, other resist debuffs, and DoTs you have running, grouped by mob, with the next one to run out on top. It appears once you land one.
+The buffs overlay also has an **On mobs** list: the mez, root, slow, snare, tash, malo, other resist debuffs, and DoTs you have running, grouped by mob, with the next one to run out on top. It appears once you land one. Above it, **Respawns** counts down the next five spawn timers in your zone.
 
 - A timer starts when the log shows your spell landed. A resisted, fizzled, interrupted, or blocked cast does not start one.
 - It clears when the spell wears off, the mob dies, or you zone. A timer that runs out with no wear-off line leaves after 30 seconds.
@@ -207,6 +221,6 @@ Dark is the default. Use the **Light theme** / **Dark theme** toggle at the bott
 
 ## 12. Data credits
 
-- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, and item uses come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
+- **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki. The code is MIT; the wiki data files stay under CC BY-SA 4.0. See `LICENSE` and `NOTICE`.
 - **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle shows only titles, dates, short excerpts, and links back to the original articles, in line with Daybreak's terms.
 - **Disclaimer.** Chronicle is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is not affiliated with or endorsed by Daybreak.
