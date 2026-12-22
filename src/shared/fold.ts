@@ -135,12 +135,37 @@ export interface FightSummary {
   kills: number
 }
 
+/** How many recent hits each proc row keeps for its detail list. */
+export const PROC_RECENT_CAP = 20
+
+export interface ProcHit {
+  t: number
+  target: string
+  /** Damage or healing. Zero for a resist or an invocation line. */
+  amount: number
+  crit: boolean
+  kind: "damage" | "heal" | "resist" | "line"
+}
+
 export interface ProcRow {
   name: string
+  /** Who the proc came from: your character's name, or a pet's name. */
+  owner: string
+  ownerKind: "you" | "pet"
   sourceType: ProcSourceType
   trigger: string | null
   note: string
+  /** Times it fired: hits that landed, resists, and lines with no number. */
   count: number
+  /** Damage or heal lines that landed. */
+  hits: number
+  /** "Target resisted your …" lines for this proc. Only your own spells use that wording, so pet rows stay at zero. */
+  resists: number
+  crits: number
+  /** Largest single damage or heal. */
+  max: number
+  /** Newest last, at most PROC_RECENT_CAP. */
+  recent: ProcHit[]
   /** Ranks seen on the proc spell itself, not the buff that grants it. */
   ranks: number[]
   inferred: boolean
@@ -390,7 +415,7 @@ export class Session {
       kills: this.session.kills,
       coinCopper: this.coinCopper,
       loot: this.loot.map((row) => ({ ...row })),
-      procs: [...this.session.procs.values()].map((row) => ({ ...row, ranks: [...row.ranks] })),
+      procs: [...this.session.procs.values()].map(copyProc),
       whoClasses: [...this.whoClasses],
       level: this.level,
       race: this.race,
@@ -589,9 +614,10 @@ export class Session {
   setProcRule(rule: ProcRule) {
     this.bumpRevision()
     this.rememberRule(rule)
+    const key = spellKey(rule.name)
     for (const tally of [this.session, ...this.fights]) {
-      const row = tally.procs.get(spellKey(rule.name))
-      if (row) {
+      for (const row of tally.procs.values()) {
+        if (spellKey(row.name) !== key) continue
         row.sourceType = rule.sourceType
         row.trigger = rule.trigger
         row.note = rule.note
@@ -624,7 +650,7 @@ export class Session {
       this.invocation = ev.name
       const rule = this.ruleFor(ev.name)
       const note = rule?.note || "Invocation. The log records the recitation, not a separate proc hit."
-      this.addBoth(this.fight, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false)
+      this.addBoth(this.fight, rule?.name || ev.name, "invocation", rule?.trigger ?? null, note, 0, 0, null, false, this.youFire(ev.t, "", "line"))
       return
     }
     if (ev.kind === "special") {
@@ -677,7 +703,7 @@ export class Session {
       return
     }
     if (ev.kind === "exaltation") {
-      this.addBoth(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true)
+      this.addBoth(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true, this.youFire(ev.t, "", "line"))
       this.noteRecent(ev.t, ev, true)
       return
     }
@@ -1319,6 +1345,7 @@ export class Session {
     this.session.touch(ev.t)
     fight?.touch(ev.t)
     if (!this.compact) this.zoneTally.touch(ev.t)
+    if (yours) this.considerProcResist(ev, fight)
     const apply = (tally: Tally | null) => {
       if (!tally || !yours || this.compact) return
       const actor = this.actor(tally.actors, "You", false)
@@ -1370,7 +1397,8 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    this.addBoth(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred)
+    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "damage" }
+    this.addBoth(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred, this.fireFrom(ev.source, yours, hit))
   }
 
   private considerProcHeal(ev: Extract<LogEvent, { kind: "heal" }>, fight: Tally | null) {
@@ -1387,7 +1415,37 @@ export class Session {
     const trigger = link ? linked.trigger : rule?.trigger ?? null
     const note = link ? linked.note : rule?.note ?? "A heal with no cast of this name."
     const inferred = Boolean(rule?.inferred || link?.inferred)
-    this.addBoth(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred)
+    const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "heal" }
+    this.addBoth(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred, this.fireFrom(ev.source, fromYou, hit))
+  }
+
+  /** A "resisted your …" line for a spell that is a proc, not one you cast by hand. */
+  private considerProcResist(ev: Extract<LogEvent, { kind: "resist" }>, fight: Tally | null) {
+    const spell = splitRank(ev.spell)
+    const base = spellBase(ev.spell)
+    const key = spellKey(base)
+    const seen = this.session.procs.get(procKey("you", this.character, base))
+    const link = linkForProc(this.links, base)
+    const rule = this.ruleFor(base)
+    if (!seen && !link && !rule) return
+    if (this.notProcs.has(key) && !rule) return
+    if (!seen && this.casts.has(key) && !sameNameProc(link, this.buffRanks, spell.rank) && !link?.strikeHeal) return
+    const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, spell.rank)
+    const sourceType = link ? linked.sourceType : rule?.sourceType ?? seen?.sourceType ?? "unclassified"
+    const trigger = link ? linked.trigger : rule?.trigger ?? seen?.trigger ?? null
+    const note = link ? linked.note : rule?.note ?? seen?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
+    const inferred = Boolean(rule?.inferred || link?.inferred || seen?.inferred)
+    // The resisted line names the mob first: "a gnoll resisted your Tail Rake!"
+    this.addBoth(fight, base, sourceType, trigger, note, 0, 0, spell.rank, inferred, this.youFire(ev.t, ev.source, "resist"))
+  }
+
+  private youFire(t: number, target: string, kind: ProcHit["kind"]): ProcFire {
+    return { owner: this.character, ownerKind: "you", hit: { t, target, amount: 0, crit: false, kind } }
+  }
+
+  private fireFrom(source: string, yours: boolean, hit: ProcHit): ProcFire {
+    if (yours) return { owner: this.character, ownerKind: "you", hit }
+    return { owner: source.trim(), ownerKind: "pet", hit }
   }
 
   private addBoth(
@@ -1399,22 +1457,29 @@ export class Session {
     damage: number,
     healing: number,
     rank: number | null,
-    inferred: boolean
+    inferred: boolean,
+    fire: ProcFire
   ) {
-    this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred)
-    if (fight && !this.compact) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred)
+    this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    if (fight && !this.compact) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
   }
 
   private mergeProc(row: ProcRow) {
-    const key = spellKey(row.name)
+    const key = procKey(row.ownerKind, row.owner, row.name)
     const existing = this.session.procs.get(key)
     if (!existing) {
-      this.session.procs.set(key, { ...row, ranks: [...row.ranks] })
+      this.session.procs.set(key, copyProc(row))
       return
     }
     existing.count += row.count
+    existing.hits += row.hits
+    existing.resists += row.resists
+    existing.crits += row.crits
+    existing.max = Math.max(existing.max, row.max)
     existing.damage += row.damage
     existing.healing += row.healing
+    // Older history comes first in time, so its hits go before the newer ones.
+    existing.recent = [...row.recent, ...existing.recent].slice(-PROC_RECENT_CAP)
     for (const rank of row.ranks) if (!existing.ranks.includes(rank)) existing.ranks.push(rank)
   }
 
@@ -1426,14 +1491,22 @@ export class Session {
     note: string,
     damage: number,
     healing: number,
-    rank: number | null = null,
-    inferred = false
+    rank: number | null,
+    inferred: boolean,
+    fire: ProcFire
   ) {
-    const k = spellKey(name)
+    const k = procKey(fire.ownerKind, fire.owner, name)
     let row = tally.procs.get(k)
     if (!row) {
       row = {
         name,
+        owner: fire.owner,
+        ownerKind: fire.ownerKind,
+        hits: 0,
+        resists: 0,
+        crits: 0,
+        max: 0,
+        recent: [],
         sourceType,
         trigger,
         note,
@@ -1452,6 +1525,16 @@ export class Session {
     if (inferred) row.inferred = true
     if (rank && !row.ranks.includes(rank)) row.ranks.push(rank)
     row.count++
+    const { hit } = fire
+    if (hit.kind === "damage" || hit.kind === "heal") {
+      row.hits++
+      if (hit.crit) row.crits++
+      if (hit.amount > row.max) row.max = hit.amount
+    } else if (hit.kind === "resist") {
+      row.resists++
+    }
+    row.recent.push(hit)
+    if (row.recent.length > PROC_RECENT_CAP) row.recent.splice(0, row.recent.length - PROC_RECENT_CAP)
     row.damage += damage
     row.healing += healing
     row.sourceType = sourceType
@@ -1542,7 +1625,7 @@ export class Session {
     const you = actors.find((a) => a.you)
     const abilities = you ? you.abilities : []
     const procs = [...tally.procs.values()].map((p) => ({
-      ...p,
+      ...copyProc(p),
       ppm: minutes > 0 ? p.count / minutes : p.count,
       damageShare: damage > 0 ? p.damage / damage : 0,
       healShare: healing > 0 ? p.healing / healing : 0
@@ -1765,4 +1848,19 @@ export function formatCoin(copper: number): string {
   if (silver) bits.push(`${silver}s`)
   if (rest || bits.length === 0) bits.push(`${rest}c`)
   return bits.join(" ")
+}
+
+interface ProcFire {
+  owner: string
+  ownerKind: "you" | "pet"
+  hit: ProcHit
+}
+
+/** One row per owner and proc, so your Puma Maw and your pet's Puma Maw stay apart. */
+function procKey(ownerKind: "you" | "pet", owner: string, name: string): string {
+  return `${ownerKind === "you" ? "you" : `pet:${owner.trim().toLowerCase()}`}|${spellKey(name)}`
+}
+
+function copyProc(row: ProcRow): ProcRow {
+  return { ...row, ranks: [...row.ranks], recent: row.recent.map((hit) => ({ ...hit })) }
 }

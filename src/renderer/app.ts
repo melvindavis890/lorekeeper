@@ -1,7 +1,9 @@
 import { ALERT_FROM_LINE_EVENT, emitAlertFromLine } from "../shared/alertLine"
 import { hitRange, missPct, resistPct } from "../shared/breakdownStats"
 import { filterFightLines, type LineFilter } from "../shared/eventlog"
-import type { AbilityRow, LootRow } from "../shared/fold"
+import type { AbilityRow, LootRow, ProcHit, ProcRow } from "../shared/fold"
+import { groupProcsByOwner, procAverage, timesText, type ProcGroup } from "../shared/procGroups"
+import { formatTimelineClock } from "../shared/timeline"
 import {
   buildLootView,
   formatLootTime,
@@ -855,39 +857,128 @@ function procs(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
   const viewingSession = s.selected === "session"
+  const all = viewingSession ? s.logProcs : s.meter.procs
+  const groups = groupProcsByOwner(all)
+  const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
   wrap.append(el("p", "faint", viewingSession
-    ? `${s.logProcs.length} proc sources in the whole log.`
-    : `This view follows the selected fight. The whole log has ${s.logProcs.length} proc sources.`))
-  const rows = (viewingSession ? s.logProcs : s.meter.procs).slice(0, 40)
-  if (!rows.length) wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
-  for (const proc of rows) {
-    const card = el("article", "card")
-    const title = el("div", "spread")
-    title.append(el("h2", "", proc.name))
-    const tags = el("span", "")
-    tags.append(el("span", `tag ${proc.sourceType === "unclassified" ? "warn" : "good"}`, proc.sourceType))
-    if (proc.inferred) tags.append(el("span", "tag warn", "Inferred"))
-    title.append(tags)
-    card.append(title)
-    const bits = [`${formatNumber(proc.count)} · ${proc.ppm.toFixed(1)} / min`]
-    if (proc.damage) bits.push(`${formatNumber(proc.damage)} damage (${Math.round(proc.damageShare * 100)}%)`)
-    if (proc.healing) bits.push(`${formatNumber(proc.healing)} healing (${Math.round(proc.healShare * 100)}%)`)
-    if (proc.ranks.length) bits.push(`proc rank ${proc.ranks.join(", ")}`)
-    card.append(el("p", "muted", bits.join(" · ")))
+    ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
+    : `This view follows the selected fight. The whole log has ${s.logProcs.length} procs.`))
+  if (!groups.length) {
+    wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
+    return wrap
+  }
+  for (const group of groups) wrap.append(procGroupCard(group, s))
+  return wrap
+}
+
+const PROC_ROWS_PER_OWNER = 40
+
+function procGroupCard(group: ProcGroup, s: Snapshot): HTMLElement {
+  const card = el("section", "card proc-owner")
+  const head = el("div", "spread")
+  const who = el("div", "")
+  who.append(el("p", "kicker", group.ownerKind === "you" ? "Your procs" : "Pet procs"))
+  who.append(el("h2", "", group.ownerKind === "you" ? s.character || group.owner : group.owner))
+  head.append(who)
+  const totals = [`${group.rows.length} ${group.rows.length === 1 ? "proc" : "procs"}`, `procced ${timesText(group.count)}`]
+  if (group.damage) totals.push(`${formatNumber(group.damage)} damage`)
+  if (group.healing) totals.push(`${formatNumber(group.healing)} healing`)
+  head.append(el("p", "muted proc-owner-totals", totals.join(" · ")))
+  card.append(head)
+  const list = el("div", "proc-list")
+  for (const row of group.rows.slice(0, PROC_ROWS_PER_OWNER)) list.append(procRow(group, row, s))
+  card.append(list)
+  if (group.rows.length > PROC_ROWS_PER_OWNER) {
+    card.append(el("p", "faint", `Showing ${PROC_ROWS_PER_OWNER} of ${group.rows.length}, largest first.`))
+  }
+  return card
+}
+
+function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
+  const node = fold(`proc-row:${group.key}:${proc.name}`, "proc-row")
+  const summary = el("summary", "proc-summary")
+  const name = el("span", "proc-name", proc.name)
+  summary.append(name)
+  const tags = el("span", "proc-tags")
+  tags.append(tag(proc.sourceType, proc.sourceType === "unclassified" ? "warn" : "good"))
+  if (proc.inferred) tags.append(tag("Inferred", "warn"))
+  summary.append(tags)
+  summary.append(el("span", "proc-count", `× ${formatNumber(proc.count)}`))
+  const output = proc.damage ? `${formatNumber(proc.damage)} dmg` : proc.healing ? `${formatNumber(proc.healing)} heal` : ""
+  summary.append(el("span", "proc-output muted", output))
+  node.append(summary)
+  if (node.open) node.append(procDetail(group, proc, s))
+  node.addEventListener("toggle", () => {
+    if (node.open && !node.querySelector(".proc-detail")) node.append(procDetail(group, proc, s))
+  })
+  return node
+}
+
+function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
+  const body = el("div", "proc-detail stack")
+  const stats = el("dl", "proc-stats")
+  const stat = (label: string, value: string) => {
+    const cell = el("div", "")
+    cell.append(el("dt", "", label), el("dd", "", value))
+    stats.append(cell)
+  }
+  stat("Procced", `${timesText(proc.count)} · ${proc.ppm.toFixed(1)} / min`)
+  stat("Landed", formatNumber(proc.hits))
+  stat("Resisted", group.ownerKind === "pet" && proc.resists === 0 ? "Not tracked" : formatNumber(proc.resists))
+  if (proc.damage || !proc.healing) stat("Damage", proc.damage ? `${formatNumber(proc.damage)} (${Math.round(proc.damageShare * 100)}%)` : "0")
+  if (proc.healing) stat("Healing", `${formatNumber(proc.healing)} (${Math.round(proc.healShare * 100)}%)`)
+  if (proc.hits) {
+    stat("Average hit", formatNumber(Math.round(procAverage(proc))))
+    stat("Biggest hit", formatNumber(proc.max))
+    stat("Crits", proc.crits ? `${formatNumber(proc.crits)} (${Math.round((proc.crits / proc.hits) * 100)}%)` : "0")
+  }
+  if (proc.ranks.length) stat("Proc rank", proc.ranks.join(", "))
+  body.append(stats)
+  if (group.ownerKind === "pet") {
+    body.append(el("p", "faint", "Resists are read from “… resisted your …” lines, which cover your own spells. A pet's resisted procs are not tracked."))
+  }
+  if (proc.trigger || proc.note) {
     const source = el("p", "", proc.trigger ? `Source: ${proc.trigger}` : "")
     if (proc.note) source.append(infoButton(proc.note))
-    if (proc.trigger || proc.note) card.append(source)
-    if (proc.editable) {
-      const edit = fold(`proc:${proc.name}`)
-      edit.append(el("summary", "", "Edit"))
-      edit.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
-      card.append(edit)
-    }
-    wrap.append(card)
+    body.append(source)
   }
-  const total = viewingSession ? s.logProcs.length : s.meter.procs.length
-  if (total > rows.length) wrap.append(el("p", "faint", `Showing ${rows.length} of ${total}, largest first.`))
+  if (proc.recent.length) body.append(procRecentTable(proc))
+  if (proc.editable && group.ownerKind === "you") {
+    const edit = fold(`proc:${proc.name}`)
+    edit.append(el("summary", "", "Edit"))
+    edit.append(procEditor(proc.name, proc.sourceType, proc.trigger || "", proc.note, s.procTypes))
+    body.append(edit)
+  }
+  return body
+}
+
+function procRecentTable(proc: ProcRow): HTMLElement {
+  const wrap = el("div", "table-scroll")
+  wrap.append(el("p", "kicker", proc.recent.length === 1 ? "Last proc" : `Last ${proc.recent.length} procs`))
+  const table = el("table", "proc-recent")
+  const head = el("tr", "")
+  for (const label of ["Time", "Target", "Result"]) head.append(el("th", "", label))
+  const thead = el("thead", "")
+  thead.append(head)
+  const tbody = el("tbody", "")
+  for (const hit of [...proc.recent].reverse()) {
+    const tr = el("tr", "")
+    tr.append(el("td", "faint", formatTimelineClock(hit.t)))
+    tr.append(el("td", "", hit.target || "—"))
+    tr.append(procResultCell(hit))
+    tbody.append(tr)
+  }
+  table.append(thead, tbody)
+  wrap.append(table)
   return wrap
+}
+
+function procResultCell(hit: ProcHit): HTMLElement {
+  if (hit.kind === "resist") return el("td", "proc-resisted", "Resisted")
+  if (hit.kind === "line") return el("td", "muted", "Fired, no number in the log")
+  const cell = el("td", "", `${formatNumber(hit.amount)} ${hit.kind === "heal" ? "healing" : "damage"}`)
+  if (hit.crit) cell.append(" ", tag("Crit", "good"))
+  return cell
 }
 
 function procEditor(name: string, source: string, trigger: string, note: string, types: string[]): HTMLElement {
