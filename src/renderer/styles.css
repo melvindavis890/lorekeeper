@@ -944,3 +944,26 @@ th .th-btn {
 .craft-warn, .craft-good { font-size: 13px; }
 .craft-good { color: var(--good); }
 .craft-missing { margin: 6px 0; padding: 8px 10px; background: var(--bg-sink); border-radius: 8px; }
+
+/* Feedback */
+.feedback { max-width: 760px; }
+.feedback p { margin: 0; }
+.feedback [hidden] { display: none; }
+.feedback-field { display: flex; flex-direction: column; gap: 4px; }
+.feedback-field select { align-self: flex-start; }
+.feedback-text { font: inherit; color: inherit; resize: none; }
+.feedback-error { color: var(--bad); font-size: 13px; }
+.feedback [aria-invalid="true"] { border-color: var(--bad); }
+.feedback-diagnostics {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-sink);
+  color: var(--muted);
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.feedback button:disabled { opacity: 0.5; cursor: default; }
+.feedback a { color: var(--copper); }

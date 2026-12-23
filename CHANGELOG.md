@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Feedback**: a form in the sidebar, also under Settings, About, for bug reports and suggestions. It opens a filled-in GitHub issue in your browser, where you read it over and send it. The diagnostics it can add are shown first and can be switched off. A report too long for a link can be copied whole with **Copy report text**.
+
 ## 1.1.0 - 2026-12-22
 
 - **Farm tab**: kills, XP, AA, motes, fragments, platinum and drops per hour for the current play session and for each zone. AFK gaps are left out, and you can pause, resume or reset the meter.

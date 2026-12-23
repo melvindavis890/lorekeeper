@@ -38,7 +38,7 @@ function clamp(value: number, length: number): number {
 }
 
 /** Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position. */
-export const KEPT_SCROLLERS = [".side-nav", ".table-scroll"] as const
+export const KEPT_SCROLLERS = [".side-nav", ".table-scroll", ".feedback-text"] as const
 
 export interface ScrollMark {
   selector: string
