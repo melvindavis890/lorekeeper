@@ -6,7 +6,7 @@ import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { snapshotDelivery, thinOverlaySnapshot } from "./overlaySnapshot"
-import { allowAppNavigation, blockNewWindow, focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
+import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
 import {
@@ -21,6 +21,7 @@ import {
 } from "../shared/overlayBounds"
 import { ALERT_FROM_LINE_CHANNEL, createAlertFromLine, stageLineAlert, starterRules } from "../shared/alerts"
 import { encodeRules } from "../shared/alertShare"
+import { allowedFeedbackUrl } from "../shared/feedback"
 
 const frameBenchSeconds = Number(arg("--frame-bench") || "0")
 const benchOut = arg("--bench-out")
@@ -123,6 +124,7 @@ app.whenReady().then(async () => {
     if (typeof name !== "string" || !name.trim()) return null
     return host.lookupItem(name)
   })
+  ipcMain.handle("open-feedback", (_event, url: unknown) => openExternalLink(url, allowedFeedbackUrl, (link) => shell.openExternal(link)))
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
@@ -682,14 +684,17 @@ async function shootAlerts(main: BrowserWindow, dir: string) {
   }
 }
 
+/** A bad link stays in the card. It does not open. */
 async function openSafe(url: string) {
+  await openExternalLink(url, allowedSiteUrl, (link) => shell.openExternal(link))
+}
+
+function allowedSiteUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
-    if (parsed.protocol !== "https:") return
-    if (!["www.everquestlegends.com", "everquestlegends.com", "eqlwiki.com"].includes(parsed.hostname)) return
-    await shell.openExternal(url)
+    return parsed.protocol === "https:" && ["www.everquestlegends.com", "everquestlegends.com", "eqlwiki.com"].includes(parsed.hostname)
   } catch {
-    // A bad link stays in the card. It does not open.
+    return false
   }
 }
 

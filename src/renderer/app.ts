@@ -21,6 +21,7 @@ import { CLASSES } from "../shared/spells"
 import { slainNameCount } from "../shared/raids"
 import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
 import { createReportGuard } from "../shared/reportGuard"
+import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
 import {
   SECTIONS,
@@ -60,6 +61,7 @@ import { craftView } from "./craftView"
 import { deathView } from "./deathView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
+import { feedbackView } from "./feedbackView"
 import { discordParse } from "../shared/compare"
 import { MERGED_ID } from "../shared/fightEdits"
 
@@ -630,6 +632,9 @@ function sectionBody(s: Snapshot): HTMLElement {
     patches,
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()
+    }),
+    feedback: (row) => feedbackView(row, () => {
+      if (tab === "feedback") render()
     }),
     settings
   }
@@ -1951,7 +1956,10 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
   about.append(el("p", "faint", "If Chronicle hits a problem, a note is saved on this computer. Nothing is sent out."))
-  about.append(button("Open crash notes", () => send({ type: "open-crash-notes" }), "ghost"))
+  const help = el("div", "row")
+  help.append(button("Send feedback or report a bug", () => showSection("feedback"), "primary"))
+  help.append(button("Open crash notes", () => send({ type: "open-crash-notes" }), "ghost"))
+  about.append(help)
   wrap.append(log, play)
   page.append(wrap, mountShareSetup(s, send), about)
   return page
@@ -2709,6 +2717,8 @@ declare global {
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
       lookupItem?: (name: string) => Promise<ItemNote | null>
+      openFeedback?: (url: string) => Promise<boolean>
+      system?: SystemInfo
     }
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void

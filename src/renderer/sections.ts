@@ -40,6 +40,7 @@ export const SECTIONS: Section[] = [
   { id: "races", label: "Races", icon: "M8 8 a3 3 0 1 0 .01 0|M4 20 c1 -4 3 -6 4 -6 h8 c1 0 3 2 4 6" },
   { id: "alerts", label: "Alerts", icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0" },
   { id: "patches", label: "Patch Notes", icon: "M7 3 h7 l5 5 v13 H7 z|M14 3 v5 h5" },
+  { id: "feedback", label: "Feedback", icon: "M4 5 h16 v11 H11 l-4 4 v-4 H4 z|M8 9 h8|M8 12 h5", pinned: true },
   { id: "settings", label: "Settings", icon: "M12 8 a4 4 0 1 0 0.01 0|M12 3 v2.5|M12 18.5 V21|M3 12 h2.5|M18.5 12 H21|M5.8 5.8 l1.8 1.8|M16.4 16.4 l1.8 1.8|M18.2 5.8 l-1.8 1.8|M7.6 16.4 l-1.8 1.8", pinned: true }
 ]
 

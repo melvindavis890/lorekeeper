@@ -39,6 +39,21 @@ export function blockNewWindow(): { action: "deny" } {
   return { action: "deny" }
 }
 
+/** Hands an allowed link to the system browser. False means that nothing opened. */
+export async function openExternalLink(
+  url: unknown,
+  allowed: (url: string) => boolean,
+  open: (url: string) => Promise<void>
+): Promise<boolean> {
+  if (typeof url !== "string" || !allowed(url)) return false
+  try {
+    await open(url)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * An overlay closed by the user (Alt+F4) hides so the toggle can show it again.
  * Quit, and the main window's real close, are allowed to destroy it.

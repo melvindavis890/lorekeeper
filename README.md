@@ -32,6 +32,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Crafting.** What your bags and bank can craft now, what is one component away, and where to get that component.
 - **Death recap.** The last 15 seconds before each death in order, with the fatal hit marked, ready to copy for Discord.
 - **Overlays.** Always-on-top damage and buff overlays. The buff overlay also lists your mez, root, slow, snare, tash, malo, and DoT timers for each mob, and respawn countdowns for your zone. The damage overlay switches among **Damage**, **Healing**, and **Event log**, for **Fight** or **Zone**.
+- **Feedback.** Report a bug or suggest something from the app. It opens a filled-in GitHub issue in your browser for you to check and send, and shows any diagnostics before they are added.
 - **Character switcher, sidebar navigation, dark and light themes, updater, and a system tray icon.**
 
 ## Screenshots

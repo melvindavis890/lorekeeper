@@ -39,7 +39,7 @@ Type `/who` in game. Chronicle reads your own `/who` line to set your three clas
 
 ## 2. Getting around
 
-The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
+The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Feedback** and **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
 
 - Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one.
 - Use the collapse toggle to shrink the sidebar to icons. Chronicle remembers this choice.
@@ -157,6 +157,13 @@ See section 5.
 ### Patch Notes
 Recent official EverQuest Legends patch notes, shown as a title, a date, and a short excerpt, with **Open on site** to read the full note. Use **Check for notes** to refresh. Notes are cached, so the last ones you fetched still show when you are offline. New notes are marked.
 
+### Feedback
+Report a bug or suggest something. Pick **Bug**, **Suggestion**, or **Other**, then fill in a short title and a description. **Open on GitHub** opens a filled-in issue in your browser. Read it over and create the issue there. You need a GitHub account, and issues are public. Nothing is sent until you create the issue.
+
+- **Include diagnostics** adds the app version, your system, your character and zone, and a few facts about the session. The form shows the exact text. Turn it off to leave it out. Log lines and file paths are never added.
+- User names in folder paths you type, such as `C:\Users\name`, are replaced with `[user]`.
+- A long report does not fit in a link. GitHub then opens with only the title filled in, so press **Copy report text** and paste it into the issue.
+
 ### Settings
 - **Log:** the current log and folder, with **Choose log folder**, **Open logs folder**, **Choose a log file**, and **Follow the newest log**.
 - **Character:** detected classes, **Use detected classes** or **Choose classes myself**, a level override, and what to assume about scribed spells after Reincarnation.
@@ -165,7 +172,7 @@ Recent official EverQuest Legends patch notes, shown as a title, a date, and a s
 - **Updates:** see section 7, including **Minimize to tray on close**.
 - **Overlays:** **Lock overlays (click-through)**, an **Overlay opacity** slider from 35% to 100%, and **Reset overlay positions**.
 - **Share setup:** alerts, volumes, overlay look, theme, and view choices. **Shared look opacity** and **Compact overlay** sit on this card and travel in the setup string. The overlay windows use the **Overlay opacity** slider on the Overlays card.
-- **About:** how the numbers are counted, data credits, and **Open crash notes**.
+- **About:** how the numbers are counted, data credits, **Send feedback or report a bug**, and **Open crash notes**.
 
 ## 4. Overlays
 
