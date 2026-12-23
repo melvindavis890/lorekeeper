@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-23
 
 - **Feedback**: a form in the sidebar, also under Settings, About, for bug reports and suggestions. It opens a filled-in GitHub issue in your browser, where you read it over and send it. The diagnostics it can add are shown first and can be switched off. A report too long for a link can be copied whole with **Copy report text**.
 
