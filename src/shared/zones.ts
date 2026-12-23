@@ -44,6 +44,8 @@ export const ZONES: ZoneDef[] = [
   { name: "East Commonlands", aliases: [], kunark: false, kind: "classic", source: "Log zone line." },
   { name: "Kedge Keep", aliases: [], kunark: false, kind: "classic", source: "Log zone line." },
   { name: "Butcherblock Mountains", aliases: [], kunark: false, kind: "classic", source: "Log zone line." },
+  { name: "Kael Drakkel", aliases: ["Kael Drakkal"], kunark: false, kind: "classic", source: "EverQuest Legends Wiki. NPC pages say Kael Drakkel and the Zone Spawn Timers list says Kael Drakkal. Not entered in the sample log." },
+  { name: "Gorge of King Xorbb", aliases: ["The Gorge of King Xorbb", "Beholder's Maze", "Beholders Maze", "Beholder's Maze (Gorge of King Xorbb)"], kunark: false, kind: "classic", source: "EverQuest Legends Wiki, which uses both names for one zone. Not entered in the sample log." },
   { name: "Dagnor's Cauldron", aliases: ["Dagnors Cauldron"], kunark: false, kind: "classic", source: "Log zone line." }
 ]
 

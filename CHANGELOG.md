@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Spawns tab**: many more named mobs start a countdown on their own, including ones the wiki writes in lowercase, such as froglok chef and crypt caretaker, and "The ..." names in Howling Stones and Crypt of Dalnir. Wiki times written in a page's description are now read, so about 800 mobs have a time of their own, up from about 500.
+- Fixes: Kael Drakkel and the Gorge of King Xorbb now find their zone's respawn time, Firiona Vie no longer uses the time of Tomar's Terrorfields, and Blackburrow uses the 3:55 measured on its wiki page.
+
 ## 1.1.1 - 2026-12-23
 
 - **Feedback**: a form in the sidebar, also under Settings, About, for bug reports and suggestions. It opens a filled-in GitHub issue in your browser, where you read it over and send it. The diagnostics it can add are shown first and can be switched off. A report too long for a link can be copied whole with **Copy report text**.
