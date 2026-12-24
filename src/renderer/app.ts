@@ -687,8 +687,11 @@ function subTabs(section: Section, subs: SubTab[]): HTMLElement {
     event.preventDefault()
     const picked = subs[(to + subs.length) % subs.length].id
     focusNext = `sub-${picked}`
-    showSection(picked)
-    focusNext = ""
+    try {
+      showSection(picked)
+    } finally {
+      focusNext = ""
+    }
   })
   return bar
 }
