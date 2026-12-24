@@ -135,11 +135,16 @@ const DEATH_YOU = /^You have slain (.+)!$/
 const DEATH = /^(.+) has been slain by (.+)!$/
 const ZONE = /^You have entered (.+)\.$/
 const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
-const LOOT_DASH = /^--You have looted (?:(\d+) )?(.+) from (.+)'s corpse\.--$/
-const LOOT_SOLD = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and sold it for (.+)\.$/
-const LOOT_STORED = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and stored it in your (.+)$/
-/** Dungeon Crawl Reward Chest. Wiki sample uses both "You looted" (no period) and "You have looted" (period). */
+/** Corpse loot names the mob. Dungeon Crawl loot names Reward Chest, with no `'s corpse`. */
+const LOOT_SOURCE = String.raw`(?:Reward Chest|(.+)'s corpse)`
+const LOOT_DASH = new RegExp(String.raw`^--You have looted (?:(\d+) )?(.+) from ${LOOT_SOURCE}\.--$`)
+const LOOT_SOLD = new RegExp(String.raw`^You looted (?:(\d+) )?(.+) from ${LOOT_SOURCE} and sold it for (.+)\.$`)
+const LOOT_STORED = new RegExp(String.raw`^You looted (?:(\d+) )?(.+) from ${LOOT_SOURCE} and stored it in your (.+)$`)
+const LOOT_MERGED = new RegExp(String.raw`^You looted (?:(\d+) )?(.+) from ${LOOT_SOURCE} and merged it in your collections to create .+$`)
+const LOOT_UPGRADE = new RegExp(String.raw`^You looted (?:(\d+) )?(.+) from ${LOOT_SOURCE} to create .+$`)
+/** Bare wiki Reward Chest lines. Real chest motes use the stored-currency form above. */
 const LOOT_CHEST = /^You (?:have )?looted (?:(\d+) )?(.+) from Reward Chest\.?$/
+const COIN_ITEM = /^(?:(?:\d+|an?)\s+)?(?:platinum|gold|silver|copper)(?: pieces?)?$/i
 const COIN = /^You receive (.+) from the corpse\.$/
 const XP = /^You gain(?:ed)? (party |raid )?experience!+(?: \(([0-9.]+)%\))?$/
 const XP_REWARD = /^You gained reward experience from (.+)!$/
@@ -496,16 +501,22 @@ export function parseLine(line: string): LogEvent | null {
   }
 
   const lootDash = LOOT_DASH.exec(body)
-  if (lootDash) return { ...base, kind: "loot", count: Number(lootDash[1] || 1), item: lootDash[2], from: lootDash[3], disposition: "kept" }
+  if (lootDash) return lootEvent(base, lootDash[1], lootDash[2], lootDash[3], "kept")
   const lootSold = LOOT_SOLD.exec(body)
-  if (lootSold) return { ...base, kind: "loot", count: Number(lootSold[1] || 1), item: lootSold[2], from: lootSold[3], disposition: "sold" }
+  if (lootSold) return lootEvent(base, lootSold[1], lootSold[2], lootSold[3], "sold")
   const lootStored = LOOT_STORED.exec(body)
   if (lootStored) {
     const where = /collection/i.test(lootStored[4]) ? "collections" : "depot"
-    return { ...base, kind: "loot", count: Number(lootStored[1] || 1), item: lootStored[2], from: lootStored[3], disposition: where }
+    return lootEvent(base, lootStored[1], lootStored[2], lootStored[3], where)
   }
+  const lootMerged = LOOT_MERGED.exec(body)
+  if (lootMerged) return lootEvent(base, lootMerged[1], lootMerged[2], lootMerged[3], "collections")
+  const lootUpgrade = LOOT_UPGRADE.exec(body)
+  if (lootUpgrade) return lootEvent(base, lootUpgrade[1], lootUpgrade[2], lootUpgrade[3], "kept")
   const lootChest = LOOT_CHEST.exec(body)
-  if (lootChest) return { ...base, kind: "loot", count: Number(lootChest[1] || 1), item: lootChest[2], from: "Reward Chest", disposition: "kept" }
+  if (lootChest && !COIN_ITEM.test(lootChest[2])) {
+    return lootEvent(base, lootChest[1], lootChest[2], undefined, "kept")
+  }
   const coin = COIN.exec(body)
   if (coin) return { ...base, kind: "coin", copper: coinToCopper(coin[1]) }
 
@@ -565,6 +576,23 @@ export function parseLine(line: string): LogEvent | null {
   if (charm?.kind === "charmBreak") return { ...base, kind: "charmBreak", name: charm.name, pet: charm.name || undefined }
 
   return null
+}
+
+function lootEvent(
+  base: LogEventBase,
+  count: string | undefined,
+  item: string,
+  corpse: string | undefined,
+  disposition: "kept" | "sold" | "depot" | "collections"
+): LogEvent {
+  return {
+    ...base,
+    kind: "loot",
+    count: Number(count || 1),
+    item,
+    from: corpse || "Reward Chest",
+    disposition
+  }
 }
 
 function cap(s: string): string {

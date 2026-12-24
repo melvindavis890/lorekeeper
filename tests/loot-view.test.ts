@@ -59,12 +59,20 @@ describe("loot rows carry zone and play session", () => {
 
   it("keeps Dungeon Crawl Reward Chest loot with the chest as the source", () => {
     const session = play([
-      line("Wed Sep 09 14:50:05 2026", "You have entered Lower Guk."),
-      line("Wed Sep 09 14:52:00 2026", "You looted 4 Mote of Infinitesimal Potential from Reward Chest"),
-      line("Wed Sep 09 14:53:00 2026", "You have looted a Shining Metallic Robes from Reward Chest.")
+      line("Thu Dec 24 16:34:50 2026", "You have entered Lower Guk."),
+      line("Thu Dec 24 16:34:53 2026", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("Thu Dec 24 16:34:53 2026", "You looted a Fine Steel Dagger +4 from Reward Chest and sold it for 3 platinum, 2 gold, 1 silver and 4 copper."),
+      line("Thu Dec 24 16:34:53 2026", "--You have looted 2 Dust of Decay from Reward Chest.--"),
+      line("Thu Dec 24 16:34:53 2026", "You looted an Elder Spiritist's Gauntlets +4 from Reward Chest and merged it in your collections to create an Elder Spiritist's Gauntlets +6"),
+      line("Thu Dec 24 16:35:10 2026", "You looted a Mrylokar's Boots +4 from Reward Chest and stored it in your collections"),
+      line("Thu Dec 24 16:35:13 2026", "You have looted a Shining Metallic Robes from Reward Chest.")
     ])
     expect(session.loot.map((entry) => [entry.item, entry.count, entry.from, entry.disposition, entry.zone])).toEqual([
-      ["Mote of Infinitesimal Potential", 4, "Reward Chest", "kept", "Lower Guk"],
+      ["Mote of Major Potential", 4, "Reward Chest", "depot", "Lower Guk"],
+      ["a Fine Steel Dagger +4", 1, "Reward Chest", "sold", "Lower Guk"],
+      ["Dust of Decay", 2, "Reward Chest", "kept", "Lower Guk"],
+      ["an Elder Spiritist's Gauntlets +4", 1, "Reward Chest", "collections", "Lower Guk"],
+      ["a Mrylokar's Boots +4", 1, "Reward Chest", "collections", "Lower Guk"],
       ["a Shining Metallic Robes", 1, "Reward Chest", "kept", "Lower Guk"]
     ])
   })

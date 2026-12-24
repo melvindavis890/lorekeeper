@@ -214,16 +214,17 @@ describe("motes, fragments, and tradeskills", () => {
 
     const chest = new ProgressionBook("Rahh")
     feed(chest, [
-      ["Wed Sep 09 14:50:05 2026", "You have entered Lower Guk."],
-      ["Wed Sep 09 14:51:10 2026", "--You have looted a Mote of Infinitesimal Potential from a froglok shin knight's corpse.--"],
-      ["Wed Sep 09 14:52:00 2026", "You gained reward experience from the Dungeon Crawl!"],
-      ["Wed Sep 09 14:52:00 2026", "You looted 4 Mote of Infinitesimal Potential from Reward Chest"],
-      ["Wed Sep 09 14:53:10 2026", "You looted a Fragment of Infinitesimal Potential from Reward Chest"]
+      ["Thu Dec 24 16:34:50 2026", "You have entered Lower Guk."],
+      ["Thu Dec 24 16:34:51 2026", "--You have looted a Mote of Major Potential from a froglok shin knight's corpse.--"],
+      ["Thu Dec 24 16:34:53 2026", "You gained reward experience from the Dungeon Crawl!"],
+      ["Thu Dec 24 16:34:53 2026", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"],
+      ["Thu Dec 24 16:34:53 2026", "You looted a Mote of Major Potential from Reward Chest and stored it in your currency"],
+      ["Thu Dec 24 16:34:53 2026", "You looted 4 Fragment of Major Potential from Reward Chest and stored it in your currency"]
     ])
     chest.sealLeading()
-    const chestView = chest.view(emptyInput("2026-09-09"))
-    expect(chestView.motes.find((row) => row.name === "Mote of Infinitesimal Potential")).toMatchObject({ kind: "mote", session: 5, total: 5 })
-    expect(chestView.motes.find((row) => row.name === "Fragment of Infinitesimal Potential")).toMatchObject({ kind: "fragment", session: 1, total: 1 })
+    const chestView = chest.view(emptyInput("2026-12-24"))
+    expect(chestView.motes.find((row) => row.name === "Mote of Major Potential")).toMatchObject({ kind: "mote", session: 6, total: 6 })
+    expect(chestView.motes.find((row) => row.name === "Fragment of Major Potential")).toMatchObject({ kind: "fragment", session: 4, total: 4 })
     expect(chestView.session.xpEvents).toBe(0)
     const baking = view.skills.find((row) => row.name === "Baking")
     expect(baking).toMatchObject({ highest: 16, session: 2, today: 2 })
