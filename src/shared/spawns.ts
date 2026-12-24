@@ -18,12 +18,15 @@ export interface RespawnMob {
   variance: number
   /** Only spawns when triggered, or once per raid instance. */
   never: boolean
+  /** The wiki gives it a page under its own name, whatever the capitals. */
+  named: boolean
   /** Wording on the wiki page. */
   wiki: string
   placeholders: string[]
 }
 
 export interface RespawnCatalog {
+  /** Times by `zoneTimerKey`. */
   zones: Map<string, { seconds: number; wiki: string }>
   /** Rows by mob name. The same name can be in more than one zone. */
   mobs: Map<string, RespawnMob[]>
@@ -132,6 +135,8 @@ const CLEARED_CAP = 200
 const TRAIL_MS = 20_000
 const MIN_GAP_SEC = 45
 const MAX_GAP_SEC = 9 * 86400
+/** Half of this is too soon for one mob to be back, when no time is known. */
+const GUESS_SEC = 600
 const UNKNOWN_KEEP_MS = 60 * 60 * 1000
 const MAX_SET_SEC = 30 * 86400
 
@@ -149,7 +154,26 @@ function mobKey(name: string): string {
 
 /** One key for the wiki's and the log's spellings of a zone. */
 export function spawnZoneKey(name: string): string {
-  return canonicalZoneName(name)
+  return plainZoneKey(canonicalZoneName(name))
+}
+
+const FIRIONA_VIE = /^\s*(?:the\s+)?firiona vie\b/i
+
+/**
+ * The key for a zone's own respawn time. Firiona Vie and Tomar's Terrorfields
+ * are one place on the map and share their mobs, but the wiki times each.
+ */
+function zoneTimerKey(name: string): string {
+  return FIRIONA_VIE.test(name) ? "firionavie" : spawnZoneKey(name)
+}
+
+/** The name to keep a kill under. The zone table calls Firiona Vie by its new name. */
+function spawnZone(zone: ZoneHit): string {
+  return FIRIONA_VIE.test(zone.raw) ? "Firiona Vie" : zone.base
+}
+
+function plainZoneKey(name: string): string {
+  return name
     .toLowerCase()
     .replace(/^the\s+/, "")
     .replace(/\b(north|south|east|west)ern\b/g, "$1")
@@ -179,7 +203,7 @@ export function respawnCatalog(json: unknown): RespawnCatalog {
     else if (!have.includes(row)) have.push(row)
   }
   for (const row of Array.isArray(raw.zones) ? raw.zones : []) {
-    if (typeof row?.zone === "string" && row.seconds > 0) out.zones.set(spawnZoneKey(row.zone), { seconds: row.seconds, wiki: String(row.wiki || "") })
+    if (typeof row?.zone === "string" && row.seconds > 0) out.zones.set(zoneTimerKey(row.zone), { seconds: row.seconds, wiki: String(row.wiki || "") })
   }
   for (const row of Array.isArray(raw.mobs) ? raw.mobs : []) {
     if (typeof row?.name !== "string" || !Array.isArray(row.zones)) continue
@@ -189,6 +213,7 @@ export function respawnCatalog(json: unknown): RespawnCatalog {
       seconds: row.seconds > 0 ? row.seconds : null,
       variance: row.variance > 0 ? row.variance : 0,
       never: row.never === true,
+      named: row.named === true,
       wiki: String(row.wiki || ""),
       placeholders: Array.isArray(row.placeholders) ? row.placeholders : []
     }
@@ -345,29 +370,50 @@ export class SpawnTracker {
     for (const key of older.trash) this.trash.add(key)
     for (const timer of older.timers) {
       if (this.timers.some((row) => row.id === timer.id) || this.trash.has(spawnKey(timer.zone, timer.mob))) continue
-      if (this.unique(timer.mob) && (this.met.get(`${timer.place}|${mobKey(timer.mob)}`) ?? 0) > timer.diedAt + TRAIL_MS) continue
+      if (this.unique(timer.zone, timer.mob) && (this.met.get(`${timer.place}|${mobKey(timer.mob)}`) ?? 0) > timer.diedAt + TRAIL_MS) continue
       const newer = this.timers.some((row) => row.place === timer.place && mobKey(row.mob) === mobKey(timer.mob) && row.diedAt > timer.diedAt)
-      if (newer && this.unique(timer.mob)) continue
+      if (newer && this.unique(timer.zone, timer.mob)) continue
       this.timers.push(timer)
     }
     this.timers.sort((a, b) => a.diedAt - b.diedAt)
     this.kills = [...older.kills, ...this.kills].slice(-60)
   }
 
-  private unique(mob: string): boolean {
-    return properName(mob) && !this.many.has(mobKey(mob))
+  /** Two of it are not up at once: a proper name, or one the wiki lists as named. */
+  private unique(zone: string, mob: string): boolean {
+    return !this.many.has(mobKey(mob)) && (properName(mob) || Boolean(this.row(zone, mob)?.named))
+  }
+
+  /**
+   * The wiki names some trash with no article, such as "froglok krup knight".
+   * One that is up again long before it could respawn is another of the same kind.
+   */
+  private sawAnother(zone: string, mob: string, place: string, death: LastDeath, t: number): boolean {
+    if (properName(mob)) return false
+    const row = this.row(zone, mob)
+    if (!row?.named) return false
+    if (this.many.has(mobKey(mob))) return true
+    const early = t > death.t && t - death.t < ((this.time(zone, mob).seconds ?? GUESS_SEC) * 1000) / 2
+    if (!early || death.visit !== this.visit) return false
+    this.many.add(mobKey(mob))
+    if (row.seconds == null && !row.placeholders.length && this.book.track[spawnKey(zone, mob)] === undefined) {
+      // Nothing on its page says it is a mob to camp.
+      this.trash.add(spawnKey(zone, mob))
+      this.timers = this.timers.filter((timer) => !(timer.place === place && mobKey(timer.mob) === mobKey(mob)))
+    }
+    return true
   }
 
   private died(ev: LogEvent & { kind: "death" }, zone: ZoneHit, credited: boolean) {
     const mob = ev.victim.trim().replace(/^An? (?=[a-z])/, (article) => article.toLowerCase())
-    const base = zone.base
+    const base = spawnZone(zone)
     const place = zoneLabel(zone)
     const key = spawnKey(base, mob)
     const lastKey = `${place}|${mobKey(mob)}`
     const before = this.last.get(lastKey)
     if (before && properName(mob) && ev.t - before.t < TRAIL_MS && ev.t > before.t) this.many.add(mobKey(mob))
     // Killed without another line in between, so the death itself is the sighting.
-    if (before) this.learn(key, mob, base, before, ev.t, zone)
+    if (before && !this.sawAnother(base, mob, place, before, ev.t)) this.learn(key, mob, base, before, ev.t, zone)
     this.last.delete(lastKey)
     this.last.set(lastKey, { t: ev.t, visit: this.visit })
     if (this.last.size > 2000) this.last.delete(this.last.keys().next().value as string)
@@ -379,7 +425,7 @@ export class SpawnTracker {
     if (!tracked) return
     const id = `${ev.t}|${mobKey(mob)}`
     if (this.cleared.includes(id)) return
-    const unique = this.unique(mob)
+    const unique = this.unique(base, mob)
     const same = this.timers.filter((row) => row.place === place && mobKey(row.mob) === mobKey(mob) && row.id !== id)
     const drop = new Set<string>()
     for (const row of same) {
@@ -401,21 +447,27 @@ export class SpawnTracker {
 
   /** A line names a mob that has its own name, after it died. */
   private alive(name: string, t: number) {
-    if (!name || !this.zone || !this.place || /^you$/i.test(name) || !properName(name)) return
-    const lastKey = `${this.place}|${mobKey(name)}`
+    if (!name || !this.zone || !this.place || /^you$/i.test(name) || !(properName(name) || this.listedNamed(name))) return
+    const place = this.place
+    const zone = spawnZone(this.zone)
+    const lastKey = `${place}|${mobKey(name)}`
     const death = this.last.get(lastKey)
     if (!death) {
       if (this.met.has(lastKey)) return
       if (this.met.size < 3000) this.met.set(lastKey, t)
     } else {
-      if (t - death.t < TRAIL_MS || !this.unique(name)) return
-      this.learn(spawnKey(this.zone.base, name), name, this.zone.base, death, t, this.zone)
+      if (t - death.t < TRAIL_MS || this.sawAnother(zone, name, place, death, t) || !this.unique(zone, name)) return
+      this.learn(spawnKey(zone, name), name, zone, death, t, this.zone)
       this.last.delete(lastKey)
       this.met.set(lastKey, t)
     }
-    if (!this.timers.length || !this.unique(name)) return
-    const place = this.place
-    this.timers = this.timers.filter((row) => !(row.place === place && mobKey(row.mob) === mobKey(name) && row.diedAt + TRAIL_MS < t))
+    const old = (row: SpawnTimer) => row.place === place && mobKey(row.mob) === mobKey(name) && row.diedAt + TRAIL_MS < t
+    if (this.timers.some(old) && this.unique(zone, name)) this.timers = this.timers.filter((row) => !old(row))
+  }
+
+  /** Named on the wiki in some zone. Cheap enough for every combat line. */
+  private listedNamed(name: string): boolean {
+    return this.catalog.mobs.get(mobKey(name))?.some((row) => row.named) ?? false
   }
 
   private learn(key: string, mob: string, zone: string, death: LastDeath, t: number, where: ZoneHit) {
@@ -440,7 +492,7 @@ export class SpawnTracker {
     if (this.trash.has(spawnKey(zone, mob))) return null
     const row = this.row(zone, mob)
     if (row?.never) return false
-    if (row && (properName(mob) || row.placeholders.length)) return true
+    if (row && (row.named || row.seconds != null || row.placeholders.length || properName(mob))) return true
     return this.holderFor(zone, mob).length ? true : null
   }
 
@@ -451,7 +503,7 @@ export class SpawnTracker {
     const exact = rows.find((row) => row.zones.includes(here))
     if (exact) return exact
     // The log and the wiki name some zones differently. A full name found once is enough.
-    return rows.length === 1 && properName(mob) && mob.trim().includes(" ") ? rows[0] : null
+    return rows.length === 1 && (properName(mob) || rows[0].named) && mob.trim().includes(" ") ? rows[0] : null
   }
 
   private holderFor(zone: string, mob: string): string[] {
@@ -460,7 +512,7 @@ export class SpawnTracker {
   }
 
   private zoneTime(zone: string): { seconds: number; wiki: string } | null {
-    const here = spawnZoneKey(zone)
+    const here = zoneTimerKey(zone)
     const exact = this.catalog.zones.get(here)
     if (exact) return exact
     let best = ""
@@ -499,7 +551,7 @@ export class SpawnTracker {
         wiki = fallback.wiki
       }
     }
-    const learned = learnedSeconds(gaps, this.unique(mob))
+    const learned = learnedSeconds(gaps, this.unique(zone, mob))
     if (learned) {
       const mine = { seconds: learned.seconds, variance: 0, source: "log" as const, seen, wiki }
       if (seconds == null) return mine
@@ -601,7 +653,7 @@ export class SpawnTracker {
       return { ...timer, here: this.isHere(timer), seconds: time.seconds, variance: time.variance, source: time.source, seen: time.seen, wiki: time.wiki, remaining, latest, state, placeholderFor: this.holderFor(timer.zone, timer.mob) }
     }).sort((a, b) => Number(b.here) - Number(a.here) || (a.remaining ?? Infinity) - (b.remaining ?? Infinity) || a.diedAt - b.diedAt)
 
-    const zone = this.zone?.base || ""
+    const zone = this.zone ? spawnZone(this.zone) : ""
     const recent: SpawnKill[] = []
     const names = new Set<string>()
     for (const kill of [...this.kills].reverse()) {

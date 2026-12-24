@@ -151,7 +151,7 @@ A timer starts when the log shows a named mob or one of its known placeholders d
 - **From your log:** Chronicle measured it. It saves the gap from a death to the next line that names the mob alive.
 - **Set by you:** click **Set time** and type a time such as 22:00 or 3h. **Use automatic** goes back.
 
-**Clear** removes one timer. **Stop tracking** ends timers for that mob. To time a mob that is not on the list, click **Track** in the kill list. A placeholder that dies all over the zone is treated as trash until you track it.
+**Clear** removes one timer. **Stop tracking** ends timers for that mob. To time a mob that is not on the list, click **Track** in the kill list. A placeholder that dies all over the zone is treated as trash until you track it. So is a mob the wiki lists by a common name, such as froglok krup knight, once a second one turns up too soon to be the first one back.
 
 Set how many seconds before the pop to warn you, and whether to warn only for the zone you are in. Timers run on your computer's clock, so they keep counting while the log is quiet. A mob with a window, such as a raid boss, warns before the start of the window.
 

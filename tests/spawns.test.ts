@@ -42,6 +42,83 @@ describe("the wiki file", () => {
   })
 })
 
+describe("the audited wiki rows", () => {
+  const raw: { zones: { zone: string; seconds: number }[]; mobs: { name: string; zones: string[]; seconds: number | null; named?: boolean; placeholders?: string[] }[] } = JSON.parse(readFileSync(path.join(DATA, "respawns.json"), "utf8"))
+  const row = (name: string) => raw.mobs.find((mob) => mob.name === name)
+  const time = (zone: string, mob: string) => new SpawnTracker(CATALOG, emptySpawnBook()).time(zone, mob)
+
+  it.each([
+    ["The Ruins of Sebilis", "crypt caretaker", 1200], ["Karnor's Castle", "skeletal warlord", 1620], ["Everfrost Peaks", "Bandl McMarrin", 400], ["The Mines of Nurga", "Trunt", 3 * 3600],
+    ["Kaesora", "strathbone spider", 1080], ["The Temple of Droga", "strathbone spider", 1230], ["Rathe Mountains", "Tabien the Goodly", 7200], ["Lake Rathetear", "Webclaw Murkwave", 290]
+  ])("in %s times %s", (zone, mob, seconds) => expect(time(zone, mob)).toMatchObject({ seconds, source: "wiki" }))
+
+  it("keeps the named mobs of Howling Stones and Dalnir", () => {
+    expect(raw.mobs.filter((mob) => mob.zones.includes("Howling Stones") && mob.name.startsWith("The ")).length).toBeGreaterThanOrEqual(8)
+    for (const name of ["The Crypt Keeper", "The Kly", "The Goblin King", "The Muglwump", "blood of chottal", "sebilite juggernaut"]) expect(row(name)).toMatchObject({ named: true })
+  })
+
+  it("links the skeletal duke through the redirect", () => expect(row("Arch Duke Iatol")?.placeholders).toContain("skeletal duke"))
+
+  it("finds the zone time under every spelling", () => {
+    expect(time("Blackburrow", "a gnoll")).toMatchObject({ seconds: 235, source: "zone" })
+    expect(time("Kael Drakkel", "a kromzek")).toMatchObject({ seconds: 1680, source: "zone" })
+    expect(time("Kael Drakkal", "a kromzek").seconds).toBe(1680)
+    expect(time("Beholder's Maze", "a goblin").seconds).toBe(400)
+    expect(time("The Gorge of King Xorbb", "a goblin").seconds).toBe(400)
+  })
+
+  it("keeps Firiona Vie's time apart from Tomar's Terrorfields", () => {
+    expect(time("Firiona Vie", "a drolvarg").seconds).toBe(400)
+    expect(time("Tomar's Terrorfields", "a drolvarg").seconds).toBe(19 * 60)
+    expect(spawnZoneKey("Firiona Vie")).toBe(spawnZoneKey("Tomar's Terrorfields"))
+    expect(run(log([["18:00:00", "You have entered Firiona Vie."]])).view(at("18:01:00")).zoneSeconds).toBe(400)
+  })
+})
+
+describe("named mobs the log spells in lowercase", () => {
+  const sebilis: [string, string] = ["18:00:00", "You have entered The Ruins of Sebilis."]
+
+  it("tracks a froglok chef with no help, and clears it when it is back", () => {
+    const rows: [string, string][] = [sebilis, ["18:01:00", "You have slain a froglok chef!"], ["18:01:30", "You have slain froglok chef!"]]
+    const tracker = run(log(rows))
+    expect(tracker.view(at("18:02:00")).timers).toMatchObject([{ mob: "froglok chef", seconds: 1800, source: "wiki" }])
+    const back = run(log([...rows, ["18:29:00", "Froglok chef hits YOU for 90 points of damage."]]))
+    expect(back.view(at("18:29:10")).timers).toEqual([])
+  })
+
+  it("still ignores trash that is not in the wiki file", () => {
+    const tracker = run(log([sebilis, ["18:01:00", "Made up pawn has been slain by You!"], ["18:01:30", "You have slain made up pawn!"]]))
+    expect(tracker.view(at("18:02:00")).timers).toEqual([])
+  })
+
+  it("does not treat a common mob with a wiki time as one of a kind", () => {
+    const catalog = respawnCatalog({ zones: [], mobs: [{ name: "a crusader", zones: ["Old Sebilis"], seconds: 600 }] })
+    const text = log([sebilis, ["18:01:00", "You have slain a crusader!"], ["18:01:40", "You have slain a crusader!"], ["18:03:00", "A crusader hits YOU for 90 points of damage."]])
+    expect(run(text, emptySpawnBook(), new SpawnTracker(catalog, emptySpawnBook())).view(at("18:03:10")).timers).toHaveLength(2)
+  })
+
+  it("drops trash the wiki names with no article the second time it dies", () => {
+    const text = log([sebilis, ["18:01:00", "You have slain froglok krup knight!"]])
+    expect(run(text).view(at("18:01:10")).timers).toHaveLength(1)
+    const book = emptySpawnBook()
+    const seen = run(`${text}\n${log([["18:03:00", "Froglok krup knight hits YOU for 90 points of damage."]])}`, book)
+    expect(seen.view(at("18:03:10")).timers).toEqual([])
+    run(log([["18:04:00", "You have slain froglok krup knight!"]]), book, seen)
+    expect(seen.view(at("18:04:10")).timers).toEqual([])
+    expect(book.gaps).toEqual({})
+    seen.track("The Ruins of Sebilis", "froglok krup knight", true)
+    expect(seen.view(at("18:04:10")).timers).toHaveLength(1)
+  })
+
+  it("stops calling a lowercase name one of a kind when it dies again far too soon", () => {
+    const catalog = respawnCatalog({ zones: [], mobs: [{ name: "sebilite pawn", zones: ["Old Sebilis"], seconds: 1200, named: true }] })
+    const book = emptySpawnBook()
+    const text = log([sebilis, ["18:01:00", "You have slain sebilite pawn!"], ["18:02:00", "You have slain sebilite pawn!"], ["18:03:00", "You have slain sebilite pawn!"]])
+    expect(run(text, book, new SpawnTracker(catalog, book)).view(at("18:03:10")).timers).toEqual([])
+    expect(book.gaps).toEqual({})
+  })
+})
+
 describe("timers", () => {
   it("starts for a named mob and its placeholder, not for trash or players", () => {
     const view = run(CAMP).view(at("18:21:00"))
