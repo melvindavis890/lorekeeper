@@ -1,5 +1,11 @@
 import type { Snapshot } from "../shared/view"
 
+/** A view inside a section, picked from the bar at the top of the page. */
+export interface SubTab {
+  id: string
+  label: string
+}
+
 /**
  * One entry per section. Lane branches add or replace an entry here.
  * A placeholder has no view; the shell shows `placeholder` until that lane sets `view`.
@@ -12,6 +18,8 @@ export interface Section {
   icon: string
   /** Drawn in the bottom pin, after the scrolling section list. */
   pinned?: boolean
+  /** Views that share this section. A section without them is one view, with the section's own id. */
+  subs?: SubTab[]
   /** Copy shown until the owning lane sets `view` and removes this note. */
   placeholder?: string
   view?: (snap: Snapshot) => unknown
@@ -20,29 +28,80 @@ export interface Section {
 export const SIDEBAR_STORAGE_KEY = "lorekeeper-sidebar"
 
 export const SECTIONS: Section[] = [
-  { id: "meter", label: "Meter", icon: "M5 19 V11|M10 19 V6|M15 19 V13|M20 19 V8" },
-  { id: "breakdown", label: "Breakdown", icon: "M4 6 h16|M4 12 h10|M4 18 h13|M16 11 v8" },
-  { id: "procs", label: "Procs", icon: "M13 2 L5 13 h6 l-1 9 9-12 h-6 z" },
-  { id: "leveling", label: "Leveling", icon: "M3 20 h6 v-5 h5 V10 h6 V5" },
-  { id: "epics", label: "Epics", icon: "M12 3 l8 9 -8 9 -8 -9 z" },
-  { id: "quests", label: "Quests", icon: "M7 3 h8 l3 3 v15 H7 z|M10 9 h5|M10 13 h5" },
-  { id: "inventory", label: "Inventory", icon: "M6 8 h12 v12 H6 z|M9 8 V7 a3 3 0 0 1 6 0 v1" },
-  { id: "exaltations", label: "Exaltations", icon: "M12 3 l7 7 -7 11 -7 -11 z" },
-  { id: "loot", label: "Loot", icon: "M12 4 l7 4 v8 l-7 4 -7 -4 V8 z|M12 4 v16" },
-  { id: "progress", label: "Progress", icon: "M4 16 l4 -5 4 3 6 -8|M4 20 h16" },
-  { id: "farm", label: "Farm", icon: "M12 4 a8 8 0 1 0 .01 0|M12 8 v4 l3 2" },
-  { id: "compare", label: "Compare", icon: "M5 20 V9|M10 20 V4|M15 20 V13|M20 20 V7|M12.5 3 v18" },
-  { id: "spawns", label: "Spawns", icon: "M7 3 h10|M7 21 h10|M8 3 c0 6 8 6 8 9 s-8 3 -8 9|M16 3 c0 6 -8 6 -8 9 s8 3 8 9" },
-  { id: "upgrades", label: "Upgrades", icon: "M12 20 V5|M6 11 l6 -6 6 6|M5 20 h14" },
-  { id: "crafting", label: "Crafting", icon: "M14 6 l4 4|M12 8 L4 16 v4 h4 l8 -8|M13 5 l6 6" },
-  { id: "deaths", label: "Deaths", icon: "M12 3 a7 7 0 0 1 7 7 c0 3 -2 5 -3 6 v4 h-8 v-4 c-1 -1 -3 -3 -3 -6 a7 7 0 0 1 7 -7|M9 11 h1|M14 11 h1" },
+  { id: "combat", label: "Combat", icon: "M5 19 V11|M10 19 V6|M15 19 V13|M20 19 V8",
+    subs: [
+      { id: "meter", label: "Meter" },
+      { id: "breakdown", label: "Breakdown" },
+      { id: "procs", label: "Procs" },
+      { id: "compare", label: "Compare" },
+      { id: "deaths", label: "Deaths" }
+    ]
+  },
+  { id: "progress", label: "Progress", icon: "M4 16 l4 -5 4 3 6 -8|M4 20 h16",
+    subs: [
+      { id: "leveling", label: "Leveling" },
+      { id: "xp", label: "XP & AA" },
+      { id: "motes", label: "Motes" },
+      { id: "tradeskills", label: "Tradeskills" }
+    ]
+  },
+  { id: "farm", label: "Farm", icon: "M12 4 a8 8 0 1 0 .01 0|M12 8 v4 l3 2",
+    subs: [
+      { id: "rates", label: "Rates" },
+      { id: "drops", label: "Drops" }
+    ]
+  },
+  { id: "gear", label: "Gear", icon: "M6 8 h12 v12 H6 z|M9 8 V7 a3 3 0 0 1 6 0 v1",
+    subs: [
+      { id: "inventory", label: "Inventory" },
+      { id: "worn", label: "Worn & looted" },
+      { id: "upgrades", label: "Upgrades +11" },
+      { id: "exaltations", label: "Exaltations" },
+      { id: "crafting", label: "Crafting" }
+    ]
+  },
+  { id: "quests", label: "Quests", icon: "M7 3 h8 l3 3 v15 H7 z|M10 9 h5|M10 13 h5",
+    subs: [
+      { id: "quests", label: "Quests" },
+      { id: "epics", label: "Epics" },
+      { id: "races", label: "Races" }
+    ]
+  },
   { id: "raids", label: "Raids", icon: "M6 4 v16|M6 4 h11 l-2 3 2 3 H6" },
-  { id: "races", label: "Races", icon: "M8 8 a3 3 0 1 0 .01 0|M4 20 c1 -4 3 -6 4 -6 h8 c1 0 3 2 4 6" },
+  { id: "spawns", label: "Spawns", icon: "M7 3 h10|M7 21 h10|M8 3 c0 6 8 6 8 9 s-8 3 -8 9|M16 3 c0 6 -8 6 -8 9 s8 3 8 9" },
   { id: "alerts", label: "Alerts", icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0" },
   { id: "patches", label: "Patch Notes", icon: "M7 3 h7 l5 5 v13 H7 z|M14 3 v5 h5" },
   { id: "feedback", label: "Feedback", icon: "M4 5 h16 v11 H11 l-4 4 v-4 H4 z|M8 9 h8|M8 12 h5", pinned: true },
   { id: "settings", label: "Settings", icon: "M12 8 a4 4 0 1 0 0.01 0|M12 3 v2.5|M12 18.5 V21|M3 12 h2.5|M18.5 12 H21|M5.8 5.8 l1.8 1.8|M16.4 16.4 l1.8 1.8|M18.2 5.8 l-1.8 1.8|M7.6 16.4 l-1.8 1.8", pinned: true }
 ]
+
+/** Old section ids whose view now has another id. The other old ids are still view ids. */
+const OLD_IDS = new Map([
+  ["loot", "drops"],
+  ["farm", "rates"],
+  ["progress", "xp"]
+])
+
+/** The views a section holds: its sub-tabs, or itself. View ids are unique across sections. */
+export function viewsOf(section: Section): string[] {
+  return section.subs ? section.subs.map((sub) => sub.id) : [section.id]
+}
+
+/** The section that holds a view. */
+export function sectionOf(view: string): Section {
+  return SECTIONS.find((section) => viewsOf(section).includes(view)) ?? SECTIONS[0]
+}
+
+/**
+ * The view an id opens. Old section ids win, so a saved jump lands where it always did;
+ * then view ids; then a section id, which opens its first sub-tab.
+ */
+export function resolveView(id: string): string | null {
+  const view = OLD_IDS.get(id) ?? id
+  if (SECTIONS.some((section) => viewsOf(section).includes(view))) return view
+  const section = SECTIONS.find((item) => item.id === id)
+  return section ? viewsOf(section)[0] : null
+}
 
 let characterSwitcher: ((snap: Snapshot) => unknown) | null = null
 

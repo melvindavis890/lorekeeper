@@ -37,11 +37,14 @@ function clamp(value: number, length: number): number {
   return value
 }
 
+/** The bar of sub-tabs. Its sideways scroll belongs to the section, not to the sub-tab. */
+export const SUB_BAR = ".tabs"
+
 /**
  * Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position.
  * The sidebar section list is not here because a redraw never rebuilds it.
  */
-export const KEPT_SCROLLERS = [".table-scroll", ".feedback-text", ".switcher-menu"] as const
+export const KEPT_SCROLLERS = [".table-scroll", ".feedback-text", ".switcher-menu", SUB_BAR] as const
 
 /**
  * Give focus back after a redraw. A plain focus() scrolls the control into view, which
@@ -102,14 +105,14 @@ export function restoreScroll(root: ScrollRoot, marks: readonly ScrollMark[]): v
   }
 }
 
-/** Offsets only carry over while the same section stays on screen. */
-export function scrollKeptFor(marks: readonly ScrollMark[], sameSection: boolean): ScrollMark[] {
-  return sameSection ? [...marks] : []
+/** Offsets only carry over while the same view stays on screen. The bar's also survives a sub-tab change. */
+export function scrollKeptFor(marks: readonly ScrollMark[], sameView: boolean, sameBar = sameView): ScrollMark[] {
+  return marks.filter((mark) => (mark.selector === SUB_BAR ? sameBar : sameView))
 }
 
-/** The main pane keeps its offset on a live redraw. A different section opens at the top. */
-export function mainScrollAfter(previous: number, sameSection: boolean): number {
-  return sameSection ? previous : 0
+/** The main pane keeps its offset on a live redraw. A different view opens at the top. */
+export function mainScrollAfter(previous: number, sameView: boolean): number {
+  return sameView ? previous : 0
 }
 
 export interface SelectionMark {

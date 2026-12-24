@@ -29,7 +29,7 @@ Chronicle shows the latest part of the log first, then reads older history in th
 
 ### Export your inventory
 
-In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. Epics, Plane of Sky, and the Inventory tab read the newest export and refresh when you export again. The Inventory tab says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
+In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. **Quests > Epics**, its Plane of Sky pane, and **Gear > Inventory** read the newest export and refresh when you export again. Inventory says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
 
 Optionally, `/outputfile spellbook` writes a spellbook file (`Name_server-CLASS-Spellbook.txt`) that Chronicle reads if it is there.
 
@@ -39,9 +39,21 @@ Type `/who` in game. Chronicle reads your own `/who` line to set your three clas
 
 ## 2. Getting around
 
-The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Feedback** and **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
+The sections are listed down the left sidebar, with **Feedback** and **Settings** pinned at the bottom. Five of them hold several views, picked from the sub-tabs at the top of the page:
 
-- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one.
+| Section | Sub-tabs |
+|---|---|
+| **Combat** | Meter, Breakdown, Procs, Compare, Deaths |
+| **Progress** | Leveling, XP & AA, Motes, Tradeskills |
+| **Farm** | Rates, Drops |
+| **Gear** | Inventory, Worn & looted, Upgrades +11, Exaltations, Crafting |
+| **Quests** | Quests, Epics, Races |
+| **Raids**, **Spawns**, **Alerts**, **Patch Notes** | None |
+
+The theme toggle, the **Overlays** button, and the version are at the bottom too.
+
+- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one of the nine above the pinned ones. A section reopens on the sub-tab you left it on.
+- With a sub-tab focused, the left and right arrow keys move along the sub-tabs.
 - Use the collapse toggle to shrink the sidebar to icons. Chronicle remembers this choice.
 - The character block at the top of the sidebar shows your name, server, classes, and level. Your invocation and stance are shown separately, because they are not classes.
 
@@ -53,7 +65,7 @@ The big number is the DPS of the fight that is open, or of the last fight. Below
 Click **Select fights** to work with several fights at once:
 
 - **Combine** joins them into one row. Its DPS uses combat time only, so the gaps between pulls do not count. Open the row and click **Split** to undo.
-- **Compare** opens two fights in the Compare tab.
+- **Compare** opens two fights under **Combat > Compare**.
 - **Delete** takes AFK or bad fights out of the list and the session totals. **Restore** brings them back.
 
 **Copy for Discord** copies the shown parse as a code block.
@@ -94,6 +106,8 @@ Plans Focus, Click, Worn, and Proc exaltations for the three classes you are usi
 Your latest inventory export: worn slots (expand one to see its augments), bags, bank, and other groups. Search with **Find an item**, or filter by area. Click an item name to open its wiki page when one exists. Items used by an epic step carry a small badge.
 
 ### Loot
+Under **Farm > Drops**.
+
 Drops, sales, depot moves, and collection turn-ins, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
 
 ### Raids
@@ -222,7 +236,7 @@ On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its 
 
 ## 6. Create alert from this line
 
-In the Breakdown **Event log**, right-click a line or use its **Alert** button to choose **Create alert from this line**. The Alerts tab opens with a new custom rule already filled in from that line: the text is escaped and numbers become placeholders. Adjust it if you like, then press **Save alert**.
+In the **Event log** under **Combat > Breakdown**, right-click a line or use its **Alert** button to choose **Create alert from this line**. The Alerts tab opens with a new custom rule already filled in from that line: the text is escaped and numbers become placeholders. Adjust it if you like, then press **Save alert**.
 
 ## 7. Updates
 

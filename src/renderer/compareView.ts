@@ -45,7 +45,7 @@ export function compareView(s: Snapshot, send: Send, redraw: () => void): HTMLEl
   wrap.append(card)
   if (!sideA || !sideB) {
     wrap.append(el("p", "muted", options.length > 1
-      ? "Pick a parse for each side. To add several fights together first, use Select fights on the Meter tab, then Combine."
+      ? "Pick a parse for each side. To add several fights together first, use Select fights under Combat > Meter, then Combine."
       : "No fights in this log yet."))
     return wrap
   }

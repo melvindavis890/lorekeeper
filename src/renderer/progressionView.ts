@@ -6,14 +6,13 @@ import type { Snapshot } from "../shared/view"
 type Pane = "xp" | "motes" | "skills" | "gear"
 type Group = "day" | "zone"
 
-const PANES: [Pane, string][] = [
-  ["xp", "XP & AA"],
-  ["motes", "Motes"],
-  ["skills", "Tradeskills"],
-  ["gear", "Gear"]
-]
+const HEADS: Record<Pane, [kicker: string, title: string]> = {
+  xp: ["Progress", "XP and AA"],
+  motes: ["Progress", "Motes and fragments"],
+  skills: ["Progress", "Tradeskills"],
+  gear: ["Gear", "Worn and looted gear"]
+}
 
-let pane: Pane = "xp"
 let group: Group = "day"
 let sortKey: ProgressSortKey = "label"
 let sortDir: 1 | -1 = -1
@@ -53,7 +52,8 @@ export function progressControlId(group: string, name: string): string {
   return `progress-${group}-${slug || "item"}`
 }
 
-export function progressionView(s: Snapshot, redraw: () => void): HTMLElement {
+/** One pane at a time. The sub-tabs under Progress and Gear pick it. */
+export function progressionView(s: Snapshot, pane: Pane, redraw: () => void): HTMLElement {
   noteProgressCharacter(s.character, s.logPath)
   const key = [
     s.character,
@@ -73,21 +73,18 @@ export function progressionView(s: Snapshot, redraw: () => void): HTMLElement {
   ].join("\u0001")
   if (viewNode && viewKey === key) return viewNode
   viewKey = key
-  viewNode = renderProgress(s, redraw)
+  viewNode = renderProgress(s, pane, redraw)
   return viewNode
 }
 
-function renderProgress(s: Snapshot, redraw: () => void): HTMLElement {
+function renderProgress(s: Snapshot, pane: Pane, redraw: () => void): HTMLElement {
   const data = s.progression
   const wrap = el("div", "stack")
   const head = el("section", "card stack")
-  head.append(el("p", "kicker", "Progress"))
-  head.append(el("h2", "", "XP, AA, motes, tradeskills, and gear"))
+  const [kicker, title] = HEADS[pane]
+  head.append(el("p", "kicker", kicker))
+  head.append(el("h2", "", title))
   head.append(el("p", "faint", data.note || "Experience, motes, fragments, tradeskills, and gear from the log and the inventory export."))
-  head.append(choices(PANES, pane, (next) => {
-    pane = next
-    redraw()
-  }, "tab"))
   wrap.append(head)
   if (pane === "xp") wrap.append(xpPane(data, redraw))
   else if (pane === "motes") wrap.append(motePane(data, redraw))

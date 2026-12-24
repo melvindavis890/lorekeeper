@@ -68,11 +68,11 @@ beforeEach(() => {
 
 describe("sidebar across redraws", () => {
   it("stays scrolled down while the top section button holds focus", () => {
-    byId("nav-meter").focus({ preventScroll: true })
+    byId("nav-combat").focus({ preventScroll: true })
     nav().scrollTop = 672
     for (let i = 0; i < 5; i++) live()
     expect(nav().scrollTop).toBe(672)
-    expect(document.activeElement?.id).toBe("nav-meter")
+    expect(document.activeElement?.id).toBe("nav-combat")
     expect(plainFocus).toEqual([])
   })
 
@@ -86,7 +86,7 @@ describe("sidebar across redraws", () => {
     live({ theme: "light", zone: "Somewhere else" })
     expect(nav()).toBe(list)
     expect([...nav().children]).toEqual(buttons)
-    expect(buttons.length).toBeGreaterThan(9)
+    expect(buttons).toHaveLength(9)
   })
 
   it("keeps its place when a lower section is clicked, and moves the highlight", () => {
@@ -191,12 +191,12 @@ describe("keyboard section changes", () => {
 
   it("brings the chosen section into view, then leaves the list alone", () => {
     layOut()
-    byId("nav-meter").focus({ preventScroll: true })
+    byId("nav-combat").focus({ preventScroll: true })
     for (let i = 0; i < 8; i++) press("ArrowDown")
     expect(current()).toEqual([nav().children[8].id])
     expect(nav().scrollTop).toBe(9 * 40 - 200)
     press("1", { ctrlKey: true })
-    expect(current()).toEqual(["nav-meter"])
+    expect(current()).toEqual(["nav-combat"])
     expect(nav().scrollTop).toBe(0)
     nav().scrollTop = 300
     live()
