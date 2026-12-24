@@ -46,7 +46,7 @@ import {
   shortcutSectionId,
   type Section
 } from "./sections"
-import { type SelectionMark, caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, mainScrollAfter, nextVlogScroll, rememberScroll, restoreScroll, scrollKeptFor, selectionBlocksSnapshot } from "./renderHold"
+import { type SelectionMark, caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, mainScrollAfter, nextVlogScroll, refocus, rememberScroll, restoreScroll, revealTop, scrollKeptFor, selectionBlocksSnapshot } from "./renderHold"
 import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
@@ -277,6 +277,7 @@ window.addEventListener("keydown", (event) => {
   if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
     showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
+    revealCurrentSection()
     return
   }
   if (zone === "typing" || zone === "editable") return
@@ -285,6 +286,7 @@ window.addEventListener("keydown", (event) => {
     if (!id) return
     event.preventDefault()
     showSection(id)
+    revealCurrentSection()
   }
 })
 
@@ -375,7 +377,7 @@ function render(fromSnapshot = false) {
   const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
-  root.replaceChildren(shell())
+  paintShell(root)
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
@@ -383,7 +385,9 @@ function render(fromSnapshot = false) {
   pendingAlertReveal = false
   const next = document.getElementById("main")
   if (next) {
-    next.scrollTop = mainScrollAfter(scroll, sameSection)
+    const top = mainScrollAfter(scroll, sameSection)
+    // Setting an offset, even the same one, would stop a wheel scroll that is still moving.
+    if (next.scrollTop !== top) next.scrollTop = top
     if (reveal) {
       const editor = document.getElementById("alert-editor")
       if (editor) {
@@ -397,7 +401,7 @@ function render(fromSnapshot = false) {
   if (focus && !reveal) {
     const field = document.getElementById(focus)
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
-      field.focus()
+      refocus(field)
       if (caret) {
         const next = caretWithin(caret, field.value.length)
         if (next) {
@@ -409,7 +413,7 @@ function render(fromSnapshot = false) {
         }
       }
     } else if (field instanceof HTMLSelectElement || field instanceof HTMLButtonElement) {
-      field.focus()
+      refocus(field)
     }
   }
   paintTip()
@@ -433,6 +437,41 @@ function caretOf(active: Element | null): { start: number; end: number } | null 
   if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return null
   if (active.selectionStart == null || active.selectionEnd == null) return null
   return { start: active.selectionStart, end: active.selectionEnd }
+}
+
+/**
+ * The section list and the `#main` box are built once and never leave the page, so no redraw
+ * can cut a wheel or scrollbar scroll short. The list's own buttons stay too, and keep focus.
+ * Everything around them, and everything inside `#main`, is rebuilt.
+ */
+function paintShell(root: HTMLElement) {
+  const aside = root.querySelector(".sidebar")
+  const who = root.querySelector(".side-who")
+  const pin = root.querySelector(".side-pin")
+  const main = root.querySelector("#main")
+  if (!aside || !who || !pin || !main) {
+    root.replaceChildren(shell())
+    return
+  }
+  aside.className = sidebarClass()
+  who.replaceWith(characterBlock())
+  for (const node of aside.querySelectorAll<HTMLElement>(".side-nav .nav-btn")) markCurrent(node, node.id === `nav-${tab}`)
+  pin.replaceWith(sidePin())
+  paintStage(main)
+}
+
+/** Swap in a fresh stage around the `#main` box that is already on the page. */
+function paintStage(main: Element) {
+  const fresh = [...stage().children]
+  const at = fresh.findIndex((node) => node.id === "main")
+  for (const node of [...(main.parentElement?.children ?? [])]) if (node !== main) node.remove()
+  main.before(...fresh.slice(0, at))
+  main.replaceChildren(...fresh[at].childNodes)
+  main.after(...fresh.slice(at + 1))
+}
+
+function sidebarClass(): string {
+  return sidebarCollapsed ? "sidebar collapsed" : "sidebar"
 }
 
 function shell(): HTMLElement {
@@ -464,7 +503,7 @@ function stage(): HTMLElement {
 }
 
 function sidebar(): HTMLElement {
-  const aside = el("aside", sidebarCollapsed ? "sidebar collapsed" : "sidebar")
+  const aside = el("aside", sidebarClass())
   aside.setAttribute("aria-label", "Sections")
   const brand = el("div", "side-brand")
   const word = el("h1", "word", "Chronicle")
@@ -536,9 +575,14 @@ function versionLine(): HTMLElement {
 
 function sectionButton(section: Section, shortcutIndex: number): HTMLButtonElement {
   const button = iconButton(section.label, section.icon, () => showSection(section.id), `nav-${section.id}`)
-  if (tab === section.id) button.setAttribute("aria-current", "page")
+  markCurrent(button, tab === section.id)
   if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
   return button
+}
+
+function markCurrent(node: HTMLElement, current: boolean) {
+  if (current) node.setAttribute("aria-current", "page")
+  else node.removeAttribute("aria-current")
 }
 
 function pinButton(label: string, icon: string, onClick: () => void, id: string): HTMLButtonElement {
@@ -654,6 +698,14 @@ function showSection(id: string) {
   if (!SECTIONS.some((section) => section.id === id)) return
   tab = id
   render()
+}
+
+/** Only for a section picked by key: a live redraw must never move the list. */
+function revealCurrentSection() {
+  const list = document.querySelector(".side-nav")
+  const item = list?.querySelector("[aria-current]")
+  if (!list || !item) return
+  list.scrollTop = revealTop(list.scrollTop, list.getBoundingClientRect(), item.getBoundingClientRect())
 }
 
 function readSidebarCollapsed(): boolean {

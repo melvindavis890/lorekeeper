@@ -37,8 +37,31 @@ function clamp(value: number, length: number): number {
   return value
 }
 
-/** Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position. */
-export const KEPT_SCROLLERS = [".side-nav", ".table-scroll", ".feedback-text"] as const
+/**
+ * Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position.
+ * The sidebar section list is not here because a redraw never rebuilds it.
+ */
+export const KEPT_SCROLLERS = [".table-scroll", ".feedback-text", ".switcher-menu"] as const
+
+/**
+ * Give focus back after a redraw. A plain focus() scrolls the control into view, which
+ * throws away the scroll offsets that were just restored.
+ */
+export function refocus(field: { focus(options?: { preventScroll?: boolean }): void }): void {
+  field.focus({ preventScroll: true })
+}
+
+interface Span {
+  top: number
+  bottom: number
+}
+
+/** The smallest scroll that shows an item. An item already in view does not move the box. */
+export function revealTop(scrollTop: number, box: Span, item: Span): number {
+  if (item.top < box.top) return scrollTop - (box.top - item.top)
+  if (item.bottom > box.bottom) return scrollTop + (item.bottom - box.bottom)
+  return scrollTop
+}
 
 export interface ScrollMark {
   selector: string
@@ -79,9 +102,9 @@ export function restoreScroll(root: ScrollRoot, marks: readonly ScrollMark[]): v
   }
 }
 
-/** Table offsets only carry over while the same section stays on screen. The sidebar always does. */
+/** Offsets only carry over while the same section stays on screen. */
 export function scrollKeptFor(marks: readonly ScrollMark[], sameSection: boolean): ScrollMark[] {
-  return sameSection ? [...marks] : marks.filter((mark) => mark.selector === ".side-nav")
+  return sameSection ? [...marks] : []
 }
 
 /** The main pane keeps its offset on a live redraw. A different section opens at the top. */
