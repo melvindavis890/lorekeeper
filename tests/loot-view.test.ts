@@ -57,6 +57,18 @@ describe("loot rows carry zone and play session", () => {
     expect(session.loot[0].sessionStart).toBeGreaterThan(0)
   })
 
+  it("keeps Dungeon Crawl Reward Chest loot with the chest as the source", () => {
+    const session = play([
+      line("Wed Sep 09 14:50:05 2026", "You have entered Lower Guk."),
+      line("Wed Sep 09 14:52:00 2026", "You looted 4 Mote of Infinitesimal Potential from Reward Chest"),
+      line("Wed Sep 09 14:53:00 2026", "You have looted a Shining Metallic Robes from Reward Chest.")
+    ])
+    expect(session.loot.map((entry) => [entry.item, entry.count, entry.from, entry.disposition, entry.zone])).toEqual([
+      ["Mote of Infinitesimal Potential", 4, "Reward Chest", "kept", "Lower Guk"],
+      ["a Shining Metallic Robes", 1, "Reward Chest", "kept", "Lower Guk"]
+    ])
+  })
+
   it("opens a new play session on a login line", () => {
     const welcome = parseLine("[Mon Dec 14 10:05:00 2026] Welcome to EverQuest!")!
     const session = play([
