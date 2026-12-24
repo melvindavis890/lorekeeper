@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 - 2026-12-24
 
-- **Spawns tab**: many more named mobs start a countdown on their own, including ones the wiki writes in lowercase, such as froglok chef and crypt caretaker, and "The ..." names in Howling Stones and Crypt of Dalnir. Wiki times written in a page's description are now read, so about 800 mobs have a time of their own, up from about 500.
-- Fixes: Kael Drakkel and the Gorge of King Xorbb now find their zone's respawn time, Firiona Vie no longer uses the time of Tomar's Terrorfields, and Blackburrow uses the 3:55 measured on its wiki page.
+- **Sidebar navigation**: grouped the sidebar into nine scrolling sections with sub-tabs (Combat, Progress, Farm, Gear, Quests, plus Raids, Spawns, Alerts, and Patch Notes), keeping Feedback and Settings pinned at the bottom.
+- **Spawns and wiki respawn data**: fixed the wiki respawn parser and rebuilt `data/respawns.json` (4,642 mob rows and 815 timed rows across 112 zones), merged duplicate zone aliases (Kael Drakkel/Drakkal and Gorge of King Xorbb/Beholder's Maze), kept Firiona Vie's 6:40 timer separate from Tomar's Terrorfields, and improved runtime named-mob tracking.
+- **Sidebar scroll fix**: live log redraws no longer scroll the sidebar back to the top.
 
 ## 1.1.1 - 2026-12-23
 
