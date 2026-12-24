@@ -76,6 +76,8 @@ let tab = "meter"
 let paintedTab = tab
 /** The view each section was left on, so its sidebar button returns there. */
 const lastView = new Map<string, string>()
+/** The control the next redraw focuses, in place of the one that has focus now. */
+let focusNext = ""
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 const openPetRows = new Set<string>()
@@ -380,7 +382,7 @@ function render(fromSnapshot = false) {
   const kept = scrollKeptFor(rememberScroll(root), sameView, sectionOf(paintedTab) === sectionOf(tab))
   heldForSelection = false
   const active = document.activeElement
-  const focus = active instanceof HTMLElement ? active.id : ""
+  const focus = focusNext || (active instanceof HTMLElement ? active.id : "")
   const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
@@ -671,6 +673,7 @@ function subTabs(section: Section, subs: SubTab[]): HTMLElement {
     node.type = "button"
     node.id = `sub-${sub.id}`
     node.setAttribute("role", "tab")
+    node.setAttribute("aria-controls", "sub-panel")
     node.setAttribute("aria-selected", tab === sub.id ? "true" : "false")
     node.tabIndex = tab === sub.id ? 0 : -1
     node.addEventListener("click", () => showSection(sub.id))
@@ -682,9 +685,10 @@ function subTabs(section: Section, subs: SubTab[]): HTMLElement {
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: subs.length - 1 }[event.key]
     if (to === undefined) return
     event.preventDefault()
-    showSection(subs[(to + subs.length) % subs.length].id)
-    const picked = document.getElementById(`sub-${tab}`)
-    if (picked) refocus(picked)
+    const picked = subs[(to + subs.length) % subs.length].id
+    focusNext = `sub-${picked}`
+    showSection(picked)
+    focusNext = ""
   })
   return bar
 }
@@ -775,7 +779,11 @@ function revealCurrentSub() {
   if (!bar || !item) return
   const box = bar.getBoundingClientRect()
   const at = item.getBoundingClientRect()
-  bar.scrollLeft = revealTop(bar.scrollLeft, { top: box.left, bottom: box.right }, { top: at.left, bottom: at.right })
+  // Inside the bar's own padding, so the sub-tab does not sit flush against the edge.
+  const style = getComputedStyle(bar)
+  const left = box.left + (parseFloat(style.paddingLeft) || 0)
+  const right = box.right - (parseFloat(style.paddingRight) || 0)
+  bar.scrollLeft = revealTop(bar.scrollLeft, { top: left, bottom: right }, { top: at.left, bottom: at.right })
 }
 
 function readSidebarCollapsed(): boolean {

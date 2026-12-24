@@ -15,6 +15,7 @@ let snapshot: Snapshot
 let publish: (next: Snapshot) => void
 let sent: Command[] = []
 let plainFocus: string[] = []
+let focused: string[] = []
 const errors: string[] = []
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement
@@ -41,6 +42,7 @@ beforeAll(async () => {
   const focus = HTMLElement.prototype.focus
   HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
     focus.call(this, options)
+    focused.push(this.id)
     if (options?.preventScroll) return
     plainFocus.push(this.id)
     for (let box = this.parentElement; box; box = box.parentElement) box.scrollTop = 0
@@ -72,6 +74,7 @@ beforeEach(() => {
   nav().scrollTop = 0
   sent = []
   plainFocus = []
+  focused = []
   errors.length = 0
 })
 
@@ -124,6 +127,37 @@ describe("sub-tabs", () => {
       const ids = [...document.querySelectorAll("[id]")].map((node) => node.id)
       expect(ids.filter((id, i) => ids.indexOf(id) !== i), view).toEqual([])
     }
+  })
+
+  it("points every sub-tab at the panel it fills", () => {
+    for (const [, view] of VIEWS) {
+      window.__showTab?.(view)
+      expect([...bar().children].map((node) => document.getElementById(node.getAttribute("aria-controls") ?? ""))).toEqual([...bar().children].map(() => byId("sub-panel")))
+    }
+  })
+
+  it("moves focus straight to the picked sub-tab, not through the old one", () => {
+    byId("sub-meter").focus({ preventScroll: true })
+    focused = []
+    for (const key of ["ArrowRight", "End", "Home", "ArrowLeft"]) press(key)
+    expect(focused).toEqual(["sub-breakdown", "sub-deaths", "sub-meter", "sub-deaths"])
+    live()
+    expect(document.activeElement?.id).toBe("sub-deaths")
+  })
+
+  it("describes only the open pane before a log has progress", () => {
+    const empty = { ...snapshot.progression, stamp: "empty", note: "" }
+    const line = (view: string) => {
+      window.__showTab?.(view)
+      live({ progression: empty })
+      return document.querySelector("#sub-panel .card .faint")?.textContent
+    }
+    expect(["xp", "motes", "tradeskills", "worn"].map(line)).toEqual([
+      "Experience and AA from the log.",
+      "Motes and fragments from the log and the inventory export.",
+      "Tradeskill gains from the log.",
+      "Worn, bagged, and looted gear from the log and the inventory export."
+    ])
   })
 
   it("draws no bar in a section without sub-tabs", () => {
@@ -271,6 +305,29 @@ describe("live redraws under a sub-tab", () => {
     expect(bar().scrollLeft).toBe(60)
     byId("nav-gear").click()
     expect(bar().scrollLeft).toBe(0)
+  })
+
+  it("reveals a sub-tab inside the bar's padding", () => {
+    const style = document.createElement("style")
+    style.textContent = ".tabs { padding: 8px 24px 0 }"
+    document.head.append(style)
+    // A 200px wide bar of 100px sub-tabs.
+    const real = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const at = this.parentElement === bar() ? [...bar().children].indexOf(this) * 100 + 24 - bar().scrollLeft : 0
+      return new DOMRect(at, 0, this === bar() ? 200 : 100, 40)
+    }
+    try {
+      byId("sub-procs").click()
+      expect(bar().scrollLeft).toBe(24 + 300 - (200 - 24))
+      byId("sub-breakdown").click()
+      expect(bar().scrollLeft).toBe(100)
+      byId("sub-meter").click()
+      expect(bar().scrollLeft).toBe(0)
+    } finally {
+      Element.prototype.getBoundingClientRect = real
+      style.remove()
+    }
   })
 
   it("does not replace a sub-tab between press and release", async () => {

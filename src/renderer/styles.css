@@ -982,7 +982,10 @@ th .th-btn {
 /* Short windows: all nine sections and the pinned ones fit without a sidebar scroll */
 @media (max-height: 900px) {
   .sidebar:not(.collapsed) .side-pin { flex-flow: row wrap; align-items: center; }
-  .sidebar:not(.collapsed) .side-version { flex: 1 1 0; min-width: 0; margin: 0 2px; white-space: nowrap; }
+  .sidebar:not(.collapsed) .side-version { display: flex; align-items: center; flex: 1 1 0; min-width: 0; margin: 0 2px; overflow: hidden; white-space: nowrap; }
+  /* The number gives way, never the Update badge after it. */
+  .sidebar:not(.collapsed) .ver { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .sidebar:not(.collapsed) .update-badge { flex: none; }
   .sidebar:not(.collapsed) :is(#side-theme, #side-overlays, #side-collapse) { width: auto; padding-inline: 7px; }
   .sidebar:not(.collapsed) :is(#side-theme, #side-overlays, #side-collapse) .nav-label { display: none; }
   .sidebar:not(.collapsed) :is(#side-theme, #side-overlays, #side-collapse):is(:hover, :focus-visible)::after {
