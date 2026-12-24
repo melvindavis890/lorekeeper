@@ -138,6 +138,8 @@ const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
 const LOOT_DASH = /^--You have looted (?:(\d+) )?(.+) from (.+)'s corpse\.--$/
 const LOOT_SOLD = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and sold it for (.+)\.$/
 const LOOT_STORED = /^You looted (?:(\d+) )?(.+) from (.+)'s corpse and stored it in your (.+)$/
+/** Dungeon Crawl Reward Chest. Wiki sample uses both "You looted" (no period) and "You have looted" (period). */
+const LOOT_CHEST = /^You (?:have )?looted (?:(\d+) )?(.+) from Reward Chest\.?$/
 const COIN = /^You receive (.+) from the corpse\.$/
 const XP = /^You gain(?:ed)? (party |raid )?experience!+(?: \(([0-9.]+)%\))?$/
 const XP_REWARD = /^You gained reward experience from (.+)!$/
@@ -502,6 +504,8 @@ export function parseLine(line: string): LogEvent | null {
     const where = /collection/i.test(lootStored[4]) ? "collections" : "depot"
     return { ...base, kind: "loot", count: Number(lootStored[1] || 1), item: lootStored[2], from: lootStored[3], disposition: where }
   }
+  const lootChest = LOOT_CHEST.exec(body)
+  if (lootChest) return { ...base, kind: "loot", count: Number(lootChest[1] || 1), item: lootChest[2], from: "Reward Chest", disposition: "kept" }
   const coin = COIN.exec(body)
   if (coin) return { ...base, kind: "coin", copper: coinToCopper(coin[1]) }
 

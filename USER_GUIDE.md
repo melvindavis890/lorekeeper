@@ -121,10 +121,15 @@ Under **Gear > Inventory**.
 
 Your latest inventory export: worn slots (expand one to see its augments), bags, bank, and other groups. Search with **Find an item**, or filter by area. Click an item name to open its wiki page when one exists. Items used by an epic step carry a small badge.
 
+### Farming rates
+Under **Farm > Rates**.
+
+Kills, XP, AA, motes, fragments, and platinum per hour of active time for the current play session and for each zone. A gap of more than 5 minutes between log lines counts as AFK and is left out. Motes and fragments count from corpse loot and from Dungeon Crawl Reward Chest lines.
+
 ### Loot
 Under **Farm > Drops**.
 
-Drops, sales, depot moves, and collection turn-ins, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
+Drops, sales, depot moves, collection turn-ins, and Dungeon Crawl Reward Chest loot, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
 
 ### Raids
 Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is counted from "has been slain" lines. The heading counts main bosses, and a slain log name that two targets share counts once. Raid mini-bosses are listed under their zone with their own count. Each target shows the highest instance tier cleared, the kill count, and the last kill date. A zone matches on its display name, its short name, or the name shown in `/who`. Those last two are often the same word. Oasis of Marr is one that is not: `/who` shows `marr`, and the short name is `oasis`.

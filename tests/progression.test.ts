@@ -161,6 +161,8 @@ describe("motes, fragments, and tradeskills", () => {
     expect(currencyKind("a Mote of Potential")).toBe("mote")
     expect(currencyKind("Fragment of the Beyond")).toBe("fragment")
     expect(currencyKind("Fragments of Potential")).toBe("fragment")
+    expect(currencyKind("Mote of Infinitesimal Potential")).toBe("mote")
+    expect(currencyKind("Fragment of Infinitesimal Potential")).toBe("fragment")
     expect(currencyKind("Torn Fragment of Parchment")).toBeNull()
     expect(currencyKind("Glowing Mote")).toBeNull()
     expect(currencyKind("Remote Control")).toBeNull()
@@ -209,6 +211,20 @@ describe("motes, fragments, and tradeskills", () => {
     expect(fragment).toMatchObject({ kind: "fragment", owned: 0, session: 2, total: 2 })
     expect(beyond).toMatchObject({ kind: "fragment", owned: 4, session: 0, total: 0 })
     expect(view.motes.some((row) => row.name === "Remote Control")).toBe(false)
+
+    const chest = new ProgressionBook("Rahh")
+    feed(chest, [
+      ["Wed Sep 09 14:50:05 2026", "You have entered Lower Guk."],
+      ["Wed Sep 09 14:51:10 2026", "--You have looted a Mote of Infinitesimal Potential from a froglok shin knight's corpse.--"],
+      ["Wed Sep 09 14:52:00 2026", "You gained reward experience from the Dungeon Crawl!"],
+      ["Wed Sep 09 14:52:00 2026", "You looted 4 Mote of Infinitesimal Potential from Reward Chest"],
+      ["Wed Sep 09 14:53:10 2026", "You looted a Fragment of Infinitesimal Potential from Reward Chest"]
+    ])
+    chest.sealLeading()
+    const chestView = chest.view(emptyInput("2026-09-09"))
+    expect(chestView.motes.find((row) => row.name === "Mote of Infinitesimal Potential")).toMatchObject({ kind: "mote", session: 5, total: 5 })
+    expect(chestView.motes.find((row) => row.name === "Fragment of Infinitesimal Potential")).toMatchObject({ kind: "fragment", session: 1, total: 1 })
+    expect(chestView.session.xpEvents).toBe(0)
     const baking = view.skills.find((row) => row.name === "Baking")
     expect(baking).toMatchObject({ highest: 16, session: 2, today: 2 })
     expect(baking?.recent.map((gain) => gain.level)).toEqual([16, 15])

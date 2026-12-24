@@ -108,6 +108,96 @@ describe("farm meter", () => {
   })
 })
 
+describe("dungeon crawl reward chest", () => {
+  const crawl = parseLog(readFileSync("fixtures/dungeon-crawl-reward.log", "utf8"))
+  const view = play(crawl).view()
+
+  it("parses wiki Reward Chest lines as kept loot, including stacks", () => {
+    expect(parseLine("[Wed Sep 09 14:52:00 2026] You looted 4 Mote of Infinitesimal Potential from Reward Chest")).toMatchObject({
+      kind: "loot",
+      item: "Mote of Infinitesimal Potential",
+      count: 4,
+      from: "Reward Chest",
+      disposition: "kept"
+    })
+    expect(parseLine("[Wed Sep 09 14:53:00 2026] You have looted a Shining Metallic Robes from Reward Chest.")).toMatchObject({
+      kind: "loot",
+      item: "a Shining Metallic Robes",
+      count: 1,
+      from: "Reward Chest",
+      disposition: "kept"
+    })
+    expect(parseLine("[Wed Sep 09 14:52:00 2026] You have completed the Dungeon Crawl and earned reward loot!")).toBeNull()
+    expect(parseLine("[Wed Sep 09 14:52:00 2026] You gained reward experience from the Dungeon Crawl!")).toMatchObject({
+      kind: "xp",
+      reward: "the Dungeon Crawl"
+    })
+  })
+
+  it("counts chest motes and fragments with corpse loot, without counting the completion lines", () => {
+    expect(view.totals.motes).toBe(5)
+    expect(view.totals.fragments).toBe(1)
+    expect(view.totals.kills).toBe(1)
+    expect(view.totals.xpPct).toBeCloseTo(1.25)
+    expect(view.currency.map((row) => `${row.name}:${row.count}:${row.drops}`)).toEqual([
+      "Mote of Infinitesimal Potential:5:2",
+      "Fragment of Infinitesimal Potential:1:1"
+    ])
+    expect(view.items.map((row) => row.name)).toEqual([
+      "Spider Silk",
+      "Bone Chips",
+      "Embroidered Black Cape +1",
+      "Fine Steel Morning Star",
+      "Shining Metallic Robes"
+    ])
+  })
+
+  it("keeps chest rewards on the crawl zone and in the same active-time rates", () => {
+    expect(view.totals.activeMs).toBe(210_000)
+    expect(view.afkMs).toBe(0)
+    expect(view.rates.motes).toBeCloseTo(5 / (210 / 3600))
+    expect(view.rates.fragments).toBeCloseTo(1 / (210 / 3600))
+    expect(view.zones).toHaveLength(1)
+    expect(view.zones[0]).toMatchObject({ zone: "Lower Guk", motes: 5, fragments: 1, kills: 1, activeMs: 210_000 })
+  })
+
+  it("does not count a corpse mote twice when the chest later awards more of the same mote", () => {
+    const mote = view.currency.find((row) => row.name === "Mote of Infinitesimal Potential")
+    expect(mote).toMatchObject({ count: 5, drops: 2 })
+  })
+
+  it("leaves a gap after the chest out of active time, and still counts the chest haul", () => {
+    const meter = play(crawl)
+    play([
+      parseLine("[Wed Sep 09 15:04:00 2026] You slash a froglok shin knight for 40 points of damage.")!,
+      parseLine("[Wed Sep 09 15:04:20 2026] You have slain a froglok shin knight!")!
+    ], meter)
+    const after = meter.view()
+    expect(after.totals.motes).toBe(5)
+    expect(after.totals.fragments).toBe(1)
+    expect(after.afkMs).toBe(630_000)
+    expect(after.totals.activeMs).toBe(230_000)
+    expect(after.rates.motes).toBeCloseTo(5 / (230 / 3600))
+  })
+
+  it("still parses sold corpse loot and ignores a chest line that is not Reward Chest", () => {
+    expect(parseLine("[Wed Sep 09 14:53:30 2026] You looted a Bone Chips from a decaying skeleton's corpse and sold it for 4 copper.")).toMatchObject({
+      kind: "loot",
+      disposition: "sold",
+      from: "a decaying skeleton"
+    })
+    expect(parseLine("[Wed Sep 09 14:52:00 2026] You looted 4 Mote of Infinitesimal Potential from Bonus Chest")).toBeNull()
+  })
+
+  it("reads the crawl fixture the same with CRLF line endings", () => {
+    const text = readFileSync("fixtures/dungeon-crawl-reward.log", "utf8")
+    const lf = text.replace(/\r\n/g, "\n")
+    const crlf = lf.replace(/\n/g, "\r\n")
+    expect(parseLog(crlf)).toEqual(parseLog(lf))
+    expect(play(parseLog(crlf)).view().totals).toEqual(play(parseLog(lf)).view().totals)
+  })
+})
+
 describe("farm formatting", () => {
   it("shows active time, rates, per kill, and platinum", async () => {
     const { formatActive, formatPerKill, formatPlatinum, formatRate } = await import("../src/shared/farmFormat")
