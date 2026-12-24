@@ -199,7 +199,7 @@ export interface Snapshot {
   kunarkGap: string
   disclaimer: string
   procTypes: string[]
-  /** Current zone visit. The Breakdown tab's Zone overall scope reads this. */
+  /** Current zone visit. The Zone overall scope of Combat > Breakdown reads this. */
   zoneDetail: Detail
   alertRules: AlertRule[]
   alertVolume: number

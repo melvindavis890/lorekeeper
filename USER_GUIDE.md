@@ -29,7 +29,7 @@ Chronicle shows the latest part of the log first, then reads older history in th
 
 ### Export your inventory
 
-In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. Epics, Plane of Sky, and the Inventory tab read the newest export and refresh when you export again. The Inventory tab says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
+In game, type `/outputfile inventory`. This writes `Name_server-Inventory.txt` in the game install folder, the folder above `Logs`. **Quests > Epics**, its Plane of Sky pane, and **Gear > Inventory** read the newest export and refresh when you export again. Inventory says "Run /outputfile inventory in game to refresh." Export again after you loot or turn in items.
 
 Optionally, `/outputfile spellbook` writes a spellbook file (`Name_server-CLASS-Spellbook.txt`) that Chronicle reads if it is there.
 
@@ -39,26 +39,42 @@ Type `/who` in game. Chronicle reads your own `/who` line to set your three clas
 
 ## 2. Getting around
 
-The sections are listed down the left sidebar: **Meter, Breakdown, Procs, Leveling, Epics, Inventory, Loot, Raids, Alerts, Patch Notes**, with **Feedback** and **Settings** pinned at the bottom. The theme toggle, the **Overlays** button, and the version are at the bottom too.
+The sections are listed down the left sidebar, with **Feedback** and **Settings** pinned at the bottom. Five of them hold several views, picked from the sub-tabs at the top of the page:
 
-- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one.
+| Section | Sub-tabs |
+|---|---|
+| **Combat** | Meter, Breakdown, Procs, Compare, Deaths |
+| **Progress** | Leveling, XP & AA, Motes, Tradeskills |
+| **Farm** | Rates, Drops |
+| **Gear** | Inventory, Worn & looted, Upgrades +11, Exaltations, Crafting |
+| **Quests** | Quests, Epics, Races |
+| **Raids**, **Spawns**, **Alerts**, **Patch Notes** | None |
+
+The theme toggle, the **Overlays** button, and the version are at the bottom too.
+
+- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one of the nine above the pinned ones. A section reopens on the sub-tab you left it on.
+- With a sub-tab focused, the left and right arrow keys move along the sub-tabs.
 - Use the collapse toggle to shrink the sidebar to icons. Chronicle remembers this choice.
 - The character block at the top of the sidebar shows your name, server, classes, and level. Your invocation and stance are shown separately, because they are not classes.
 
 ## 3. The sections
 
 ### Meter
+Under **Combat > Meter**.
+
 The big number is the DPS of the fight that is open, or of the last fight. Below it are damage, healing, incoming damage, kills, XP gained this session, and coin, plus a DPS sparkline. The fight list is on the left and recent lines are on the right. Session DPS counts only time spent fighting. Fights shorter than 3 seconds are hidden.
 
 Click **Select fights** to work with several fights at once:
 
 - **Combine** joins them into one row. Its DPS uses combat time only, so the gaps between pulls do not count. Open the row and click **Split** to undo.
-- **Compare** opens two fights in the Compare tab.
+- **Compare** opens two fights under **Combat > Compare**.
 - **Delete** takes AFK or bad fights out of the list and the session totals. **Restore** brings them back.
 
 **Copy for Discord** copies the shown parse as a code block.
 
 ### Breakdown
+Under **Combat > Breakdown**.
+
 Damage by source, your abilities, targets, and incoming damage for the selected fight. The meter number is still your damage. The table lists every player: pets fold into that player's row, yours included, and **Show pets** expands them. **All / Players** hides NPCs. A **Player** or **NPC** tag sits on each name. Charm pets count toward you while they are charmed.
 - **This fight / Zone overall:** switch between one fight and everything in the current zone visit.
 - **Fight timeline:** one lane per skill or spell, plus a pet lane. Filled marks are hits, and hollow marks are misses and resists. Scroll to zoom, drag to pan, and press **Fit** to see the whole fight. Hover a mark to see its log line.
@@ -66,6 +82,8 @@ Damage by source, your abilities, targets, and incoming damage for the selected 
 - **Event log:** the fight's lines, which you can filter. From here you can create an alert from a line (see section 6).
 
 ### Procs
+Under **Combat > Procs**.
+
 Procs from weapons, items, exaltations, invocations, and buffs, with counts, procs per minute, and damage or healing share, per fight or for the session. The log never says which item procced, so weapon procs list every possible item. You can map or edit a proc's source.
 
 - **What each proc adds:** DPS over combat time, with a resisted proc counted as zero. **On raid bosses** keeps the same proc rate and uses the damage and resists seen on raid bosses. **Lost to resists** is what the resisted fires would have added.
@@ -75,9 +93,13 @@ Procs from weapons, items, exaltations, invocations, and buffs, with counts, pro
 - Stuns, debuffs, and hate are not counted in DPS.
 
 ### Leveling
+Under **Progress > Leveling**.
+
 Your current and upcoming spells for your three classes and level, and a **Recommended loadout** of the best buffs that stack together, with a suggested quick-buff setup. **Upgrades coming** and **Stacking unknown** are collapsed below it. Charts show your level over time and AA over time. A class swap shows as a dashed break, not a level loss.
 
 ### Epics
+Under **Quests > Epics**.
+
 Epic quest steps, with a checkbox on each step and a count of steps and tracked items. **Your classes** is the default and lists the three classes on the character. **All classes** lists every class. The checkbox, open sections, and **Refresh from the wiki** work on each of them. A ready alert still fires only for the character's classes. The checkbox is saved for that character and keeps keyboard focus when the screen redraws. Chronicle matches `/outputfile inventory` (worn gear, bags, and bank, including stack counts) against the materials each step names. Exaltation copies and key-ring appearance rows are not counted. A checkmark on an item means that stack is already in the export. Drops logged after the export are added on top; the log clock is your local time, and older drops are already in the file. A leading "a" or "the" on a loot line still matches the item. If every clearly named item is in hand, the step checks itself and says the inventory has the items. If the reward is in your bags after the turn-in, the step checks itself and says the reward is in inventory. Uncheck it to hold that off. Open sections stay open across redraws. The wiki link and scraped date sit under the epic name. **Refresh from the wiki** compares the live checklist headings and is kept only until the bundled quest file changes. To pull a full new parse, run `npm run scrape:epics` (see `data/EPICS-DATASET.md`). `npm run scrape:epics -- --all` refreshes every class, and `--offline` rebuilds from the saved wiki text. A step whose wiki wording does not name an item is marked so, and that item does not check the step off by itself.
 
 The **Plane of Sky** section lists every class's Sky tests and matches their required items against your inventory. Your classes are the default filter, and the list can be sorted by closest to done. Hover an item to see where it drops and its stats.
@@ -85,15 +107,23 @@ The **Plane of Sky** section lists every class's Sky tests and matches their req
 **Kunark keys** lists the Old Sebilis key and the Veeshan's Peak key. Looting a required item ticks that step when the log line matches the item name. The same checkbox marks a step done, and unchecking it holds the automatic tick off.
 
 ### Quests
+Under **Quests > Quests**.
+
 **Tracked** is the quests you pin. **Current zone** follows the zone in the log. **Browser** searches the wiki quest index by name, zone, quest giver, and item. Pin a quest to watch it. Looting a listed item ticks that item. Velious-era quests stay out of the idle list until you include them or search for them.
 
 ### Exaltations
+Under **Gear > Exaltations**.
+
 Plans Focus, Click, Worn, and Proc exaltations for the three classes you are using. A suggestion is kept only when every class can still wear the item. Socketed exaltations, the augmentation keyring, and bags come from `/outputfile inventory`. Each pick is **Already socketed**, **Owned (socket now)**, or **Go get**, with a wiki link for the source. Save a named build, keep a chase list, or reset to current gear. Ornamentation is cosmetic and is not ranked.
 
 ### Inventory
+Under **Gear > Inventory**.
+
 Your latest inventory export: worn slots (expand one to see its augments), bags, bank, and other groups. Search with **Find an item**, or filter by area. Click an item name to open its wiki page when one exists. Items used by an epic step carry a small badge.
 
 ### Loot
+Under **Farm > Drops**.
+
 Drops, sales, depot moves, and collection turn-ins, with where each item went and when. Hover an item to see wiki details and the quests, turn-ins, or recipes that use it.
 
 ### Raids
@@ -102,9 +132,13 @@ Classic and Rulers of Kunark raid targets, grouped by era and zone. A kill is co
 **This week** locks a tier when you have a kill since the weekly reset. The reset defaults to Tuesday at 7:00 in your local time. Change the day and time on the raid page. **Open this week** and **Locked this week** filter the list. Press a tier to mark it done or to clear it. A manual mark lasts until the next reset.
 
 ### Races
+Under **Quests > Races**.
+
 Seventeen race unlocks. Each required faction has a bar from -2000 to +2000. Hand-ins and faction-raising mobs are listed with wiki links. Type a faction value, mark a step, or mark the race unlocked. A log line such as "Your faction standing with Merchants of Halas has been adjusted by 10." moves the bar unless you have typed a value for that faction. **Use log** clears that override. An achievement line that names the race marks it unlocked unless you have marked it yourself.
 
 ### Compare
+Under **Combat > Compare**.
+
 Pick a parse for side A and side B: a fight, a combined fight, a play session, or the whole log. The tables show DPS, damage by source, procs per minute, and resist rate, with the change from A to B. Type a label for each side, such as the weapon you used, and click **Copy for Discord**.
 
 Old fights that Chronicle read from the start of a long log keep their totals only. The page says so when a side has no damage sources for some fights.
@@ -124,6 +158,8 @@ Set how many seconds before the pop to warn you, and whether to warn only for th
 The log does not say when a mob spawns. A countdown is the earliest time to expect it, and a server restart resets mobs without a log line.
 
 ### Upgrades
+Under **Gear > Upgrades +11**.
+
 Plans what to spend motes and fragments on. It needs an inventory export (`/outputfile inventory`).
 
 - **Loadouts:** *Worn now* is always listed. **Save worn gear as a loadout** keeps a copy of what you wear, so you can swap gear, save another, and compare. Saving a name again replaces it. Set a target tier for each. Every row spends all your motes on that loadout alone.
@@ -134,6 +170,8 @@ Plans what to spend motes and fragments on. It needs an inventory export (`/outp
 - The export does not show progress inside a tier, so an item that is part way needs less than shown.
 
 ### Crafting
+Under **Gear > Crafting**.
+
 Matches your inventory export (`/outputfile inventory`) against the wiki's tradeskill recipes. Filter by tradeskill, or by a product or component name.
 
 - **Craftable now:** you hold every component. The number on the right is how many combines they cover.
@@ -144,6 +182,8 @@ Matches your inventory export (`/outputfile inventory`) against the wiki's trade
 - Velious recipes are left out. Some wiki recipes have gaps, so check before you spend something rare.
 
 ### Deaths
+Under **Combat > Deaths**.
+
 The last 15 seconds before each of your deaths, in log order: hits, spells, damage over time, damage shields, heals, absorbs, resists, and buffs that wore off. Totals and damage by source are at the top.
 
 - **Fatal hit** is the killer's last hit before the death line. If the killer has none, it is the last hit you took.
@@ -222,7 +262,7 @@ On a spoken rule, **Voice** can be **Use the default voice**, or a voice of its 
 
 ## 6. Create alert from this line
 
-In the Breakdown **Event log**, right-click a line or use its **Alert** button to choose **Create alert from this line**. The Alerts tab opens with a new custom rule already filled in from that line: the text is escaped and numbers become placeholders. Adjust it if you like, then press **Save alert**.
+In the **Event log** under **Combat > Breakdown**, right-click a line or use its **Alert** button to choose **Create alert from this line**. The Alerts tab opens with a new custom rule already filled in from that line: the text is escaped and numbers become placeholders. Adjust it if you like, then press **Save alert**.
 
 ## 7. Updates
 

@@ -42,11 +42,15 @@ import {
   type SelectUi,
   moveSectionId,
   navOrder,
+  resolveView,
+  sectionOf,
   setCharacterSwitcher,
   shortcutSectionId,
-  type Section
+  viewsOf,
+  type Section,
+  type SubTab
 } from "./sections"
-import { type SelectionMark, caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, mainScrollAfter, nextVlogScroll, refocus, rememberScroll, restoreScroll, revealTop, scrollKeptFor, selectionBlocksSnapshot } from "./renderHold"
+import { type SelectionMark, caretWithin, focusBlocksSnapshot, foldIsOpen, ITEM_HOVER_MS, mainScrollAfter, nextVlogScroll, refocus, rememberScroll, restoreScroll, revealTop, scrollKeptFor, selectionBlocksSnapshot, SUB_BAR } from "./renderHold"
 import { syncTimelineKey, mountFightTimeline, timelineDragActive } from "./timelineCanvas"
 import { mountVirtualList } from "./vlist"
 import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPending, setAlertImportText, setSetupImportText } from "./alertsView"
@@ -67,8 +71,13 @@ import { MERGED_ID } from "../shared/fightEdits"
 
 let snap: Snapshot | null = null
 let pendingAlertReveal = false
+/** The open view: a sub-tab id, or the section's own id when it has none. */
 let tab = "meter"
 let paintedTab = tab
+/** The view each section was left on, so its sidebar button returns there. */
+const lastView = new Map<string, string>()
+/** The control the next redraw focuses, in place of the one that has focus now. */
+let focusNext = ""
 let sidebarCollapsed = readSidebarCollapsed()
 let query = ""
 const openPetRows = new Set<string>()
@@ -276,7 +285,7 @@ window.addEventListener("keydown", (event) => {
   applySelect({ type: "keydown", tag, key: event.key, altKey: event.altKey })
   if (!event.ctrlKey && !event.metaKey && !event.altKey && arrowMovesSection(event.key, zone)) {
     event.preventDefault()
-    showSection(moveSectionId(tab, event.key === "ArrowDown" ? 1 : -1))
+    openSection(moveSectionId(sectionOf(tab).id, event.key === "ArrowDown" ? 1 : -1))
     revealCurrentSection()
     return
   }
@@ -285,7 +294,7 @@ window.addEventListener("keydown", (event) => {
     const id = shortcutSectionId(event.key)
     if (!id) return
     event.preventDefault()
-    showSection(id)
+    openSection(id)
     revealCurrentSection()
   }
 })
@@ -369,11 +378,11 @@ function render(fromSnapshot = false) {
   if (!root) return
   const main = document.getElementById("main")
   const scroll = main?.scrollTop ?? 0
-  const sameSection = paintedTab === tab
-  const kept = scrollKeptFor(rememberScroll(root), sameSection)
+  const sameView = paintedTab === tab
+  const kept = scrollKeptFor(rememberScroll(root), sameView, sectionOf(paintedTab) === sectionOf(tab))
   heldForSelection = false
   const active = document.activeElement
-  const focus = active instanceof HTMLElement ? active.id : ""
+  const focus = focusNext || (active instanceof HTMLElement ? active.id : "")
   const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
@@ -381,11 +390,13 @@ function render(fromSnapshot = false) {
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
+  lastView.set(sectionOf(tab).id, tab)
+  if (!sameView) revealCurrentSub()
   const reveal = pendingAlertReveal
   pendingAlertReveal = false
   const next = document.getElementById("main")
   if (next) {
-    const top = mainScrollAfter(scroll, sameSection)
+    const top = mainScrollAfter(scroll, sameView)
     // Setting an offset, even the same one, would stop a wheel scroll that is still moving.
     if (next.scrollTop !== top) next.scrollTop = top
     if (reveal) {
@@ -455,7 +466,7 @@ function paintShell(root: HTMLElement) {
   }
   aside.className = sidebarClass()
   who.replaceWith(characterBlock())
-  for (const node of aside.querySelectorAll<HTMLElement>(".side-nav .nav-btn")) markCurrent(node, node.id === `nav-${tab}`)
+  for (const node of aside.querySelectorAll<HTMLElement>(".side-nav .nav-btn")) markCurrent(node, node.id === `nav-${sectionOf(tab).id}`)
   pin.replaceWith(sidePin())
   paintStage(main)
 }
@@ -574,8 +585,8 @@ function versionLine(): HTMLElement {
 }
 
 function sectionButton(section: Section, shortcutIndex: number): HTMLButtonElement {
-  const button = iconButton(section.label, section.icon, () => showSection(section.id), `nav-${section.id}`)
-  markCurrent(button, tab === section.id)
+  const button = iconButton(section.label, section.icon, () => openSection(section.id), `nav-${section.id}`)
+  markCurrent(button, sectionOf(tab) === section)
   if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
   return button
 }
@@ -633,11 +644,56 @@ function panel(): HTMLElement {
     main.append(el("p", "", "Chronicle is getting ready."))
     return main
   }
+  // Above the notices, so one coming or going does not move the sub-tabs under the pointer.
+  const section = sectionOf(tab)
+  if (section.subs) main.append(subTabs(section, section.subs))
   for (const alert of snap.alerts) main.append(note(alert, "warn"))
   const offer = updateBanner(snap)
   if (offer) main.append(offer)
-  main.append(sectionBody(snap))
+  if (!section.subs) {
+    main.append(sectionBody(snap))
+    return main
+  }
+  const body = el("div", "")
+  body.id = "sub-panel"
+  body.setAttribute("role", "tabpanel")
+  body.setAttribute("aria-labelledby", `sub-${tab}`)
+  body.append(sectionBody(snap))
+  main.append(body)
   return main
+}
+
+/** Each button has a stable id, which is what gives it focus back after a live redraw. */
+function subTabs(section: Section, subs: SubTab[]): HTMLElement {
+  const bar = el("div", "tabs")
+  bar.setAttribute("role", "tablist")
+  bar.setAttribute("aria-label", section.label)
+  for (const sub of subs) {
+    const node = el("button", "", sub.label) as HTMLButtonElement
+    node.type = "button"
+    node.id = `sub-${sub.id}`
+    node.setAttribute("role", "tab")
+    node.setAttribute("aria-controls", "sub-panel")
+    node.setAttribute("aria-selected", tab === sub.id ? "true" : "false")
+    node.tabIndex = tab === sub.id ? 0 : -1
+    node.addEventListener("click", () => showSection(sub.id))
+    bar.append(node)
+  }
+  bar.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    const at = subs.findIndex((sub) => sub.id === tab)
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: subs.length - 1 }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    const picked = subs[(to + subs.length) % subs.length].id
+    focusNext = `sub-${picked}`
+    try {
+      showSection(picked)
+    } finally {
+      focusNext = ""
+    }
+  })
+  return bar
 }
 
 function readProgressOverlay(s: Snapshot | null): HTMLElement | null {
@@ -652,7 +708,7 @@ function readProgressOverlay(s: Snapshot | null): HTMLElement | null {
 }
 
 function sectionBody(s: Snapshot): HTMLElement {
-  const section = SECTIONS.find((item) => item.id === tab) || SECTIONS[0]
+  const section = sectionOf(tab)
   if (section.view) return section.view(s) as HTMLElement
   const builtin: Record<string, (snap: Snapshot) => HTMLElement> = {
     meter,
@@ -665,9 +721,12 @@ function sectionBody(s: Snapshot): HTMLElement {
     exaltations: (row) => exaltationView(row, send, render),
     raids,
     races: (row) => raceView(row, send, render),
-    loot,
-    progress: (row) => progressionView(row, render),
-    farm: (row) => farmView(row, send),
+    drops: loot,
+    xp: (row) => progressionView(row, "xp", render),
+    motes: (row) => progressionView(row, "motes", render),
+    tradeskills: (row) => progressionView(row, "skills", render),
+    worn: (row) => progressionView(row, "gear", render),
+    rates: (row) => farmView(row, send),
     compare: (row) => compareView(row, send, render),
     spawns: (row) => spawnView(row, send, render),
     upgrades: (row) => upgradeView(row, send),
@@ -682,7 +741,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     }),
     settings
   }
-  if (builtin[section.id]) return builtin[section.id](s)
+  if (builtin[tab]) return builtin[tab](s)
   return placeholder(section)
 }
 
@@ -694,10 +753,18 @@ function placeholder(section: Section): HTMLElement {
   return card
 }
 
+/** Jump to one view. Old section ids still work; see `resolveView`. */
 function showSection(id: string) {
-  if (!SECTIONS.some((section) => section.id === id)) return
-  tab = id
+  const view = resolveView(id)
+  if (!view) return
+  tab = view
   render()
+}
+
+/** The sidebar and its keys open a section on the sub-tab it was left on. */
+function openSection(id: string) {
+  const section = SECTIONS.find((item) => item.id === id)
+  if (section) showSection(lastView.get(id) ?? viewsOf(section)[0])
 }
 
 /** Only for a section picked by key: a live redraw must never move the list. */
@@ -706,6 +773,20 @@ function revealCurrentSection() {
   const item = list?.querySelector("[aria-current]")
   if (!list || !item) return
   list.scrollTop = revealTop(list.scrollTop, list.getBoundingClientRect(), item.getBoundingClientRect())
+}
+
+/** Only when the sub-tab changes, for a bar too narrow to show them all. */
+function revealCurrentSub() {
+  const bar = document.querySelector(SUB_BAR)
+  const item = bar?.querySelector("[aria-selected='true']")
+  if (!bar || !item) return
+  const box = bar.getBoundingClientRect()
+  const at = item.getBoundingClientRect()
+  // Inside the bar's own padding, so the sub-tab does not sit flush against the edge.
+  const style = getComputedStyle(bar)
+  const left = box.left + (parseFloat(style.paddingLeft) || 0)
+  const right = box.right - (parseFloat(style.paddingRight) || 0)
+  bar.scrollLeft = revealTop(bar.scrollLeft, { top: left, bottom: right }, { top: at.left, bottom: at.right })
 }
 
 function readSidebarCollapsed(): boolean {
@@ -1005,7 +1086,7 @@ function procs(s: Snapshot): HTMLElement {
   const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
   wrap.append(el("p", "faint", viewingSession
     ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
-    : `This view follows the selected fight. The whole log has ${s.logProcs.length} ${s.logProcs.length === 1 ? "proc" : "procs"}. Pick the whole log on the Meter tab for steadier rates.`))
+    : `This view follows the selected fight. The whole log has ${s.logProcs.length} ${s.logProcs.length === 1 ? "proc" : "procs"}. Pick the whole log under Combat > Meter for steadier rates.`))
   if (!groups.length) {
     wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
     return wrap
@@ -1275,18 +1356,14 @@ function buffRow(buff: Snapshot["leveling"]["loadout"]["recommended"][number]): 
 function epics(s: Snapshot): HTMLElement {
   const wrap = el("div", "stack")
   const sub = el("div", "row")
-  sub.append(button("Epic steps", () => {
-    epicPane = "steps"
-    render()
-  }, epicPane === "steps" ? "primary" : "ghost"))
-  sub.append(button("Plane of Sky", () => {
-    epicPane = "sky"
-    render()
-  }, epicPane === "sky" ? "primary" : "ghost"))
-  sub.append(button("Kunark keys", () => {
-    epicPane = "keys"
-    render()
-  }, epicPane === "keys" ? "primary" : "ghost"))
+  for (const [id, label] of [["steps", "Epic steps"], ["sky", "Plane of Sky"], ["keys", "Kunark keys"]] as const) {
+    const node = button(label, () => {
+      epicPane = id
+      render()
+    }, epicPane === id ? "primary" : "ghost")
+    node.id = `epic-pane-${id}`
+    sub.append(node)
+  }
   wrap.append(sub)
   if (epicPane === "keys") {
     wrap.append(el("p", "faint", "Old Sebilis and Veeshan's Peak keys, from the EverQuest Legends Wiki. Loot lines tick a step when every item on it has dropped, and the checkbox still works."))

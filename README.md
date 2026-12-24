@@ -23,7 +23,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Inventory.** A view of your latest inventory export: worn slots and their augments, bags, bank, and the other groups, with search. Refresh it in game with `/outputfile inventory`.
 - **Loot.** Drops, sales, depot moves, and collection turn-ins. Hover an item for wiki details and the quests, turn-ins, or recipes that use it.
 - **Raids.** Classic and Rulers of Kunark raid targets grouped by era and zone, with kill tracking from "has been slain" lines, the instance tier, and a weekly Open / Locked lockout.
-- **Compare.** Two fights, play sessions, or combined fights side by side: DPS, damage split, procs per minute, and resist rate. Copy either parse for Discord. Combine or delete fights from the Meter tab.
+- **Compare.** Two fights, play sessions, or combined fights side by side: DPS, damage split, procs per minute, and resist rate. Copy either parse for Discord. Combine or delete fights under **Combat > Meter**.
 - **Spawns.** Respawn countdowns for named mobs and their placeholders, seeded from the wiki and corrected by the gaps in your own log, with a warning before the pop.
 - **Alerts.** Sound and speech alerts for charm break, your death, tells, buff fades, named or raid kills, low health, mez breaks, debuffs about to wear off, and custom log lines. The Alerts tab has a voice picker (default voice, rate, and pitch) and a **Preview** button. Alerts and setup can be shared as a short paste string.
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
