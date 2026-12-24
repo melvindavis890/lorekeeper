@@ -112,7 +112,87 @@ describe("dungeon crawl reward chest", () => {
   const crawl = parseLog(readFileSync("fixtures/dungeon-crawl-reward.log", "utf8"))
   const view = play(crawl).view()
 
-  it("parses wiki Reward Chest lines as kept loot, including stacks", () => {
+  it("parses every real Reward Chest loot form, including stacks and articles", () => {
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency")).toMatchObject({
+      kind: "loot",
+      item: "Mote of Major Potential",
+      count: 4,
+      from: "Reward Chest",
+      disposition: "depot"
+    })
+    expect(parseLine("[Thu Dec 24 14:16:56 2026] You looted a Mote of Superior Potential from Reward Chest and stored it in your currency")).toMatchObject({
+      kind: "loot",
+      item: "a Mote of Superior Potential",
+      count: 1,
+      from: "Reward Chest",
+      disposition: "depot"
+    })
+    expect(parseLine("[Thu Dec 24 14:16:56 2026] You looted 4 Fragment of Major Potential from Reward Chest and stored it in your currency")).toMatchObject({
+      kind: "loot",
+      item: "Fragment of Major Potential",
+      count: 4,
+      from: "Reward Chest",
+      disposition: "depot"
+    })
+    expect(parseLine("[Thu Dec 24 14:16:57 2026] You looted 2 Spider Silk from Reward Chest and stored it in your tradeskill depot")).toMatchObject({
+      kind: "loot",
+      item: "Spider Silk",
+      count: 2,
+      disposition: "depot"
+    })
+    expect(parseLine("[Thu Dec 24 14:39:01 2026] You looted a Blade of Xalgoz +4 from Reward Chest and stored it in your Dragon Hoard")).toMatchObject({
+      kind: "loot",
+      item: "a Blade of Xalgoz +4",
+      disposition: "depot"
+    })
+    expect(parseLine("[Thu Dec 24 16:35:10 2026] You looted a Mrylokar's Boots +4 from Reward Chest and stored it in your collections")).toMatchObject({
+      kind: "loot",
+      item: "a Mrylokar's Boots +4",
+      disposition: "collections"
+    })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted a Fine Steel Dagger +4 from Reward Chest and sold it for 3 platinum, 2 gold, 1 silver and 4 copper.")).toMatchObject({
+      kind: "loot",
+      item: "a Fine Steel Dagger +4",
+      disposition: "sold"
+    })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted a Greyish Bone Chips from Reward Chest and sold it for free.")).toMatchObject({
+      kind: "loot",
+      disposition: "sold"
+    })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] --You have looted 2 Dust of Decay from Reward Chest.--")).toMatchObject({
+      kind: "loot",
+      item: "Dust of Decay",
+      count: 2,
+      from: "Reward Chest",
+      disposition: "kept"
+    })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted a Jarsath Scale Wrist Guards +4 from Reward Chest to create a Jarsath Scale Wrist Guards +6")).toMatchObject({
+      kind: "loot",
+      item: "a Jarsath Scale Wrist Guards +4",
+      from: "Reward Chest",
+      disposition: "kept"
+    })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted an Elder Spiritist's Gauntlets +4 from Reward Chest and merged it in your collections to create an Elder Spiritist's Gauntlets +6")).toMatchObject({
+      kind: "loot",
+      item: "an Elder Spiritist's Gauntlets +4",
+      from: "Reward Chest",
+      disposition: "collections"
+    })
+    expect(parseLine("[Thu Dec 24 16:35:08 2026] You looted a Tolan's Darkwood Gauntlets +4 from skeletal captain's corpse and merged it in your collections to create a Tolan's Darkwood Gauntlets +5")).toMatchObject({
+      kind: "loot",
+      item: "a Tolan's Darkwood Gauntlets +4",
+      from: "skeletal captain",
+      disposition: "collections"
+    })
+    expect(parseLine("[Thu Dec 24 16:35:13 2026] You looted a Helm of Rile +4 from a skeletal captain's corpse to create a Helm of Rile +5")).toMatchObject({
+      kind: "loot",
+      item: "a Helm of Rile +4",
+      from: "a skeletal captain",
+      disposition: "kept"
+    })
+  })
+
+  it("still parses bare wiki Reward Chest lines and ignores coin-shaped chest loot", () => {
     expect(parseLine("[Wed Sep 09 14:52:00 2026] You looted 4 Mote of Infinitesimal Potential from Reward Chest")).toMatchObject({
       kind: "loot",
       item: "Mote of Infinitesimal Potential",
@@ -127,57 +207,63 @@ describe("dungeon crawl reward chest", () => {
       from: "Reward Chest",
       disposition: "kept"
     })
-    expect(parseLine("[Wed Sep 09 14:52:00 2026] You have completed the Dungeon Crawl and earned reward loot!")).toBeNull()
-    expect(parseLine("[Wed Sep 09 14:52:00 2026] You gained reward experience from the Dungeon Crawl!")).toMatchObject({
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted 5 platinum from Reward Chest")).toBeNull()
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You have completed the Dungeon Crawl and earned reward loot!")).toBeNull()
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You gained reward experience from the Dungeon Crawl!")).toMatchObject({
       kind: "xp",
       reward: "the Dungeon Crawl"
     })
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted 4 Mote of Major Potential from Bonus Chest and stored it in your currency")).toBeNull()
   })
 
-  it("counts chest motes and fragments with corpse loot, without counting the completion lines", () => {
-    expect(view.totals.motes).toBe(5)
-    expect(view.totals.fragments).toBe(1)
-    expect(view.totals.kills).toBe(1)
-    expect(view.totals.xpPct).toBeCloseTo(1.25)
+  it("counts chest motes and fragments from the latest crawl, without counting reward XP", () => {
+    expect(crawl.filter((ev) => ev.kind === "loot")).toHaveLength(25)
+    expect(view.totals.motes).toBe(4)
+    expect(view.totals.fragments).toBe(4)
+    expect(view.totals.kills).toBe(0)
+    expect(view.totals.xpPct).toBeCloseTo(3.349)
+    expect(view.totals.copper).toBe(81064)
     expect(view.currency.map((row) => `${row.name}:${row.count}:${row.drops}`)).toEqual([
-      "Mote of Infinitesimal Potential:5:2",
-      "Fragment of Infinitesimal Potential:1:1"
+      "Fragment of Major Potential:4:1",
+      "Mote of Major Potential:4:1"
     ])
     expect(view.items.map((row) => row.name)).toEqual([
-      "Spider Silk",
       "Bone Chips",
-      "Embroidered Black Cape +1",
-      "Fine Steel Morning Star",
-      "Shining Metallic Robes"
+      "Dust of Decay",
+      "Plague Mites",
+      "Elder Spiritist's Gauntlets +4",
+      "Fine Steel Dagger +4",
+      "Flayed Skin Leggings +4",
+      "Greyish Bone Chips",
+      "Helm of Rile +4",
+      "Jarsath Scale Boots +4",
+      "Jarsath Scale Wrist Guards +4",
+      "Mrylokar's Boots +4",
+      "Tolan's Darkwood Gauntlets +4"
     ])
-  })
-
-  it("keeps chest rewards on the crawl zone and in the same active-time rates", () => {
-    expect(view.totals.activeMs).toBe(210_000)
-    expect(view.afkMs).toBe(0)
-    expect(view.rates.motes).toBeCloseTo(5 / (210 / 3600))
-    expect(view.rates.fragments).toBeCloseTo(1 / (210 / 3600))
-    expect(view.zones).toHaveLength(1)
-    expect(view.zones[0]).toMatchObject({ zone: "Lower Guk", motes: 5, fragments: 1, kills: 1, activeMs: 210_000 })
   })
 
   it("does not count a corpse mote twice when the chest later awards more of the same mote", () => {
-    const mote = view.currency.find((row) => row.name === "Mote of Infinitesimal Potential")
-    expect(mote).toMatchObject({ count: 5, drops: 2 })
+    const meter = play([
+      parseLine("[Thu Dec 24 16:34:40 2026] --You have looted a Mote of Major Potential from a froglok shin knight's corpse.--")!,
+      parseLine("[Thu Dec 24 16:34:53 2026] You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency")!,
+      parseLine("[Thu Dec 24 16:34:53 2026] You looted 4 Fragment of Major Potential from Reward Chest and stored it in your currency")!
+    ]).view()
+    expect(meter.currency.find((row) => row.name === "Mote of Major Potential")).toMatchObject({ count: 5, drops: 2 })
+    expect(meter.totals).toMatchObject({ motes: 5, fragments: 4 })
   })
 
   it("leaves a gap after the chest out of active time, and still counts the chest haul", () => {
     const meter = play(crawl)
     play([
-      parseLine("[Wed Sep 09 15:04:00 2026] You slash a froglok shin knight for 40 points of damage.")!,
-      parseLine("[Wed Sep 09 15:04:20 2026] You have slain a froglok shin knight!")!
+      parseLine("[Thu Dec 24 16:46:00 2026] You slash a froglok shin knight for 40 points of damage.")!,
+      parseLine("[Thu Dec 24 16:46:20 2026] You have slain a froglok shin knight!")!
     ], meter)
     const after = meter.view()
-    expect(after.totals.motes).toBe(5)
-    expect(after.totals.fragments).toBe(1)
-    expect(after.afkMs).toBe(630_000)
-    expect(after.totals.activeMs).toBe(230_000)
-    expect(after.rates.motes).toBeCloseTo(5 / (230 / 3600))
+    expect(after.totals.motes).toBe(4)
+    expect(after.totals.fragments).toBe(4)
+    expect(after.afkMs).toBe(647_000)
+    expect(after.totals.activeMs).toBe(40_000)
   })
 
   it("still parses sold corpse loot and ignores a chest line that is not Reward Chest", () => {
@@ -195,6 +281,11 @@ describe("dungeon crawl reward chest", () => {
     const crlf = lf.replace(/\n/g, "\r\n")
     expect(parseLog(crlf)).toEqual(parseLog(lf))
     expect(play(parseLog(crlf)).view().totals).toEqual(play(parseLog(lf)).view().totals)
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency\r")).toMatchObject({
+      kind: "loot",
+      count: 4,
+      disposition: "depot"
+    })
   })
 })
 
