@@ -1,6 +1,16 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
+import type { ExaltCatalog } from "./exaltations"
+import {
+  EXALT_PAIR_MS,
+  exaltCastLookbackMs,
+  exaltFallsBackToCast,
+  exaltPrefers,
+  focusNote,
+  lookupFocusEffect,
+  type ExaltPairKind
+} from "./focusLookup"
 import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
@@ -195,6 +205,8 @@ export interface ProcRow {
   inferred: boolean
   damage: number
   healing: number
+  /** Catalog focus effect for an exaltation item, when the lookup found one. */
+  effect?: string | null
   /** Fires per minute. */
   ppm: number
   damageShare: number
@@ -420,6 +432,9 @@ export class Session {
   private extraDamage = 0
   private extraHealing = 0
   private extraIncoming = 0
+  private exaltCatalog: ExaltCatalog | null = null
+  private lastYouCast: { t: number; spell: string } | null = null
+  private pendingExalt: PendingExalt[] = []
 
   private youKey: string
   private warderRe: RegExp
@@ -434,7 +449,7 @@ export class Session {
     this.rev += 1
   }
 
-  constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>) {
+  constructor(character: string, rules: ProcRule[], links?: BuffProcIndex, notProcs?: Iterable<string>, exaltCatalog?: ExaltCatalog | null) {
     this.character = character || "You"
     this.youKey = this.character.toLowerCase()
     this.warderRe = new RegExp(`^${escapeReg(this.character)}\`s warder$`, "i")
@@ -446,6 +461,11 @@ export class Session {
     for (const rule of rules) this.rememberRule(rule)
     this.links = links ?? { byProc: new Map(), byBuff: new Map(), fades: new Map(), castable: new Set() }
     this.notProcs = new Set([...(notProcs || [])].map((name) => spellKey(name)))
+    this.exaltCatalog = exaltCatalog ?? null
+  }
+
+  setExaltCatalog(catalog: ExaltCatalog | null) {
+    this.exaltCatalog = catalog
   }
 
   /** Drop each fight's raw lines once it closes. Session totals stay as numbers. */
@@ -465,6 +485,7 @@ export class Session {
   noteStamp(t: number) {
     this.bumpRevision()
     this.touchClock(t, false)
+    this.expirePendingExaltations(t)
   }
 
   setLinks(links: BuffProcIndex) {
@@ -473,6 +494,7 @@ export class Session {
   }
 
   exportHistory(): HistorySlice {
+    this.expirePendingExaltations(this.lastEventT, true)
     this.closeFight()
     return {
       fights: this.prefixFights.map((fight) => ({ ...fight })),
@@ -701,8 +723,13 @@ export class Session {
     this.bumpRevision()
     ev = interpretEvent(ev, this.links, this.buffRanks)
     this.touchClock(ev.t, ev.kind === "login")
-    if (ev.kind === "login") return
+    this.expirePendingExaltations(ev.t)
+    if (ev.kind === "login") {
+      this.expirePendingExaltations(ev.t, true)
+      return
+    }
     if (ev.kind === "zone") {
+      this.expirePendingExaltations(ev.t, true)
       this.closeFight()
       this.dropCharmsOnZone()
       this.zone = ev.zone
@@ -768,11 +795,12 @@ export class Session {
         const prev = this.buffRanks.get(spellKey(ev.base)) ?? 0
         if (ev.rank > prev) this.buffRanks.set(spellKey(ev.base), ev.rank)
       }
+      this.lastYouCast = { t: ev.t, spell: ev.spell }
+      this.pairPendingExaltations(ev.t, ev.spell, "cast")
       return
     }
     if (ev.kind === "exaltation") {
-      this.addBoth(this.fight, ev.item, "item", ev.item, "Exaltation line. Possibly a focus effect, unverified. It does not include a damage number.", 0, 0, null, true, this.youFire(ev.t, "", "line"))
-      this.noteRecent(ev.t, ev, true)
+      this.recordExaltation(ev)
       return
     }
     if (ev.kind === "absorb") {
@@ -862,6 +890,7 @@ export class Session {
     }
     if (ev.kind === "heal") {
       this.addHeal(ev)
+      if (this.isYou(ev.source)) this.pairPendingExaltations(ev.t, ev.ability, "heal")
       return
     }
     if (ev.kind === "level-down") {
@@ -873,10 +902,14 @@ export class Session {
     }
     if (ev.kind === "damage") {
       this.addDamage(ev)
+      if (this.isYou(ev.source) && (ev.lane === "spell" || ev.lane === "dot")) {
+        this.pairPendingExaltations(ev.t, ev.ability, "damage")
+      }
     }
   }
 
   fightSummaries(): FightSummary[] {
+    this.expirePendingExaltations(this.lastEventT)
     const live = this.fights.map((f) => this.summarize(f, f.id))
     return this.prefixFights.length ? [...this.prefixFights, ...live] : live
   }
@@ -944,6 +977,7 @@ export class Session {
   }
 
   detail(id: number | "session" | "zone"): Detail {
+    this.expirePendingExaltations(this.lastEventT)
     if (id === "zone") {
       const name = this.zone ? zoneLabel(this.zone) : "This zone"
       return this.toDetail(this.zoneTally, "zone", `Zone overall · ${name}`)
@@ -1581,6 +1615,101 @@ export class Session {
     return { owner: this.character, ownerKind: "you", hit: { t, target, amount: 0, crit: false, kind } }
   }
 
+  private recordExaltation(ev: Extract<LogEvent, { kind: "exaltation" }>) {
+    const lookup = lookupFocusEffect(this.exaltCatalog, ev.item, ev.phrase)
+    const fire = this.youFire(ev.t, "", "line")
+    const fight = this.fight
+    this.addBoth(fight, ev.item, "item", ev.item, lookup.note, 0, 0, null, true, fire)
+    this.markExaltEffect(ev.item, lookup.effect)
+    this.pendingExalt.push({
+      t: ev.t,
+      item: ev.item,
+      phrase: ev.phrase,
+      effect: lookup.effect,
+      fight,
+      fire
+    })
+    this.noteRecent(ev.t, ev, true)
+  }
+
+  private markExaltEffect(item: string, effect: string | null) {
+    const key = procKey("you", this.character, item)
+    const session = this.session.procs.get(key)
+    if (session) session.effect = effect
+    if (this.fight && !this.compact) {
+      const row = this.fight.procs.get(key)
+      if (row) row.effect = effect
+    }
+  }
+
+  private pairPendingExaltations(t: number, spell: string, kind: ExaltPairKind) {
+    if (!this.pendingExalt.length) return
+    const keep: PendingExalt[] = []
+    for (const pending of this.pendingExalt) {
+      if (t < pending.t || t - pending.t > EXALT_PAIR_MS || !exaltPrefers(pending.phrase, kind)) {
+        keep.push(pending)
+        continue
+      }
+      this.applyExaltPair(pending, spell)
+    }
+    this.pendingExalt = keep
+  }
+
+  private expirePendingExaltations(now: number, force = false) {
+    if (!this.pendingExalt.length || !now) return
+    const keep: PendingExalt[] = []
+    for (const pending of this.pendingExalt) {
+      if (!force && now - pending.t <= EXALT_PAIR_MS) {
+        keep.push(pending)
+        continue
+      }
+      const spell = this.fallbackCast(pending)
+      if (spell) this.applyExaltPair(pending, spell)
+    }
+    this.pendingExalt = keep
+  }
+
+  private fallbackCast(pending: PendingExalt): string | null {
+    if (!exaltFallsBackToCast(pending.phrase) || !this.lastYouCast) return null
+    const lookback = exaltCastLookbackMs(pending.phrase)
+    if (this.lastYouCast.t > pending.t + EXALT_PAIR_MS) return null
+    if (pending.t - this.lastYouCast.t > lookback) return null
+    return this.lastYouCast.spell
+  }
+
+  private applyExaltPair(pending: PendingExalt, spell: string) {
+    const note = focusNote(pending.effect, spell)
+    this.patchExaltRow(this.session, pending, note, spell)
+    if (pending.fight && !this.compact) this.patchExaltRow(pending.fight, pending, note, spell)
+    else if (this.fight && !this.compact) {
+      this.addProc(this.fight, pending.item, "item", spell, note, 0, 0, null, true, pending.fire)
+      const row = this.fight.procs.get(procKey("you", this.character, pending.item))
+      if (row) {
+        row.effect = pending.effect
+        this.stampExaltHit(row, pending.t, spell)
+      }
+    }
+  }
+
+  private patchExaltRow(tally: Tally, pending: PendingExalt, note: string, spell: string) {
+    const row = tally.procs.get(procKey("you", this.character, pending.item))
+    if (!row) return
+    row.note = note
+    row.trigger = spell
+    row.effect = pending.effect
+    this.stampExaltHit(row, pending.t, spell)
+  }
+
+  private stampExaltHit(row: ProcRow, t: number, spell: string) {
+    for (let i = row.recent.length - 1; i >= 0; i--) {
+      const hit = row.recent[i]
+      if (hit.t === t && hit.kind === "line") {
+        hit.target = spell
+        break
+      }
+    }
+  }
+
   private fireFrom(source: string, yours: boolean, hit: ProcHit): ProcFire {
     if (yours) return { owner: this.character, ownerKind: "you", hit }
     return { owner: source.trim(), ownerKind: "pet", hit }
@@ -1651,7 +1780,8 @@ export class Session {
         healShare: 0,
         editable: sourceType !== "buff" && sourceType !== "weapon",
         ranks: [],
-        inferred
+        inferred,
+        effect: null
       }
       tally.procs.set(k, row)
     }
@@ -2183,6 +2313,15 @@ interface ProcFire {
   owner: string
   ownerKind: "you" | "pet"
   hit: ProcHit
+}
+
+interface PendingExalt {
+  t: number
+  item: string
+  phrase: string
+  effect: string | null
+  fight: Tally | null
+  fire: ProcFire
 }
 
 /** One row per owner and proc, so your Puma Maw and your pet's Puma Maw stay apart. */

@@ -1131,6 +1131,7 @@ function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
   summary.append(name)
   const tags = el("span", "proc-tags")
   tags.append(tag(proc.sourceType, proc.sourceType === "unclassified" ? "warn" : "good"))
+  if (proc.effect) tags.append(tag(proc.effect, "good"))
   if (proc.inferred) tags.append(tag("Inferred", "warn"))
   summary.append(tags)
   summary.append(el("span", "proc-count", `× ${formatNumber(proc.fires || proc.count)}`))
@@ -1211,7 +1212,7 @@ function procRecentTable(proc: ProcRow): HTMLElement {
 
 function procResultCell(hit: ProcHit): HTMLElement {
   if (hit.kind === "resist") return el("td", "proc-resisted", "Resisted")
-  if (hit.kind === "line") return el("td", "muted", "Fired, no number in the log")
+  if (hit.kind === "line") return el("td", "muted", hit.target ? `Fired · ${hit.target}` : "Fired, no number in the log")
   const cell = el("td", "", `${formatNumber(hit.amount)} ${hit.kind === "heal" ? "healing" : "damage"}`)
   if (hit.crit) cell.append(" ", tag("Crit", "good"))
   return cell

@@ -393,10 +393,12 @@ export class Host {
     this.timers = this.makeTimers()
     this.spawns = this.makeSpawns()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.setExaltCatalog(this.exaltCatalog)
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
     this.loadLaneData()
+    this.session.setExaltCatalog(this.exaltCatalog)
     this.booted = true
     this.stopCharmAlerts = onCharmBreak((ev) => {
       if (!this.acceptingCharm || !this.alertsArmed) return
@@ -1250,6 +1252,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.setExaltCatalog(this.exaltCatalog)
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
@@ -1659,6 +1662,7 @@ export class Host {
     this.historyProgress = 0
     this.publish()
     const session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    session.setExaltCatalog(this.exaltCatalog)
     session.useCompact()
     const book = new DurationBook()
     const timers = this.makeTimers(book)

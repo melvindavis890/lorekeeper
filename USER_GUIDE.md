@@ -86,6 +86,8 @@ Under **Combat > Procs**.
 
 Procs from weapons, items, exaltations, invocations, and buffs, with counts, procs per minute, and damage or healing share, per fight or for the session. The log never says which item procced, so weapon procs list every possible item. You can map or edit a proc's source.
 
+A `(Exaltation)` line names the item and a phrase such as `feels alive with power`. Chronicle looks up that item's catalog focus, for example `Burning Affliction III`, and pairs the line with your spell, heal, or cast in the next two seconds. Lines that omit `(Exaltation)`, such as `Your Thurible of Efficacy flickers with a pale light.`, are left unmatched.
+
 - **What each proc adds:** DPS over combat time, with a resisted proc counted as zero. **On raid bosses** keeps the same proc rate and uses the damage and resists seen on raid bosses. **Lost to resists** is what the resisted fires would have added.
 - **Raid boss resists** and **Trash resists** are apart. Raid bosses are the targets on the Raids tab. A faded rate has fewer than 10 tries. A pet's resists are not in the log.
 - **Your proc exaltations and weapons** lists the ones in your inventory export. If two worn items give the same proc, the log cannot tell them apart and they share their numbers.

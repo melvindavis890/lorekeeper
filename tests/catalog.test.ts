@@ -48,7 +48,7 @@ describe("proc catalog", () => {
     expect(hit?.sourceType).toBe("weapon")
     expect(hit?.trigger).toContain("Hierophant`s Crook")
     expect(procs.find((row) => row.name === "Over Channel")?.sourceType).toBe("invocation")
-    expect(procs.find((row) => row.name === "Earthshaker")?.note).toContain("Possibly a focus effect")
+    expect(procs.find((row) => row.name === "Earthshaker")?.note).toContain("effect not in catalog")
     const heal = procs.find((row) => row.name === "Blessing of the Lord Commander")
     expect(heal?.sourceType).toBe("buff")
     expect(heal?.healing).toBeGreaterThan(0)
