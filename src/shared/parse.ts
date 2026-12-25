@@ -177,7 +177,7 @@ const PET_NOUNS = new Set([
   "swarm"
 ])
 const WHO = /^(?:AFK\s+)?(?:\*\s*RIP\s*\*)?\s*\[(?:(\d+)\s+([A-Za-z]{2,4}(?:\/[A-Za-z]{2,4}){0,3})|ANONYMOUS)\]\s+(.+?)\s+\(([^)]+)\)\s*(.*)$/i
-const EXALT = /^Your (.+?) \(Exaltation\) (feels alive with power|shimmers briefly|flickers with a pale light)\.$/
+const EXALT = /^Your (.+?) \(Exaltation\) (feels alive with power|shimmers briefly|flickers with a pale light|sparkles)\.$/
 const WORN = /^Your (.+?) spell has worn off(?: of (.+?))?\.$/
 const BLOCKED_ON = /^Your (.+?) spell did not take hold on (.+?)\. \(Blocked by (.+?)\.\)$/
 const BLOCKED = /^Your (.+?) spell did not take hold\. \(Blocked by (.+?)\.\)$/

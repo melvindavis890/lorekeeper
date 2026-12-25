@@ -49,6 +49,7 @@ import { ReadGeneration } from "../shared/readGen"
 import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "./logList"
 import { publishDelay } from "./publishPace"
 import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
+import { spellTypesFromJson } from "../shared/focusLookup"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
 import { questMatchesZone, questsFromJson, questViews, searchQuests, setQuestDone, setQuestItem, togglePin, withKeyQuests, type QuestQuery, type QuestRecord } from "../shared/quests"
 import { applyFactionLines, clearFactionOverride, followRaceLog, raceViews, racesFromJson, setFaction, setRaceStep, setRaceUnlocked, parseFactionLine, type RaceUnlock } from "../shared/races"
@@ -393,10 +394,12 @@ export class Host {
     this.timers = this.makeTimers()
     this.spawns = this.makeSpawns()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.bindSessionLookups()
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
     if (opts.logPath) this.settings.logPath = opts.logPath
     this.loadLaneData()
+    this.bindSessionLookups()
     this.booted = true
     this.stopCharmAlerts = onCharmBreak((ev) => {
       if (!this.acceptingCharm || !this.alertsArmed) return
@@ -1091,6 +1094,7 @@ export class Host {
     this.clearDerived()
     if (!this.booted) return
     this.session.setLinks(this.links)
+    this.session.setSpellTypes(spellTypesFromJson(this.spells))
     this.retimer()
     if (this.inventoryText) this.rebuildGear()
     else this.inventoryRevision += 1
@@ -1250,6 +1254,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.bindSessionLookups()
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
@@ -1659,6 +1664,8 @@ export class Host {
     this.historyProgress = 0
     this.publish()
     const session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    session.setExaltCatalog(this.exaltCatalog)
+    session.setSpellTypes(spellTypesFromJson(this.spells))
     session.useCompact()
     const book = new DurationBook()
     const timers = this.makeTimers(book)
@@ -2483,6 +2490,11 @@ export class Host {
     this.dirWatcher = null
     this.reads.bump()
     this.settingsDirty = false
+  }
+
+  private bindSessionLookups() {
+    this.session.setExaltCatalog(this.exaltCatalog)
+    this.session.setSpellTypes(spellTypesFromJson(this.spells))
   }
 
   private loadLaneData() {
