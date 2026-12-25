@@ -34,7 +34,7 @@ describe("versions", () => {
   it("matches package.json", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string }
     expect(pkg.version).toBe(APP_VERSION)
-    expect(APP_VERSION).toBe("1.1.2")
+    expect(APP_VERSION).toBe("1.1.3")
     const pkgScripts = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: { "dist:win": string } }
     expect(pkgScripts.scripts["dist:win"]).toContain("--publish never")
   })

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3 - 2026-12-24
+
+- **Dungeon Crawl Reward Chest motes and fragments**: Farm > Rates, Progress > Motes, and Farm > Drops now count Dungeon Crawl Reward Chest mote and fragment lines (PR #38).
+- **Real Reward Chest loot parsing**: updated Reward Chest parsing to match real EverQuest Legends log lines, including stored currency without a trailing period, items sold for free or coin, `.--` lines, tradeskill depot / Dragon Hoard / collection deposits, and `to create <item +N>` upgrades (PR #39).
+- **Exaltation focus tracking and spell pairing**: added parsing for `sparkles`, item lookup in `data/exaltations.json` (including apostrophe normalization such as `Djarn's Amethyst Ring`), focus-aware pairing with heals/DoTs/damage/casts (so healing focuses don't latch onto nearby `Malaria V` ticks and unmatched `sparkles` doesn't guess a prior cast), clean `target`/`trigger` labels with `Fired · <Spell>` display, and oldest-first handling for same-second double fires (PR #40).
+
 ## 1.1.2 - 2026-12-24
 
 - **Sidebar navigation**: grouped the sidebar into nine scrolling sections with sub-tabs (Combat, Progress, Farm, Gear, Quests, plus Raids, Spawns, Alerts, and Patch Notes), keeping Feedback and Settings pinned at the bottom.
