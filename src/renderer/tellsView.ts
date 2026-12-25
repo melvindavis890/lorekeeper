@@ -1,0 +1,169 @@
+import { filterTells, groupTellThreads, type TellMessage, type TellView } from "../shared/tells"
+import type { Snapshot } from "../shared/view"
+
+type Direction = "all" | "in" | "out"
+
+let partner: string | null = null
+let query = ""
+let direction: Direction = "all"
+
+/** Test hook: conversation, search, and direction survive redraws, so tests clear them. */
+export function resetTellUi() {
+  partner = null
+  query = ""
+  direction = "all"
+}
+
+const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
+const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+export function tellsView(s: Snapshot, redraw: () => void): HTMLElement {
+  const wrap = el("div", "stack tells")
+  wrap.append(header(s.tells, redraw))
+  if (!s.tells.messages.length) {
+    const card = el("section", "card")
+    card.append(
+      el("p", "kicker", "Tells"),
+      el("h2", "", "No tells in this log"),
+      el("p", "muted", "Incoming lines look like Name tells you, '…'. Outgoing lines look like You told Name, '…'. Group, guild, and say chat are left out.")
+    )
+    wrap.append(card)
+    return wrap
+  }
+  wrap.append(board(s.tells, redraw))
+  return wrap
+}
+
+function header(view: TellView, redraw: () => void): HTMLElement {
+  const card = el("section", "card")
+  const top = el("div", "spread")
+  const title = el("div")
+  title.append(el("p", "kicker", "Tells"), el("h2", "", "Incoming and outgoing tells"))
+  top.append(title)
+  card.append(top)
+  const incoming = view.messages.filter((row) => row.direction === "in").length
+  const outgoing = view.messages.length - incoming
+  card.append(el("p", "", view.messages.length
+    ? `${view.messages.length} ${view.messages.length === 1 ? "tell" : "tells"} with ${view.threads.length} ${view.threads.length === 1 ? "player" : "players"}: ${incoming} in, ${outgoing} out.`
+    : "Tells from the log appear here as they arrive."))
+  card.append(el("p", "faint", "The log is the only source. Chronicle does not send tells, and it does not read the game window."))
+
+  const tools = el("div", "row tell-tools")
+  const field = document.createElement("input")
+  field.type = "search"
+  field.id = "tell-filter"
+  field.placeholder = "Find a player or text"
+  field.value = query
+  field.setAttribute("aria-label", "Find a player or text")
+  field.addEventListener("input", () => {
+    query = field.value
+    redraw()
+  })
+  tools.append(field)
+  for (const [id, label] of [["all", "All"], ["in", "Incoming"], ["out", "Outgoing"]] as [Direction, string][]) {
+    const button = el("button", "ghost", label) as HTMLButtonElement
+    button.id = `tell-dir-${id}`
+    button.setAttribute("aria-pressed", direction === id ? "true" : "false")
+    button.addEventListener("click", () => {
+      direction = id
+      redraw()
+    })
+    tools.append(button)
+  }
+  card.append(tools)
+  return card
+}
+
+function board(view: TellView, redraw: () => void): HTMLElement {
+  const visible = filterTells(view.messages, { query, direction })
+  const threads = groupTellThreads(visible)
+  if (partner && !threads.some((row) => row.name.toLowerCase() === partner!.toLowerCase()) && !view.threads.some((row) => row.name.toLowerCase() === partner!.toLowerCase())) {
+    partner = null
+  }
+  const grid = el("div", "tell-board")
+  grid.append(threadList(threads, view.messages.length, redraw), messageList(visible))
+  return grid
+}
+
+function threadList(threads: ReturnType<typeof groupTellThreads>, total: number, redraw: () => void): HTMLElement {
+  const card = el("section", "card tell-threads-card")
+  card.append(el("p", "kicker", "Conversations"))
+  const list = el("div", "tell-threads")
+  list.id = "tell-threads"
+  list.setAttribute("role", "list")
+  list.append(threadButton(null, "All tells", total, "Every tell in log order", redraw))
+  if (!threads.length) list.append(el("p", "muted", "No conversations match that filter."))
+  for (const [index, row] of threads.entries()) {
+    const preview = `${row.lastDirection === "in" ? "In" : "Out"}: ${row.preview}`
+    list.append(threadButton(row.name, row.name, row.count, preview, redraw, index, row.lastT))
+  }
+  card.append(list)
+  return card
+}
+
+function threadButton(
+  name: string | null,
+  label: string,
+  count: number,
+  preview: string,
+  redraw: () => void,
+  index = -1,
+  lastT = 0
+): HTMLButtonElement {
+  const button = document.createElement("button")
+  button.type = "button"
+  button.id = name == null ? "tell-thread-all" : `tell-thread-${index}`
+  button.className = "ghost tell-thread"
+  const selected = name == null ? partner == null : partner?.toLowerCase() === name.toLowerCase()
+  button.setAttribute("aria-pressed", selected ? "true" : "false")
+  button.setAttribute("role", "listitem")
+  const head = el("span", "tell-thread-head")
+  head.append(el("b", "", label), el("span", "faint", `${count}`))
+  button.append(head, el("span", "tell-preview", preview))
+  if (lastT) button.append(el("span", "faint", when(lastT)))
+  button.addEventListener("click", () => {
+    partner = name
+    redraw()
+  })
+  return button
+}
+
+function messageList(visible: TellMessage[]): HTMLElement {
+  const rows = partner ? visible.filter((row) => row.partner.toLowerCase() === partner!.toLowerCase()) : visible
+  const card = el("section", "card tell-log-card")
+  const title = partner ? partner : "All tells"
+  card.append(el("p", "kicker", partner ? "Conversation" : "Chronological"))
+  card.append(el("h2", "", title))
+  const log = el("div", "tell-log")
+  log.id = "tell-log"
+  log.setAttribute("role", "list")
+  log.setAttribute("aria-label", partner ? `Tells with ${partner}` : "All tells")
+  if (!rows.length) {
+    log.append(el("p", "muted", "No tells match that filter."))
+    card.append(log)
+    return card
+  }
+  for (const row of rows) log.append(messageRow(row))
+  card.append(log)
+  card.append(el("p", "faint", "Incoming tells sit on the left. Outgoing tells sit on the right. Live updates keep this list where you scrolled it."))
+  return card
+}
+
+function messageRow(row: TellMessage): HTMLElement {
+  const line = el("article", `tell-line tell-${row.direction}`)
+  line.id = `tell-${row.id}`
+  line.setAttribute("role", "listitem")
+  const meta = el("p", "tell-meta")
+  const tag = el("span", `tag ${row.direction === "in" ? "good" : "warn"}`, row.direction === "in" ? "In" : "Out")
+  meta.append(tag, el("span", "", row.direction === "in" ? row.from : `You → ${row.to}`), el("span", "faint", clock(row.t)))
+  line.append(meta, el("p", "tell-text", row.message))
+  line.title = row.stamp
+  return line
+}
+
+function el(tagName: string, className?: string, text?: string): HTMLElement {
+  const node = document.createElement(tagName)
+  if (className) node.className = className
+  if (text) node.textContent = text
+  return node
+}

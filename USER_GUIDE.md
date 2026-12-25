@@ -48,11 +48,11 @@ The sections are listed down the left sidebar, with **Feedback** and **Settings*
 | **Farm** | Rates, Drops |
 | **Gear** | Inventory, Worn & looted, Upgrades +11, Exaltations, Crafting |
 | **Quests** | Quests, Epics, Races |
-| **Raids**, **Spawns**, **Alerts**, **Patch Notes** | None |
+| **Raids**, **Spawns**, **Alerts**, **Patch Notes**, **Tells** | None |
 
 The theme toggle, the **Overlays** button, and the version are at the bottom too.
 
-- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one of the nine above the pinned ones. A section reopens on the sub-tab you left it on.
+- Press the up and down arrow keys to move through the sections, or Ctrl+1 to Ctrl+9 to jump to one of the first nine above the pinned ones. **Tells** is the tenth scrolling section, so open it from the sidebar or with the arrow keys. A section reopens on the sub-tab you left it on.
 - With a sub-tab focused, the left and right arrow keys move along the sub-tabs.
 - Use the collapse toggle to shrink the sidebar to icons. Chronicle remembers this choice.
 - The character block at the top of the sidebar shows your name, server, classes, and level. Your invocation and stance are shown separately, because they are not classes.
@@ -203,6 +203,22 @@ See section 5.
 
 ### Patch Notes
 Recent official EverQuest Legends patch notes, shown as a title, a date, and a short excerpt, with **Open on site** to read the full note. Use **Check for notes** to refresh. Notes are cached, so the last ones you fetched still show when you are offline. New notes are marked.
+
+### Tells
+Incoming and outgoing private tells from the log, grouped by the other player. This is a history of tells already written to the log. Chronicle does not send tells and does not read the game window.
+
+- Conversations are listed by most recent activity, with a message count and the last line. **All tells** is the chronological list.
+- Incoming lines use the green **In** tag. Outgoing lines use the **Out** tag and sit on the right.
+- **Find a player or text** filters both the conversation list and the open thread. **All**, **Incoming**, and **Outgoing** limit the direction.
+- Live log updates keep the conversation list and the open thread where you scrolled them. Typing in the search field pauses redraws until you leave the field.
+
+Chronicle reads these log lines:
+
+- `Name tells you, 'message'` and `Name tells you, "message"`
+- `Name told you, 'message'` (older incoming tells, and some away-from-keyboard replies)
+- `You told Name, 'message'` and `You told Name, "message"`
+
+Pet attack tells (`Warder told you, 'Attacking a rat Master.'`), group, guild, raid, say, and shout lines are not tells. NPC dialogue that uses `says` is left out. A line that uses the tell wording is kept even when the speaker is not a one-word player name, because the log does not mark that speaker as an NPC.
 
 ### Feedback
 Report a bug or suggest something. Pick **Bug**, **Suggestion**, or **Other**, then fill in a short title and a description. **Open on GitHub** opens a filled-in issue in your browser. Read it over and create the issue there. You need a GitHub account, and issues are public. Nothing is sent until you create the issue.

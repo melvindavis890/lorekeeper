@@ -86,7 +86,7 @@ describe("sidebar across redraws", () => {
     live({ theme: "light", zone: "Somewhere else" })
     expect(nav()).toBe(list)
     expect([...nav().children]).toEqual(buttons)
-    expect(buttons).toHaveLength(9)
+    expect(buttons).toHaveLength(10)
   })
 
   it("keeps its place when a lower section is clicked, and moves the highlight", () => {

@@ -161,7 +161,7 @@ describe("sub-tabs", () => {
   })
 
   it("draws no bar in a section without sub-tabs", () => {
-    for (const id of ["raids", "spawns", "alerts", "patches", "feedback", "settings"]) {
+    for (const id of ["raids", "spawns", "alerts", "patches", "tells", "feedback", "settings"]) {
       window.__showTab?.(id)
       expect(at()).toEqual([`nav-${id}`, ""])
       expect(bar()).toBeNull()
@@ -364,17 +364,17 @@ describe("keys across the sections", () => {
       press(key, { ctrlKey: true })
       return section()
     })
-    expect(seen).toEqual([...nav().children].map((node) => node.id))
+    expect(seen).toEqual([...nav().children].slice(0, 9).map((node) => node.id))
   })
 
-  it("walks all eleven with the down arrow from any sub-tab", () => {
+  it("walks all twelve with the down arrow from any sub-tab", () => {
     window.__showTab?.("deaths")
     const seen: string[] = []
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 12; i++) {
       press("ArrowDown")
       seen.push(section())
     }
-    expect(seen).toEqual(["progress", "farm", "gear", "quests", "raids", "spawns", "alerts", "patches", "feedback", "settings", "combat"].map((id) => `nav-${id}`))
+    expect(seen).toEqual(["progress", "farm", "gear", "quests", "raids", "spawns", "alerts", "patches", "tells", "feedback", "settings", "combat"].map((id) => `nav-${id}`))
     expect(sub()).toBe("sub-deaths")
   })
 })

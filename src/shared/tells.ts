@@ -1,0 +1,123 @@
+import type { LogEvent } from "./parse"
+
+/** One private tell kept from the log. */
+export interface TellMessage {
+  id: number
+  t: number
+  stamp: string
+  direction: "in" | "out"
+  from: string
+  to: string
+  /** The other speaker: the sender on an incoming tell, the recipient on an outgoing one. */
+  partner: string
+  message: string
+}
+
+/** One conversation, newest activity first in {@link TellView.threads}. */
+export interface TellThread {
+  name: string
+  count: number
+  lastT: number
+  lastStamp: string
+  lastDirection: "in" | "out"
+  preview: string
+}
+
+export interface TellView {
+  messages: TellMessage[]
+  threads: TellThread[]
+}
+
+export const emptyTellView = (): TellView => ({ messages: [], threads: [] })
+
+/** Case-insensitive partner key. Display names keep the first spelling seen. */
+export function tellPartnerKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+export function tellPartner(ev: Pick<TellMessage, "direction" | "from" | "to">): string {
+  return ev.direction === "out" ? ev.to : ev.from
+}
+
+/** Group tells by the other player. Threads sort by most recent activity. Messages are in log order. */
+export function groupTellThreads(messages: readonly TellMessage[]): TellThread[] {
+  const threads = new Map<string, TellThread>()
+  for (const row of messages) {
+    const key = tellPartnerKey(row.partner)
+    if (!key) continue
+    const prev = threads.get(key)
+    if (!prev) {
+      threads.set(key, {
+        name: row.partner,
+        count: 1,
+        lastT: row.t,
+        lastStamp: row.stamp,
+        lastDirection: row.direction,
+        preview: row.message
+      })
+      continue
+    }
+    prev.count++
+    prev.lastT = row.t
+    prev.lastStamp = row.stamp
+    prev.lastDirection = row.direction
+    prev.preview = row.message
+  }
+  return [...threads.values()].sort((a, b) => b.lastT - a.lastT || a.name.localeCompare(b.name))
+}
+
+export interface TellFilter {
+  partner?: string | null
+  query?: string
+  direction?: "all" | "in" | "out"
+}
+
+/** Filter a chronological tell list by conversation, direction, and free text. */
+export function filterTells(messages: readonly TellMessage[], filter: TellFilter = {}): TellMessage[] {
+  const partner = filter.partner ? tellPartnerKey(filter.partner) : ""
+  const query = (filter.query ?? "").trim().toLowerCase()
+  const direction = filter.direction ?? "all"
+  return messages.filter((row) => {
+    if (partner && tellPartnerKey(row.partner) !== partner) return false
+    if (direction !== "all" && row.direction !== direction) return false
+    if (!query) return true
+    return row.partner.toLowerCase().includes(query) || row.message.toLowerCase().includes(query) || row.from.toLowerCase().includes(query) || row.to.toLowerCase().includes(query)
+  })
+}
+
+/**
+ * Incoming and outgoing tells from the loaded log.
+ * History is absorbed in front of the live tail, the same way deaths are.
+ */
+export class TellBook {
+  private messages: TellMessage[] = []
+  private nextId = 1
+
+  note(ev: LogEvent | null) {
+    if (ev?.kind !== "tell") return
+    const partner = tellPartner(ev)
+    if (!partner) return
+    this.messages.push({
+      id: this.nextId++,
+      t: ev.t,
+      stamp: ev.stamp,
+      direction: ev.direction,
+      from: ev.from,
+      to: ev.to,
+      partner,
+      message: ev.message
+    })
+  }
+
+  absorb(older: TellBook) {
+    const shift = older.messages.length
+    for (const row of this.messages) row.id += shift
+    this.messages = [...older.messages.map((row) => ({ ...row })), ...this.messages]
+    this.nextId = this.messages.reduce((max, row) => Math.max(max, row.id), 0) + 1
+  }
+
+  view(): TellView {
+    const messages = this.messages.map((row) => ({ ...row }))
+    return { messages, threads: groupTellThreads(messages) }
+  }
+}

@@ -108,7 +108,13 @@ export type LogEvent =
   | (LogEventBase & { kind: "charm"; name: string })
   /** `pet` is the charmed name so the charm-break alert can speak it. */
   | (LogEventBase & { kind: "charmBreak"; name: string | null; pet?: string; spell?: string })
-  | (LogEventBase & { kind: "tell"; from: string; message: string })
+  | (LogEventBase & {
+      kind: "tell"
+      from: string
+      to: string
+      message: string
+      direction: "in" | "out"
+    })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -185,8 +191,20 @@ const OVERWRITTEN = /^Your (.+?) spell on (.+?) has been overwritten\.$/
 const RUNE = /^You gain a rune for (\d+) points of absorption\.$/
 const AA_GAIN = /^You have gained (?:an|\d+) ability point(?:s|\(s\))?!/
 const AA_BUY = /^You have (?:improved|gained the ability) /
+/**
+ * Private tells. Incoming uses present tense on the live client (`tells you`)
+ * and past tense on older logs and some AFK auto-replies (`told you`).
+ * Outgoing is always `You told Name`. Group, guild, raid, say, and shout stay
+ * unmatched. Pet attack tells are parsed earlier as `pet`.
+ * NPC `says` lines are not tells. An NPC line that uses the tell wording is
+ * kept, because the log does not mark the speaker as an NPC.
+ */
 const TELL_IN = /^(.+?) tells you, '(.*)'$/
 const TELL_IN_DQ = /^(.+?) tells you, "(.*)"$/
+const TELL_IN_OLD = /^(.+?) told you, '(.*)'$/
+const TELL_IN_OLD_DQ = /^(.+?) told you, "(.*)"$/
+const TELL_OUT = /^You told (.+?), '(.*)'$/
+const TELL_OUT_DQ = /^You told (.+?), "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
 
 const STRIKE_LANE = new Set(["Tiger Claw", "Eagle Strike", "Dragon Punch", "Tail Rake"])
@@ -268,8 +286,10 @@ export function parseLine(line: string): LogEvent | null {
   if (pet) return { ...base, kind: "pet", name: pet[1].trim(), target: pet[2].trim(), via: "tell", owner: "You" }
   const leader = LEADER.exec(body)
   if (leader) return { ...base, kind: "pet", name: leader[1].trim(), via: "leader", owner: leader[2].trim() }
-  const tell = TELL_IN.exec(body) || TELL_IN_DQ.exec(body)
-  if (tell) return { ...base, kind: "tell", from: tell[1].trim(), message: tell[2] }
+  const tellIn = TELL_IN.exec(body) || TELL_IN_DQ.exec(body) || TELL_IN_OLD.exec(body) || TELL_IN_OLD_DQ.exec(body)
+  if (tellIn) return { ...base, kind: "tell", from: tellIn[1].trim(), to: "You", message: tellIn[2], direction: "in" }
+  const tellOut = TELL_OUT.exec(body) || TELL_OUT_DQ.exec(body)
+  if (tellOut) return { ...base, kind: "tell", from: "You", to: tellOut[1].trim(), message: tellOut[2], direction: "out" }
   const joined = GROUP_JOIN.exec(body)
   if (joined) return { ...base, kind: "player-seen", name: joined[1], channel: joined[2] === "raid" ? "raid" : "group" }
   const groupChat = GROUP_CHAT.exec(body)

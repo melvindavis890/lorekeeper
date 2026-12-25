@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { SECTIONS, moveSectionId, navOrder, resolveView, sectionOf, shortcutSectionId, viewsOf } from "../src/renderer/sections"
 
 describe("section registry", () => {
-  it("lists nine scrolling sections in order, with Feedback and Settings pinned", () => {
+  it("lists ten scrolling sections in order, with Feedback and Settings pinned", () => {
     expect(navOrder().map((section) => section.label)).toEqual([
       "Combat",
       "Progress",
@@ -13,6 +13,7 @@ describe("section registry", () => {
       "Spawns",
       "Alerts",
       "Patch Notes",
+      "Tells",
       "Feedback",
       "Settings"
     ])
@@ -37,17 +38,17 @@ describe("section registry", () => {
     for (const section of SECTIONS) for (const view of viewsOf(section)) expect(sectionOf(view).id).toBe(section.id)
   })
 
-  it("maps Ctrl+1 through Ctrl+9 onto the nine scrolling sections", () => {
+  it("maps Ctrl+1 through Ctrl+9 onto the first nine scrolling sections", () => {
     expect([..."123456789"].map((key) => shortcutSectionId(key))).toEqual([
       "combat", "progress", "farm", "gear", "quests", "raids", "spawns", "alerts", "patches"
     ])
     expect(shortcutSectionId("0")).toBeNull()
   })
 
-  it("walks all eleven sections with the arrows, and wraps", () => {
+  it("walks all twelve sections with the arrows, and wraps", () => {
     const walk = (direction: -1 | 1) => {
       const seen = ["combat"]
-      for (let i = 0; i < 11; i++) seen.push(moveSectionId(seen[seen.length - 1], direction))
+      for (let i = 0; i < 12; i++) seen.push(moveSectionId(seen[seen.length - 1], direction))
       return seen
     }
     const order = navOrder().map((section) => section.id)
@@ -78,6 +79,7 @@ describe("old section ids", () => {
     ["spawns", "spawns", "spawns"],
     ["alerts", "alerts", "alerts"],
     ["patches", "patches", "patches"],
+    ["tells", "tells", "tells"],
     ["feedback", "feedback", "feedback"],
     ["settings", "settings", "settings"]
   ])("%s opens %s / %s", (old, section, view) => {
