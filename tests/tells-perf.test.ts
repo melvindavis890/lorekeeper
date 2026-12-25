@@ -118,6 +118,30 @@ describe("tells tab with a long history", () => {
     expect(byId("tell-log").scrollTop).toBe(120)
   })
 
+  it("paints the visible tell window after a deep scroll and after returning to the tab", async () => {
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await frame()
+    const log = byId("tell-log")
+    log.scrollTop = 1600
+    log.dispatchEvent(new Event("scroll"))
+    expect(paintedRows()).toBeGreaterThan(0)
+    expect(log.textContent).not.toContain("hello 0")
+    expect(log.textContent).toMatch(/hello \d+|reply \d+/)
+    const deepIds = [...log.querySelectorAll<HTMLElement>(".tell-line")].map((node) => node.dataset.tellId)
+    expect(deepIds[0]).not.toBe("1")
+
+    window.__showTab?.("alerts")
+    expect(document.getElementById("tell-log")).toBeNull()
+    window.__showTab?.("tells")
+    const again = byId("tell-log")
+    // Browsers reset a reattached scroller to the top without firing scroll.
+    again.scrollTop = 0
+    await frame()
+    expect(again.querySelectorAll(".tell-line").length).toBeGreaterThan(0)
+    expect(again.textContent).toContain("hello 0")
+    expect(again.querySelector(".tell-line")?.getAttribute("data-tell-id")).toBe("1")
+  })
+
   it("redraws a live update in well under 200 ms", () => {
     const before = byId("tell-log")
     const idle = redrawMs({ zone: "West Commonlands" })

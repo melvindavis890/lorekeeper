@@ -14,6 +14,7 @@ let query = ""
 let direction: Direction = "all"
 let viewNode: HTMLElement | null = null
 let viewKey = ""
+let paintTellLog: (() => void) | null = null
 const rowHeights = new Map<number, number>()
 
 /** Test hook: conversation, search, and direction survive redraws, so tests clear them. */
@@ -23,6 +24,7 @@ export function resetTellUi() {
   direction = "all"
   viewNode = null
   viewKey = ""
+  paintTellLog = null
   rowHeights.clear()
 }
 
@@ -65,9 +67,21 @@ export function tellVisibleRange(
   }
 }
 
+/** Reattach can reset scrollTop without a scroll event, so the painted window must follow the viewport. */
+function syncTellLog() {
+  const paint = paintTellLog
+  if (!paint) return
+  paint()
+  requestAnimationFrame(paint)
+}
+
 export function tellsView(s: Snapshot, redraw: () => void): HTMLElement {
   const key = [tellFingerprint(s.tells), partner ?? "", query, direction].join("\n")
-  if (viewNode && key === viewKey) return viewNode
+  if (viewNode && key === viewKey) {
+    syncTellLog()
+    return viewNode
+  }
+  paintTellLog = null
   const wrap = el("div", "stack tells")
   wrap.append(header(s.tells, redraw))
   if (!s.tells.messages.length) {
@@ -244,9 +258,10 @@ function mountTellLog(log: HTMLElement, rows: TellMessage[]) {
     if (changed) paint(false)
   }
 
-  log.addEventListener("scroll", paint)
+  log.addEventListener("scroll", () => paint())
+  paintTellLog = () => paint()
   paint()
-  requestAnimationFrame(paint)
+  requestAnimationFrame(() => paint())
 }
 
 function messageRow(row: TellMessage): HTMLElement {
