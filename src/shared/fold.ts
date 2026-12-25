@@ -4,12 +4,13 @@ import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import type { ExaltCatalog } from "./exaltations"
 import {
   EXALT_PAIR_MS,
+  exaltAccepts,
   exaltCastLookbackMs,
   exaltFallsBackToCast,
-  exaltPrefers,
   focusNote,
   lookupFocusEffect,
-  type ExaltPairKind
+  type ExaltPairKind,
+  type SpellHint
 } from "./focusLookup"
 import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
@@ -164,6 +165,8 @@ export interface ProcHit {
   kind: "damage" | "heal" | "resist" | "line"
   /** A damage or heal over time tick. Later ticks of one landing are not new fires. */
   tick?: boolean
+  /** Paired spell for an exaltation line. Kept off `target` so the recent table stays a target. */
+  spell?: string
 }
 
 export interface SpellTries {
@@ -433,6 +436,7 @@ export class Session {
   private extraHealing = 0
   private extraIncoming = 0
   private exaltCatalog: ExaltCatalog | null = null
+  private spellTypes = new Map<string, SpellHint>()
   private lastYouCast: { t: number; spell: string } | null = null
   private pendingExalt: PendingExalt[] = []
 
@@ -466,6 +470,10 @@ export class Session {
 
   setExaltCatalog(catalog: ExaltCatalog | null) {
     this.exaltCatalog = catalog
+  }
+
+  setSpellTypes(types: Map<string, SpellHint> | null) {
+    this.spellTypes = types ?? new Map()
   }
 
   /** Drop each fight's raw lines once it closes. Session totals stay as numbers. */
@@ -796,7 +804,7 @@ export class Session {
         if (ev.rank > prev) this.buffRanks.set(spellKey(ev.base), ev.rank)
       }
       this.lastYouCast = { t: ev.t, spell: ev.spell }
-      this.pairPendingExaltations(ev.t, ev.spell, "cast")
+      this.pairPendingExaltations({ t: ev.t, kind: "cast", spell: ev.spell })
       return
     }
     if (ev.kind === "exaltation") {
@@ -890,7 +898,7 @@ export class Session {
     }
     if (ev.kind === "heal") {
       this.addHeal(ev)
-      if (this.isYou(ev.source)) this.pairPendingExaltations(ev.t, ev.ability, "heal")
+      if (this.isYou(ev.source)) this.pairPendingExaltations({ t: ev.t, kind: "heal", spell: ev.ability })
       return
     }
     if (ev.kind === "level-down") {
@@ -903,7 +911,7 @@ export class Session {
     if (ev.kind === "damage") {
       this.addDamage(ev)
       if (this.isYou(ev.source) && (ev.lane === "spell" || ev.lane === "dot")) {
-        this.pairPendingExaltations(ev.t, ev.ability, "damage")
+        this.pairPendingExaltations({ t: ev.t, kind: "damage", spell: ev.ability, lane: ev.lane })
       }
     }
   }
@@ -1642,15 +1650,16 @@ export class Session {
     }
   }
 
-  private pairPendingExaltations(t: number, spell: string, kind: ExaltPairKind) {
+  private pairPendingExaltations(event: { t: number; kind: ExaltPairKind; spell: string; lane?: "spell" | "dot" | "melee" | "nonmelee" | "environment" }) {
     if (!this.pendingExalt.length) return
+    const pair = { kind: event.kind, spell: event.spell, lane: event.lane, hint: this.spellHint(event.spell) }
     const keep: PendingExalt[] = []
     for (const pending of this.pendingExalt) {
-      if (t < pending.t || t - pending.t > EXALT_PAIR_MS || !exaltPrefers(pending.phrase, kind)) {
+      if (event.t < pending.t || event.t - pending.t > EXALT_PAIR_MS || !exaltAccepts(pending.phrase, pending.effect, pair)) {
         keep.push(pending)
         continue
       }
-      this.applyExaltPair(pending, spell)
+      this.applyExaltPair(pending, event.spell)
     }
     this.pendingExalt = keep
   }
@@ -1670,11 +1679,17 @@ export class Session {
   }
 
   private fallbackCast(pending: PendingExalt): string | null {
-    if (!exaltFallsBackToCast(pending.phrase) || !this.lastYouCast) return null
+    if (!exaltFallsBackToCast(pending.phrase, pending.effect) || !this.lastYouCast) return null
     const lookback = exaltCastLookbackMs(pending.phrase)
     if (this.lastYouCast.t > pending.t + EXALT_PAIR_MS) return null
     if (pending.t - this.lastYouCast.t > lookback) return null
+    const pair = { kind: "cast" as const, spell: this.lastYouCast.spell, hint: this.spellHint(this.lastYouCast.spell) }
+    if (!exaltAccepts(pending.phrase, pending.effect, pair)) return null
     return this.lastYouCast.spell
+  }
+
+  private spellHint(spell: string): SpellHint | null {
+    return this.spellTypes.get(spellKey(spell)) || null
   }
 
   private applyExaltPair(pending: PendingExalt, spell: string) {
@@ -1682,7 +1697,7 @@ export class Session {
     this.patchExaltRow(this.session, pending, note, spell)
     if (pending.fight && !this.compact) this.patchExaltRow(pending.fight, pending, note, spell)
     else if (this.fight && !this.compact) {
-      this.addProc(this.fight, pending.item, "item", spell, note, 0, 0, null, true, pending.fire)
+      this.addProc(this.fight, pending.item, "item", pending.item, note, 0, 0, null, true, pending.fire)
       const row = this.fight.procs.get(procKey("you", this.character, pending.item))
       if (row) {
         row.effect = pending.effect
@@ -1695,16 +1710,15 @@ export class Session {
     const row = tally.procs.get(procKey("you", this.character, pending.item))
     if (!row) return
     row.note = note
-    row.trigger = spell
+    row.trigger = pending.item
     row.effect = pending.effect
     this.stampExaltHit(row, pending.t, spell)
   }
 
   private stampExaltHit(row: ProcRow, t: number, spell: string) {
-    for (let i = row.recent.length - 1; i >= 0; i--) {
-      const hit = row.recent[i]
-      if (hit.t === t && hit.kind === "line") {
-        hit.target = spell
+    for (const hit of row.recent) {
+      if (hit.t === t && hit.kind === "line" && !hit.spell) {
+        hit.spell = spell
         break
       }
     }

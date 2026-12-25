@@ -1212,7 +1212,7 @@ function procRecentTable(proc: ProcRow): HTMLElement {
 
 function procResultCell(hit: ProcHit): HTMLElement {
   if (hit.kind === "resist") return el("td", "proc-resisted", "Resisted")
-  if (hit.kind === "line") return el("td", "muted", hit.target ? `Fired · ${hit.target}` : "Fired, no number in the log")
+  if (hit.kind === "line") return el("td", "muted", hit.spell ? `Fired · ${hit.spell}` : "Fired, no number in the log")
   const cell = el("td", "", `${formatNumber(hit.amount)} ${hit.kind === "heal" ? "healing" : "damage"}`)
   if (hit.crit) cell.append(" ", tag("Crit", "good"))
   return cell
