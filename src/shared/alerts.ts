@@ -145,7 +145,8 @@ const COMMON_PATTERNS: Record<CommonCode, RegExp> = {
 }
 
 const YOU_DIED = /^you have been slain(?: by (.+?))?[.!]?$/i
-const TELL_LINE = /^(.+?) tells you, ['"](.*)['"]$/i
+/** Speaker names cannot contain a comma, matching parse.ts, so a quoted tell inside chat is not a tell. */
+const TELL_LINE = /^([^,\n]+?) tells you, ['"](.*)['"]$/i
 
 export function starterRules(): AlertRule[] {
   return [
