@@ -33,6 +33,7 @@ import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type
 import { FarmMeter } from "../shared/farm"
 import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
+import { TellBook } from "../shared/tells"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -338,9 +339,11 @@ export class Host {
   private progressionBook = new ProgressionBook("You")
   private farm = new FarmMeter()
   private deaths = new DeathRecorder("You")
+  private tells = new TellBook()
   private recipes: RecipeBook | null | undefined
   private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
+  private historyTells: TellBook | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
@@ -626,7 +629,8 @@ export class Host {
       upgrades: this.upgradeView(),
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
-      crafting: this.craftView()
+      crafting: this.craftView(),
+      tells: this.tells.view()
     }
     this.lastSnap = snap
     return snap
@@ -1262,6 +1266,8 @@ export class Host {
     this.historySpawns = null
     this.deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = null
+    this.tells = new TellBook()
+    this.historyTells = null
     this.deathPick = null
     this.debuffs.clear()
     this.historyProgression = null
@@ -1676,6 +1682,8 @@ export class Host {
     this.historySpawns = spawns
     const deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = deaths
+    const tells = new TellBook()
+    this.historyTells = tells
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1696,6 +1704,7 @@ export class Host {
       this.session.absorbHistory(session.exportHistory())
       this.spawns.absorb(spawns)
       this.deaths.absorb(deaths)
+      this.tells.absorb(tells)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
       for (const row of book.all()) {
@@ -1714,6 +1723,7 @@ export class Host {
       if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
       if (this.historySpawns === spawns) this.historySpawns = null
       if (this.historyDeaths === deaths) this.historyDeaths = null
+      if (this.historyTells === tells) this.historyTells = null
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1730,6 +1740,7 @@ export class Host {
     if (cutoff && t && t < cutoff) return
     const ev = parseLine(trimmed)
     this.historyDeaths?.note(ev, stripStamp(trimmed), t, session.zone ? zoneLabel(session.zone) : "")
+    this.historyTells?.note(ev)
     if (!ev) {
       if (t) session.noteStamp(t)
       const body = stripStamp(trimmed)
@@ -1779,6 +1790,7 @@ export class Host {
     if (!trimmed) return
     const ev = parseLine(trimmed)
     this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
+    this.tells.note(ev)
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT

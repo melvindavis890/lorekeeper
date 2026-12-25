@@ -44,7 +44,7 @@ export const SUB_BAR = ".tabs"
  * Scroll boxes besides `#main` that a redraw rebuilds. Their offsets are kept by position.
  * The sidebar section list is not here because a redraw never rebuilds it.
  */
-export const KEPT_SCROLLERS = [".table-scroll", ".feedback-text", ".switcher-menu", SUB_BAR] as const
+export const KEPT_SCROLLERS = [".table-scroll", ".feedback-text", ".switcher-menu", ".tell-threads", ".tell-log", SUB_BAR] as const
 
 /**
  * Give focus back after a redraw. A plain focus() scrolls the control into view, which

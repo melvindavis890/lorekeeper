@@ -71,6 +71,7 @@ export const SECTIONS: Section[] = [
   { id: "spawns", label: "Spawns", icon: "M7 3 h10|M7 21 h10|M8 3 c0 6 8 6 8 9 s-8 3 -8 9|M16 3 c0 6 -8 6 -8 9 s8 3 8 9" },
   { id: "alerts", label: "Alerts", icon: "M6 16 h12 l-1.4 -2.2 V10 a4.6 4.6 0 0 0 -9.2 0 v3.8 z|M10 16.5 a2 2 0 0 0 4 0" },
   { id: "patches", label: "Patch Notes", icon: "M7 3 h7 l5 5 v13 H7 z|M14 3 v5 h5" },
+  { id: "tells", label: "Tells", icon: "M5 6 h14 v9 H10 l-3 3 v-3 H5 z|M8 10 h8|M8 13 h5" },
   { id: "feedback", label: "Feedback", icon: "M4 5 h16 v11 H11 l-4 4 v-4 H4 z|M8 9 h8|M8 12 h5", pinned: true },
   { id: "settings", label: "Settings", icon: "M12 8 a4 4 0 1 0 0.01 0|M12 3 v2.5|M12 18.5 V21|M3 12 h2.5|M18.5 12 H21|M5.8 5.8 l1.8 1.8|M16.4 16.4 l1.8 1.8|M18.2 5.8 l-1.8 1.8|M7.6 16.4 l-1.8 1.8", pinned: true }
 ]

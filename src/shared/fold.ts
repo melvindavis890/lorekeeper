@@ -789,7 +789,8 @@ export class Session {
       return
     }
     if (ev.kind === "tell") {
-      if (looksLikePlayerName(ev.from)) this.notePlayer(ev.from, false)
+      const other = ev.direction === "out" ? ev.to : ev.from
+      if (looksLikePlayerName(other)) this.notePlayer(other, false)
       return
     }
     if (ev.kind === "pet") {

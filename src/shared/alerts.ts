@@ -567,7 +567,10 @@ function triggerCaps(trigger: AlertTrigger, ctx: AlertContext): Record<string, s
       }
     }
     case "tell": {
-      if (ctx.event?.kind === "tell") return { from: ctx.event.from, message: ctx.event.message, "1": ctx.event.from, "2": ctx.event.message }
+      if (ctx.event?.kind === "tell") {
+        if (ctx.event.direction === "out") return null
+        return { from: ctx.event.from, message: ctx.event.message, "1": ctx.event.from, "2": ctx.event.message }
+      }
       if (ctx.event) return null
       const told = TELL_LINE.exec(ctx.body)
       if (!told) return null

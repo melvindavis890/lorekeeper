@@ -134,6 +134,9 @@ describe("rule matching", () => {
     const pet = parseLine(stamp("A wolf told you, 'Attacking a bear Master.'"))
     expect(pet?.kind).toBe("pet")
     expect(evaluateAlerts([rule], ctx({ body: pet!.raw, event: pet }))).toEqual([])
+    const outgoing = parseLine(stamp("You told Rahh, 'incoming'"))
+    expect(outgoing).toMatchObject({ kind: "tell", direction: "out", to: "Rahh" })
+    expect(evaluateAlerts([rule], ctx({ body: outgoing!.raw, event: outgoing }))).toEqual([])
   })
 
   it("matches your death and not a kill you made", () => {

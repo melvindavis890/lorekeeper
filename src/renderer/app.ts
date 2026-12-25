@@ -63,6 +63,7 @@ import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
 import { craftView } from "./craftView"
 import { deathView } from "./deathView"
+import { tellsView } from "./tellsView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { feedbackView } from "./feedbackView"
@@ -733,6 +734,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     deaths: (row) => deathView(row, send),
     crafting: (row) => craftView(row),
     patches,
+    tells: (row) => tellsView(row, render),
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()
     }),

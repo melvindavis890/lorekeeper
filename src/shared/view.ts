@@ -12,6 +12,7 @@ import type { SpawnView } from "./spawns"
 import type { GearProc } from "./procValue"
 import type { CraftView } from "./crafting"
 import type { DeathView } from "./deaths"
+import type { TellView } from "./tells"
 import type { UpgradeView } from "./upgrades"
 import type { ProgressionSnapshot } from "./progression"
 import type { RecipientLoadout } from "./loadout"
@@ -273,6 +274,8 @@ export interface Snapshot {
   gearProcs: GearProc[]
   deaths: DeathView
   crafting: CraftView
+  /** Incoming and outgoing tells from the loaded log. */
+  tells: TellView
 }
 
 export type Command =

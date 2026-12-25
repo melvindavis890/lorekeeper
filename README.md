@@ -27,6 +27,7 @@ The window, tray, and on-screen copy say Chronicle. Downloads and one-click upda
 - **Spawns.** Respawn countdowns for named mobs and their placeholders, seeded from the wiki and corrected by the gaps in your own log, with a warning before the pop.
 - **Alerts.** Sound and speech alerts for charm break, your death, tells, buff fades, named or raid kills, low health, mez breaks, debuffs about to wear off, and custom log lines. The Alerts tab has a voice picker (default voice, rate, and pitch) and a **Preview** button. Alerts and setup can be shared as a short paste string.
 - **Patch Notes.** Recent official EQL patch notes as a title, a date, and a short excerpt, with a link to the original page.
+- **Tells.** Incoming and outgoing private tells from the log, grouped by player, with a chronological list and a search.
 - **Raid resists and proc value.** Resist rates on raid bosses and on trash, and the DPS each proc and exaltation really adds.
 - **Upgrades.** What your motes, fragments, and spare copies can upgrade now, what each slot still needs up to +11, and how loadouts compare.
 - **Crafting.** What your bags and bank can craft now, what is one component away, and where to get that component.
