@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4 - 2026-12-25
+
+- **Tells tab**: added a Tells section to the sidebar (after Patch Notes) tracking incoming, AFK, and outgoing tells, with per-player conversations, an All tells view, search, and direction filters (PR #42). AFK `told you` replies now trigger tell alerts.
+- **Tell alert quotes, Tells performance, and filter highlight**: hardened the spoken tell alert fallback against quoted tells in other chat channels, kept Tells tab redraws fast on long tell histories with view reuse and a virtualized log window (including repainting after switching tabs), and added an active highlight to the selected `All` / `Incoming` / `Outgoing` filter button (PR #43).
+
 ## 1.1.3 - 2026-12-24
 
 - **Dungeon Crawl Reward Chest motes and fragments**: Farm > Rates, Progress > Motes, and Farm > Drops now count Dungeon Crawl Reward Chest mote and fragment lines (PR #38).

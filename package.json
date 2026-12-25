@@ -1,7 +1,7 @@
 {
   "name": "lorekeeper",
   "productName": "Lorekeeper",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "Chronicle, an unofficial log tracker and DPS meter for EverQuest Legends",
   "author": "the project authors",
   "license": "MIT",
