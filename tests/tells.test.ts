@@ -83,6 +83,44 @@ describe("tell parsing", () => {
     expect(parseLine(stamp("You told"))).toBeNull()
   })
 
+  it("does not treat a quoted tell inside group chat as a tell", () => {
+    expect(parseLine(stamp("Carol tells the group, 'Bob told you, 'hi''"))).toMatchObject({
+      kind: "player-seen",
+      name: "Carol",
+      channel: "group"
+    })
+    expect(parseLine(stamp("Carol tells the group, 'Bob tells you, 'hi''"))).toMatchObject({
+      kind: "player-seen",
+      name: "Carol",
+      channel: "group"
+    })
+  })
+
+  it("does not treat a quoted tell inside guild, say, or shout chat as a tell", () => {
+    expect(parseLine(stamp("Carol tells the guild, 'Bob told you, 'hi''"))).toBeNull()
+    expect(parseLine(stamp("Carol tells the guild, 'Bob tells you, 'hi''"))).toBeNull()
+    expect(parseLine(stamp("Carol says, 'Bob told you, 'hi''"))).toBeNull()
+    expect(parseLine(stamp("You say, 'Bob tells you, 'hi''"))).toBeNull()
+    expect(parseLine(stamp("Carol shouts, 'Bob told you, 'hi''"))).toBeNull()
+    expect(parseLine(stamp("Carol shouts, 'Bob tells you, 'hi''"))).toBeNull()
+  })
+
+  it("keeps an outgoing tell that quotes a tell as outgoing", () => {
+    expect(parseLine(stamp("You told Mira, 'Bob told you, 'hi''"))).toMatchObject({
+      kind: "tell",
+      direction: "out",
+      from: "You",
+      to: "Mira",
+      message: "Bob told you, 'hi'"
+    })
+    expect(parseLine(stamp("You told Mira, 'Bob tells you, 'hi''"))).toMatchObject({
+      kind: "tell",
+      direction: "out",
+      to: "Mira",
+      message: "Bob tells you, 'hi'"
+    })
+  })
+
   it("keeps a tell-format line even when the speaker is not a one-word player name", () => {
     expect(parseLine(stamp("a guard tells you, 'halt'"))).toMatchObject({
       kind: "tell",

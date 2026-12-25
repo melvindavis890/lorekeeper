@@ -198,13 +198,15 @@ const AA_BUY = /^You have (?:improved|gained the ability) /
  * unmatched. Pet attack tells are parsed earlier as `pet`.
  * NPC `says` lines are not tells. An NPC line that uses the tell wording is
  * kept, because the log does not mark the speaker as an NPC.
+ * The speaker or recipient cannot contain a comma, so a quoted tell inside
+ * group, guild, say, shout, or another tell is not read as its own tell.
  */
-const TELL_IN = /^(.+?) tells you, '(.*)'$/
-const TELL_IN_DQ = /^(.+?) tells you, "(.*)"$/
-const TELL_IN_OLD = /^(.+?) told you, '(.*)'$/
-const TELL_IN_OLD_DQ = /^(.+?) told you, "(.*)"$/
-const TELL_OUT = /^You told (.+?), '(.*)'$/
-const TELL_OUT_DQ = /^You told (.+?), "(.*)"$/
+const TELL_IN = /^([^,\n]+?) tells you, '(.*)'$/
+const TELL_IN_DQ = /^([^,\n]+?) tells you, "(.*)"$/
+const TELL_IN_OLD = /^([^,\n]+?) told you, '(.*)'$/
+const TELL_IN_OLD_DQ = /^([^,\n]+?) told you, "(.*)"$/
+const TELL_OUT = /^You told ([^,\n]+?), '(.*)'$/
+const TELL_OUT_DQ = /^You told ([^,\n]+?), "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
 
 const STRIKE_LANE = new Set(["Tiger Claw", "Eagle Strike", "Dragon Punch", "Tail Rake"])
