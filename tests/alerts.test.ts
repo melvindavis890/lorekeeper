@@ -139,6 +139,27 @@ describe("rule matching", () => {
     expect(evaluateAlerts([rule], ctx({ body: outgoing!.raw, event: outgoing }))).toEqual([])
   })
 
+  it("does not treat a quoted tell inside chat as a spoken tell alert", () => {
+    const rule = custom({ id: "tell", trigger: { type: "tell" }, speech: "Tell from {from}. {message}" })
+    const nested = [
+      "Carol tells the guild, 'Bob tells you, 'hi''",
+      "Carol tells the group, 'Bob tells you, 'hi''",
+      "Carol says, 'Bob tells you, 'hi''",
+      "You say, 'Bob tells you, 'hi''",
+      "Carol shouts, 'Bob tells you, 'hi''",
+      "You told Mira, 'Bob tells you, 'hi''"
+    ]
+    for (const body of nested) {
+      const event = parseLine(stamp(body))
+      expect(evaluateAlerts([rule], ctx({ body, event })), body).toEqual([])
+      expect(evaluateAlerts([rule], ctx({ body })), body).toEqual([])
+    }
+    const incoming = evaluateAlerts([rule], ctx({ body: "Mira tells you, 'omw'" }))
+    expect(incoming[0].speech).toBe("Tell from Mira. omw")
+    const named = parseLine(stamp("a guard tells you, 'halt'"))
+    expect(evaluateAlerts([rule], ctx({ body: named!.raw, event: named }))[0].speech).toBe("Tell from a guard. halt")
+  })
+
   it("matches your death and not a kill you made", () => {
     const rule = starterRules().find((row) => row.id === "starter-you-died")!
     const died = evaluateAlerts([rule], ctx({ body: "You have been slain by a goblin!" }))

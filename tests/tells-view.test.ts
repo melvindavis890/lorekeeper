@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
-import { resetTellUi } from "../src/renderer/tellsView"
+import { resetTellUi, tellVisibleRange } from "../src/renderer/tellsView"
 import type { Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -86,12 +86,59 @@ describe("tells tab", () => {
     expect(byId("tell-log").querySelector(".tell-in")).toBeNull()
   })
 
+  it("marks the selected direction filter with aria-pressed", () => {
+    window.__showTab?.("tells")
+    expect(byId("tell-dir-all").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-dir-in").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-dir-out").getAttribute("aria-pressed")).toBe("false")
+
+    byId("tell-dir-in").click()
+    expect(byId("tell-dir-all").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-dir-in").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-dir-out").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-log").querySelector(".tell-out")).toBeNull()
+
+    byId("tell-dir-out").click()
+    expect(byId("tell-dir-all").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-dir-in").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-dir-out").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-log").querySelector(".tell-in")).toBeNull()
+
+    byId("tell-dir-all").click()
+    expect(byId("tell-dir-all").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-dir-in").getAttribute("aria-pressed")).toBe("false")
+    expect(byId("tell-dir-out").getAttribute("aria-pressed")).toBe("false")
+  })
+
+  it("windows a long chronological list instead of painting every tell", () => {
+    expect(tellVisibleRange([0, 84, 168, 252, 336], 0, 160, 1)).toEqual({ start: 0, end: 3 })
+    expect(tellVisibleRange([0, 84, 168, 252, 336], 170, 80, 1)).toEqual({ start: 1, end: 4 })
+  })
+
   it("keeps the tell log scrolled across a live redraw", () => {
     window.__showTab?.("tells")
     const log = byId("tell-log")
     log.scrollTop = 80
     live({ zone: "East Commonlands" })
     expect(byId("tell-log").scrollTop).toBe(80)
+  })
+
+  it("keeps All tells, grouping, search, and direction after a live redraw", () => {
+    window.__showTab?.("tells")
+    expect(byId("tell-thread-all").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-log").textContent).toContain("omw")
+    const field = byId("tell-filter") as HTMLInputElement
+    field.value = "Mira"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    byId("tell-dir-in").click()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    live({ zone: "West Commonlands" })
+    expect((byId("tell-filter") as HTMLInputElement).value).toBe("Mira")
+    expect(byId("tell-dir-in").getAttribute("aria-pressed")).toBe("true")
+    expect(byId("tell-log").textContent).toContain("omw")
+    expect(byId("tell-log").textContent).not.toContain("meet at the bank")
+    expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Mira"))).toBe(true)
+    expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Soandso"))).toBe(false)
   })
 
   it("opens Tells with __showTab and leaves Ctrl+9 on Patch Notes", () => {

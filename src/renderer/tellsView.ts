@@ -3,21 +3,85 @@ import type { Snapshot } from "../shared/view"
 
 type Direction = "all" | "in" | "out"
 
+/** Estimated tell row height, including the gap, until a painted row is measured. */
+export const TELL_ROW_EST = 84
+const TELL_OVERSCAN = 8
+const TELL_VIEW_FALLBACK = 640
+const TELL_GAP = 6
+
 let partner: string | null = null
 let query = ""
 let direction: Direction = "all"
+let viewNode: HTMLElement | null = null
+let viewKey = ""
+let paintTellLog: (() => void) | null = null
+const rowHeights = new Map<number, number>()
 
 /** Test hook: conversation, search, and direction survive redraws, so tests clear them. */
 export function resetTellUi() {
   partner = null
   query = ""
   direction = "all"
+  viewNode = null
+  viewKey = ""
+  paintTellLog = null
+  rowHeights.clear()
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
+export function tellFingerprint(view: TellView): string {
+  const messages = view.messages
+  const first = messages[0]
+  const last = messages.length > 1 ? messages[messages.length - 1] : first
+  return [
+    messages.length,
+    first?.id ?? "",
+    first?.t ?? "",
+    last?.id ?? "",
+    last?.t ?? "",
+    last?.message ?? "",
+    view.threads.length
+  ].join("|")
+}
+
+/** Inclusive start, exclusive end, of the tell rows that belong in the painted window. */
+export function tellVisibleRange(
+  offsets: readonly number[],
+  scrollTop: number,
+  viewHeight: number,
+  overscan = TELL_OVERSCAN
+): { start: number; end: number } {
+  const count = Math.max(0, offsets.length - 1)
+  if (!count) return { start: 0, end: 0 }
+  const top = Math.max(0, scrollTop)
+  const bottom = top + Math.max(0, viewHeight)
+  let start = 0
+  while (start < count && offsets[start + 1] <= top) start++
+  let end = start
+  while (end < count && offsets[end] < bottom) end++
+  return {
+    start: Math.max(0, start - overscan),
+    end: Math.min(count, end + overscan)
+  }
+}
+
+/** Reattach can reset scrollTop without a scroll event, so the painted window must follow the viewport. */
+function syncTellLog() {
+  const paint = paintTellLog
+  if (!paint) return
+  paint()
+  requestAnimationFrame(paint)
+}
+
 export function tellsView(s: Snapshot, redraw: () => void): HTMLElement {
+  const key = [tellFingerprint(s.tells), partner ?? "", query, direction].join("\n")
+  if (viewNode && key === viewKey) {
+    syncTellLog()
+    return viewNode
+  }
+  paintTellLog = null
   const wrap = el("div", "stack tells")
   wrap.append(header(s.tells, redraw))
   if (!s.tells.messages.length) {
@@ -28,9 +92,13 @@ export function tellsView(s: Snapshot, redraw: () => void): HTMLElement {
       el("p", "muted", "Incoming lines look like Name tells you, '…'. Outgoing lines look like You told Name, '…'. Group, guild, and say chat are left out.")
     )
     wrap.append(card)
+    viewKey = key
+    viewNode = wrap
     return wrap
   }
   wrap.append(board(s.tells, redraw))
+  viewKey = key
+  viewNode = wrap
   return wrap
 }
 
@@ -48,7 +116,9 @@ function header(view: TellView, redraw: () => void): HTMLElement {
     : "Tells from the log appear here as they arrive."))
   card.append(el("p", "faint", "The log is the only source. Chronicle does not send tells, and it does not read the game window."))
 
-  const tools = el("div", "row tell-tools")
+  const tools = el("div", "row tell-tools filters")
+  tools.setAttribute("role", "group")
+  tools.setAttribute("aria-label", "Tell direction")
   const field = document.createElement("input")
   field.type = "search"
   field.id = "tell-filter"
@@ -143,15 +213,61 @@ function messageList(visible: TellMessage[]): HTMLElement {
     card.append(log)
     return card
   }
-  for (const row of rows) log.append(messageRow(row))
+  mountTellLog(log, rows)
   card.append(log)
   card.append(el("p", "faint", "Incoming tells sit on the left. Outgoing tells sit on the right. Live updates keep this list where you scrolled it."))
   return card
 }
 
+function rowHeight(row: TellMessage): number {
+  return rowHeights.get(row.id) ?? TELL_ROW_EST
+}
+
+function tellOffsets(rows: readonly TellMessage[]): number[] {
+  const offsets = [0]
+  for (const row of rows) offsets.push(offsets[offsets.length - 1] + rowHeight(row))
+  return offsets
+}
+
+function mountTellLog(log: HTMLElement, rows: TellMessage[]) {
+  log.classList.add("tell-log-virtual")
+  const spacer = el("div", "tell-log-spacer")
+  const windowEl = el("div", "tell-log-window")
+  log.append(spacer, windowEl)
+
+  const paint = (remeasure = true) => {
+    const offsets = tellOffsets(rows)
+    const view = log.clientHeight || TELL_VIEW_FALLBACK
+    spacer.style.height = `${offsets[offsets.length - 1]}px`
+    const range = tellVisibleRange(offsets, log.scrollTop, view)
+    windowEl.style.transform = `translateY(${offsets[range.start]}px)`
+    windowEl.replaceChildren()
+    for (let i = range.start; i < range.end; i++) windowEl.append(messageRow(rows[i]))
+    if (!remeasure) return
+    let changed = false
+    for (const node of windowEl.querySelectorAll<HTMLElement>(".tell-line")) {
+      const id = Number(node.dataset.tellId)
+      const measured = node.offsetHeight
+      if (!Number.isFinite(id) || measured <= 0) continue
+      const next = measured + TELL_GAP
+      if (rowHeights.get(id) !== next) {
+        rowHeights.set(id, next)
+        changed = true
+      }
+    }
+    if (changed) paint(false)
+  }
+
+  log.addEventListener("scroll", () => paint())
+  paintTellLog = () => paint()
+  paint()
+  requestAnimationFrame(() => paint())
+}
+
 function messageRow(row: TellMessage): HTMLElement {
   const line = el("article", `tell-line tell-${row.direction}`)
   line.id = `tell-${row.id}`
+  line.dataset.tellId = String(row.id)
   line.setAttribute("role", "listitem")
   const meta = el("p", "tell-meta")
   const tag = el("span", `tag ${row.direction === "in" ? "good" : "warn"}`, row.direction === "in" ? "In" : "Out")
