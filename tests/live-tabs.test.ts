@@ -1,0 +1,243 @@
+// @vitest-environment jsdom
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { Host } from "../src/main/host"
+import { invalidateLogList, listLogFiles } from "../src/main/logList"
+import { LOG_SCAN_MS } from "../src/main/publishPace"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed } from "../src/shared/snapshotWire"
+import type { Command, Snapshot } from "../src/shared/view"
+
+const ROOT = path.join(__dirname, "..")
+const TABS = ["meter", "breakdown", "procs", "leveling", "epics", "raids", "drops", "xp", "motes", "rates", "compare", "spawns", "deaths", "tells", "settings", "patches"]
+const dir = mkdtempSync(path.join(os.tmpdir(), "chron-live-tabs-"))
+let deliver: (payload: unknown) => void
+let open: Host | null = null
+let opened = 0
+let need: DetailNeed = null
+let feed = new SnapshotFeed()
+
+type Inner = {
+  ingestLine: (line: string, alert: boolean) => void
+  settings: { logDir: string }
+  patches: { loading: boolean }
+  updateStatus: string
+  updateDetail: string | null
+}
+const inner = (host: Host) => host as unknown as Inner
+
+/** Sends what the main process sends: a full snapshot, or a live tick that leaves out what did not change. */
+function send(host: Host, force = false) {
+  const payload = feed.next(host.snapshot(), host, need, force)
+  deliver(structuredClone(payload))
+  return payload
+}
+
+const html = () => document.getElementById("app")?.innerHTML ?? ""
+const show = (tab: string) => window.__showTab?.(tab)
+
+async function start(lines: string[]): Promise<Host> {
+  open?.close()
+  const home = path.join(dir, String(++opened))
+  const logs = path.join(home, "Logs")
+  mkdirSync(logs, { recursive: true })
+  const log = path.join(logs, "eqlog_Rahh_freeport.txt")
+  writeFileSync(log, `${lines.join("\n")}\n`)
+  const host = new Host({ userData: path.join(home, "user"), dataDir: path.join(ROOT, "data"), logPath: log, network: false })
+  open = host
+  inner(host).settings.logDir = logs
+  await host.start()
+  await host.whenIdle()
+  send(host, true)
+  return host
+}
+
+/** The live tick must leave the page as a redraw from a full snapshot would. */
+function expectCurrent(host: Host, tab: string, where: string) {
+  const live = html()
+  send(host, true)
+  show(tab)
+  expect(live, where).toBe(html())
+}
+
+beforeAll(async () => {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+  HTMLMediaElement.prototype.play = async () => undefined
+  window.lorekeeper = {
+    command: async () => null as unknown as Snapshot,
+    onSnapshot: (cb) => {
+      deliver = cb as (payload: unknown) => void
+    },
+    needDetail: (next) => {
+      need = next
+      if (open) send(open)
+    }
+  }
+  document.body.innerHTML = '<div id="app"></div>'
+  await import("../src/renderer/app")
+})
+
+afterAll(() => {
+  open?.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const at = (sec: number) => `[Wed Dec 16 18:${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")} 2026]`
+
+describe("live ticks keep the open tab current", () => {
+  it("lists a new kill on Spawns when no timer is running", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("spawns")
+    inner(host).ingestLine(`${at(5)} You have slain a dervish cutthroat!`, true)
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("a dervish cutthroat")
+    expectCurrent(host, "spawns", "spawns")
+  })
+
+  it("moves the Compare numbers during a fight", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} You slash a rat for 40 points of damage.`, `${at(5)} You slash a rat for 40 points of damage.`])
+    await host.command({ type: "set-compare", a: "session", b: null } as Command)
+    send(host, true)
+    show("compare")
+    inner(host).ingestLine(`${at(6)} You slash a rat for 900 points of damage.`, true)
+    send(host)
+    expectCurrent(host, "compare", "compare")
+  })
+
+  it("shows update progress on Settings", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("settings")
+    inner(host).updateDetail = "Downloading the update…"
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("Downloading the update…")
+  })
+
+  it("clears the Patches check when it ends with the same notes", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("patches")
+    inner(host).patches.loading = true
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("Checking…")
+    inner(host).patches.loading = false
+    send(host)
+    expect(document.getElementById("main")?.textContent).not.toContain("Checking…")
+  })
+
+  it("adds a new character's log to the list", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("settings")
+    writeFileSync(path.join(inner(host).settings.logDir, "eqlog_Zed_freeport.txt"), `${at(1)} hi\n`)
+    invalidateLogList()
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("Zed · freeport")
+  })
+
+  it("still paints a full snapshot that arrived while text was selected", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("alerts")
+    const rule = { ...host.snapshot().alertRules[0], name: "Renamed while selected" }
+    document.getSelection()?.selectAllChildren(document.querySelector("#main p") as Node)
+    await host.command({ type: "save-alert", rule })
+    send(host, true)
+    send(host)
+    expect(document.getElementById("main")?.textContent).not.toContain("Renamed while selected")
+    document.getSelection()?.removeAllRanges()
+    document.dispatchEvent(new Event("selectionchange"))
+    expect(document.getElementById("main")?.textContent).toContain("Renamed while selected")
+  })
+
+  it("sends a combat log only while Breakdown shows it", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} You slash a rat for 40 points of damage.`])
+    let sec = 2
+    const tick = () => {
+      inner(host).ingestLine(`${at(sec)} You slash a rat for ${40 + sec++} points of damage.`, true)
+      const payload = send(host)
+      if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+      return [payload.live.meter.lines.length > 0, payload.live.zoneDetail.lines.length > 0]
+    }
+    show("meter")
+    expect(tick()).toEqual([false, false])
+    show("breakdown")
+    expect(document.getElementById("main")?.textContent).toContain("2 lines.")
+    expect(tick()).toEqual([true, false])
+    window.__setBreakdown?.("zone")
+    expect(tick()).toEqual([false, true])
+    expectCurrent(host, "breakdown", "zone overall")
+    show("settings")
+    expect(tick()).toEqual([false, false])
+    show("breakdown")
+    expect(tick()).toEqual([false, true])
+    expectCurrent(host, "breakdown", "back on zone overall")
+    window.__setBreakdown?.("fight")
+    expect(tick()).toEqual([true, false])
+    expectCurrent(host, "breakdown", "back on this fight")
+  })
+
+  it("sends a loot line without the catalog, the logs, or the tells", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} Mira tells you, 'hello'`])
+    show("drops")
+    const stamp = host.catalogStamp
+    inner(host).ingestLine(`${at(5)} --You have looted a Snake Fang from a moss snake's corpse.--`, true)
+    const payload = send(host)
+    expect(host.catalogStamp).not.toBe(stamp)
+    if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+    expect(payload.catalog).toBeUndefined()
+    expect(payload.live.tells).toBeUndefined()
+    expect(payload.live.loot?.length).toBe(1)
+    expect(document.getElementById("main")?.textContent).toContain("Snake Fang")
+    expectCurrent(host, "drops", "drops")
+  })
+
+  it("sends only the catalog sections that changed, there and back", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("patches")
+    for (const loading of [true, false, true]) {
+      inner(host).patches.loading = loading
+      const payload = send(host)
+      if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+      expect(Object.keys(payload.catalog ?? {})).toEqual(["patches"])
+      expect(document.getElementById("main")?.textContent?.includes("Checking…")).toBe(loading)
+    }
+  })
+
+  it("scans the log folder once per interval, however many snapshots are built", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    const { logDir } = inner(host).settings
+    writeFileSync(path.join(logDir, "eqlog_Zed_freeport.txt"), `${at(1)} hi\n`)
+    expect(listLogFiles(logDir, { now: Date.now() + LOG_SCAN_MS - 1000, maxAge: LOG_SCAN_MS })).toHaveLength(1)
+    expect(listLogFiles(logDir, { now: Date.now() + LOG_SCAN_MS + 1000, maxAge: LOG_SCAN_MS })).toHaveLength(2)
+  })
+
+  it("holds a fight's lines on a live tick, but never under another fight", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} You slash a rat for 40 points of damage.`])
+    const first = host.snapshot()
+    expect(first.meter.lines.length).toBe(1)
+    const { hold } = decodeSnapshotWire(first)
+    const tick = (snap: Snapshot) => decodeSnapshotWire(encodeSnapshotWire(snap, "s", false, { detail: null }), hold).snap
+    expect(tick(first)?.meter.lines).toEqual(first.meter.lines)
+    // Same mob, same zone, so the label cannot tell the two fights apart.
+    const again = { ...first, meter: { ...first.meter, lines: [{ ...first.meter.lines[0], t: first.meter.lines[0].t + 60_000 }] } }
+    expect(tick(again)?.meter.lines).toEqual([])
+    const visit = { ...first, zoneDetail: { ...first.zoneDetail, lines: again.meter.lines } }
+    expect(tick(visit)?.zoneDetail.lines).toEqual([])
+  })
+
+  for (const name of ["death-recap", "sebilis-solo", "karnors-refined", "farm-session", "loadout-compare", "spawn-camp"]) {
+    it(`matches a full redraw on every tab while ${name} plays`, async () => {
+      const lines = readFileSync(path.join(ROOT, "fixtures", `${name}.log`), "utf8").split(/\r?\n/).filter(Boolean)
+      const cut = Math.max(1, Math.floor(lines.length / 10))
+      const host = await start(lines.slice(0, cut))
+      await host.command({ type: "set-compare", a: "session", b: null } as Command)
+      send(host, true)
+      const step = Math.max(1, Math.floor((lines.length - cut) / 48))
+      for (let i = cut, n = 0; i < lines.length; i += step, n++) {
+        const tab = TABS[n % TABS.length]
+        show(tab)
+        for (const line of lines.slice(i, i + step)) inner(host).ingestLine(line, true)
+        send(host)
+        expectCurrent(host, tab, `${name} line ${i} on ${tab}`)
+      }
+    }, 20000)
+  }
+})

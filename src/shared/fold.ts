@@ -380,6 +380,8 @@ export class Session {
   whoClasses: string[] = []
   coinCopper = 0
   loot: LootRow[] = []
+  /** Bumps whenever a loot row is added, trimmed, or rewritten in place. */
+  lootRevision = 0
   private playId = 1
   private nextPlayId = 2
   private playStart = 0
@@ -589,9 +591,14 @@ export class Session {
       slice.playSessionStart > 0
 
     if (continuous) {
+      let rewritten = false
       for (const row of this.loot) {
-        if (row.sessionId === 1) row.sessionStart = slice.playSessionStart
+        if (row.sessionId === 1 && row.sessionStart !== slice.playSessionStart) {
+          row.sessionStart = slice.playSessionStart
+          rewritten = true
+        }
       }
+      if (rewritten) this.lootRevision++
       if (this.playId === 1) this.playStart = slice.playSessionStart
     }
     this.backfillLeadingZones(slice)
@@ -609,6 +616,7 @@ export class Session {
       sessionStart: row.sessionStart || 0
     }))
     this.loot = [...olderRows, ...this.loot]
+    this.lootRevision++
     this.trimLoot()
   }
 
@@ -643,15 +651,21 @@ export class Session {
   private backfillLeadingZones(slice: HistorySlice) {
     const label = slice.zone ? zoneLabel(slice.zone) : ""
     if (!label) return
+    let filled = false
     for (const row of this.loot) {
       if (this.loginSessions.has(row.sessionId)) break
       if (row.zone) break
       row.zone = label
+      filled = true
     }
+    if (filled) this.lootRevision++
   }
 
   private trimLoot() {
-    if (this.loot.length > LOOT_CAP) this.loot.splice(0, this.loot.length - LOOT_CAP)
+    if (this.loot.length > LOOT_CAP) {
+      this.loot.splice(0, this.loot.length - LOOT_CAP)
+      this.lootRevision++
+    }
   }
 
   private touchClock(t: number, login: boolean) {
@@ -837,6 +851,7 @@ export class Session {
         sessionId: this.playId,
         sessionStart: this.playStart || ev.t
       })
+      this.lootRevision++
       this.trimLoot()
       return
     }

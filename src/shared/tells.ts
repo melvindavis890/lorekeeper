@@ -92,6 +92,12 @@ export function filterTells(messages: readonly TellMessage[], filter: TellFilter
 export class TellBook {
   private messages: TellMessage[] = []
   private nextId = 1
+  private rev = 0
+  private cached: TellView | null = null
+
+  get revision(): number {
+    return this.rev
+  }
 
   note(ev: LogEvent | null) {
     if (ev?.kind !== "tell") return
@@ -107,6 +113,8 @@ export class TellBook {
       partner,
       message: ev.message
     })
+    this.rev += 1
+    this.cached = null
   }
 
   absorb(older: TellBook) {
@@ -114,10 +122,14 @@ export class TellBook {
     for (const row of this.messages) row.id += shift
     this.messages = [...older.messages.map((row) => ({ ...row })), ...this.messages]
     this.nextId = this.messages.reduce((max, row) => Math.max(max, row.id), 0) + 1
+    this.rev += 1
+    this.cached = null
   }
 
   view(): TellView {
+    if (this.cached) return this.cached
     const messages = this.messages.map((row) => ({ ...row }))
-    return { messages, threads: groupTellThreads(messages) }
+    this.cached = { messages, threads: groupTellThreads(messages) }
+    return this.cached
   }
 }

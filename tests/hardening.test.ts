@@ -18,7 +18,7 @@ import { refreshWikiCache, wikiRefreshDue } from "../src/main/dataRefresh"
 import { Host } from "../src/main/host"
 import { ItemClient } from "../src/main/itemClient"
 import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "../src/main/logList"
-import { snapshotDelivery } from "../src/main/overlaySnapshot"
+import { snapshotDelivery, windowIsDrawing } from "../src/main/overlaySnapshot"
 import { PatchBook } from "../src/main/patches"
 import { fullMainGap, publishDelay } from "../src/main/publishPace"
 import { CRASH_LOG_MAX, crashLogPath, trimCrashLog, writeCrash } from "../src/main/crashLog"
@@ -58,6 +58,8 @@ describe("snapshot section cache", () => {
     const first = listLogFiles(dir, { now })
     writeFileSync(path.join(dir, "eqlog_Mira_freeport.txt"), "hi\n")
     expect(listLogFiles(dir, { now: now + 10 }).map((row) => row.character).sort()).toEqual(["Rahh"])
+    expect(listLogFiles(dir, { maxAge: 5000, now: now + 3000 }).map((row) => row.character).sort()).toEqual(["Rahh"])
+    expect(listLogFiles(dir, { maxAge: 5000, now: now + 5000 }).map((row) => row.character).sort()).toEqual(["Mira", "Rahh"])
     invalidateLogList()
     expect(listLogFiles(dir, { now: now + 10 }).map((row) => row.character).sort()).toEqual(["Mira", "Rahh"])
     rmSync(dir, { recursive: true, force: true })
@@ -347,6 +349,8 @@ describe("speech, arrows, and publish pace", () => {
 
   it("slows snapshots while a log is loading", () => {
     expect(publishDelay(false)).toBe(200)
+    expect(publishDelay(false, false)).toBe(1000)
+    expect(publishDelay(false, false, true)).toBe(200)
     expect(publishDelay(true)).toBe(1000)
     expect(fullMainGap(false)).toBe(200)
     expect(fullMainGap(true)).toBe(1000)
@@ -385,6 +389,7 @@ describe("windows, crash log, wiki cache, and patches", () => {
     expect(snapshotDelivery(true, 0, { history: true, sinceFullMainMs: 100 }).main).toBe(false)
     expect(snapshotDelivery(true, 1, { history: true, sinceFullMainMs: 100 })).toMatchObject({ build: true, main: false, overlays: true, alerts: true })
     expect(snapshotDelivery(true, 0, { history: true, sinceFullMainMs: 1000 }).main).toBe(true)
+    expect(windowIsDrawing({ isDestroyed: () => false, isVisible: () => true, isMinimized: () => true })).toBe(false)
   })
 
   it("caps the crash log", () => {
