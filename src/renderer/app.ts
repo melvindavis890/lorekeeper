@@ -23,7 +23,7 @@ import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../sh
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
-import { decodeSnapshotWire, isSnapshotWire, type WireHold } from "../shared/snapshotWire"
+import { decodeSnapshotWire, isSnapshotWire, type DetailNeed, type WireHold } from "../shared/snapshotWire"
 import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
   SECTIONS,
@@ -137,6 +137,8 @@ let heldForHidden = false
 let lastPaintKey = ""
 let paintFull = true
 let wireHold: Partial<WireHold> = {}
+/** What the main process was last told. Undefined until the first paint, so a reload tells it again. */
+let toldDetail: DetailNeed | undefined
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -234,6 +236,14 @@ function noteMainDrawing() {
   api?.setMainDrawing?.(!pageIsHidden())
 }
 
+/** Only Breakdown reads the combat log lines, and only one log at a time. */
+function noteDetailNeed() {
+  const need = tab === "breakdown" ? breakdownScope : null
+  if (need === toldDetail) return
+  toldDetail = need
+  api?.needDetail?.(need)
+}
+
 api?.onSnapshot((payload) => {
   const decoded = decodeSnapshotWire(payload, wireHold)
   wireHold = decoded.hold
@@ -292,7 +302,6 @@ window.__sidebar = (mode: string) => {
 window.__setBreakdown = (scope: string) => {
   if (scope === "fight" || scope === "zone") {
     breakdownScope = scope
-    void api?.command({ type: "need-zone-detail", on: scope === "zone" })
     render()
   }
 }
@@ -471,6 +480,7 @@ function render(fromSnapshot = false) {
     }
   }
   paintTip()
+  noteDetailNeed()
 }
 
 function selectionMark(): SelectionMark | null {
@@ -1019,7 +1029,6 @@ function breakdown(s: Snapshot): HTMLElement {
 function scopeButton(label: string, scope: "fight" | "zone"): HTMLButtonElement {
   const node = button(label, () => {
     breakdownScope = scope
-    void api?.command({ type: "need-zone-detail", on: scope === "zone" })
     render()
   }, "ghost")
   node.setAttribute("aria-pressed", breakdownScope === scope ? "true" : "false")
@@ -2891,6 +2900,7 @@ declare global {
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       setMainDrawing?: (drawing: boolean) => void
+      needDetail?: (need: DetailNeed) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
       lookupItem?: (name: string) => Promise<ItemNote | null>
       openFeedback?: (url: string) => Promise<boolean>

@@ -6,7 +6,7 @@ import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
-import { encodeSnapshotWire } from "../shared/snapshotWire"
+import { encodeSnapshotWire, readDetailNeed, type DetailNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
@@ -99,6 +99,8 @@ app.whenReady().then(async () => {
   let lastTellsRev = -1
   let lastLootRev = ""
   let rendererDrawing = true
+  /** Which combat log the main window is showing. Live ticks leave the others out. */
+  let detailNeed: DetailNeed = null
   const send = (forceFull = false) => {
     const openOverlays = liveOverlays().filter((win) => windowIsDrawing(win))
     const visible = windowIsDrawing(main) && rendererDrawing
@@ -118,7 +120,7 @@ app.whenReady().then(async () => {
       main.webContents.send("snapshot", encodeSnapshotWire(snapshot, host.catalogStamp, includeCatalog, {
         includeTells,
         includeLoot,
-        zoneFull: host.zoneDetailWanted,
+        detail: detailNeed,
         tellsRev: host.tellsRevision,
         lootRev: host.lootRevision
       }))
@@ -140,6 +142,10 @@ app.whenReady().then(async () => {
     if (next === rendererDrawing) return
     rendererDrawing = next
     if (rendererDrawing) send(true)
+  })
+  ipcMain.on("detail-need", (_event, need: unknown) => {
+    detailNeed = readDetailNeed(need)
+    if (detailNeed) send()
   })
   watchOverlay(dps)
   watchOverlay(buffs)

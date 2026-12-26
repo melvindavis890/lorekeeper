@@ -48,7 +48,7 @@ describe("snapshot wire and overlay payload", () => {
     const live = encodeSnapshotWire(snap, host.catalogStamp, false, {
       includeTells: false,
       includeLoot: false,
-      zoneFull: false,
+      detail: null,
       tellsRev: host.tellsRevision,
       lootRev: host.lootRevision
     })
@@ -226,7 +226,7 @@ describe("zone detail payload", () => {
     const live = encodeSnapshotWire(snap, host.catalogStamp, false, {
       includeTells: false,
       includeLoot: false,
-      zoneFull: false,
+      detail: null,
       tellsRev: host.tellsRevision,
       lootRev: host.lootRevision
     })
@@ -239,8 +239,8 @@ describe("zone detail payload", () => {
     expect(leanZoneBytes).toBeLessThan(20_000)
     expect(liveBytes).toBeLessThan(full)
     expect(zoneBytes - leanZoneBytes).toBeGreaterThan(100_000)
-    await host.command({ type: "need-zone-detail", on: true })
-    expect(host.zoneDetailWanted).toBe(true)
+    // This log is one 90 minute fight, so the fight log has to stay off the tick too.
+    expect(liveBytes).toBeLessThan(100_000)
     host.close()
     rmSync(dir, { recursive: true, force: true })
   })

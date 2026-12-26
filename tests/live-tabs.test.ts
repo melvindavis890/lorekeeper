@@ -5,7 +5,7 @@ import path from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
 import { invalidateLogList } from "../src/main/logList"
-import { encodeSnapshotWire } from "../src/shared/snapshotWire"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, type DetailNeed } from "../src/shared/snapshotWire"
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -14,6 +14,7 @@ const dir = mkdtempSync(path.join(os.tmpdir(), "chron-live-tabs-"))
 let deliver: (payload: unknown) => void
 let open: Host | null = null
 let opened = 0
+let need: DetailNeed = null
 let sent = { stamp: "", tells: -1, loot: "" }
 
 type Inner = {
@@ -32,12 +33,13 @@ function send(host: Host, force = false) {
   const payload = encodeSnapshotWire(snap, host.catalogStamp, full, {
     includeTells: host.tellsRevision !== sent.tells,
     includeLoot: host.lootRevision !== sent.loot,
-    zoneFull: host.zoneDetailWanted,
+    detail: need,
     tellsRev: host.tellsRevision,
     lootRev: host.lootRevision
   })
   sent = { stamp: host.catalogStamp, tells: host.tellsRevision, loot: host.lootRevision }
   deliver(structuredClone(payload))
+  return payload
 }
 
 const html = () => document.getElementById("app")?.innerHTML ?? ""
@@ -74,6 +76,10 @@ beforeAll(async () => {
     command: async () => null as unknown as Snapshot,
     onSnapshot: (cb) => {
       deliver = cb as (payload: unknown) => void
+    },
+    needDetail: (next) => {
+      need = next
+      if (need && open) send(open)
     }
   }
   document.body.innerHTML = '<div id="app"></div>'
@@ -147,6 +153,47 @@ describe("live ticks keep the open tab current", () => {
     document.getSelection()?.removeAllRanges()
     document.dispatchEvent(new Event("selectionchange"))
     expect(document.getElementById("main")?.textContent).toContain("Renamed while selected")
+  })
+
+  it("sends a combat log only while Breakdown shows it", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} You slash a rat for 40 points of damage.`])
+    let sec = 2
+    const tick = () => {
+      inner(host).ingestLine(`${at(sec)} You slash a rat for ${40 + sec++} points of damage.`, true)
+      const payload = send(host)
+      if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+      return [payload.live.meter.lines.length > 0, payload.live.zoneDetail.lines.length > 0]
+    }
+    show("meter")
+    expect(tick()).toEqual([false, false])
+    show("breakdown")
+    expect(document.getElementById("main")?.textContent).toContain("2 lines.")
+    expect(tick()).toEqual([true, false])
+    window.__setBreakdown?.("zone")
+    expect(tick()).toEqual([false, true])
+    expectCurrent(host, "breakdown", "zone overall")
+    show("settings")
+    expect(tick()).toEqual([false, false])
+    show("breakdown")
+    expect(tick()).toEqual([false, true])
+    expectCurrent(host, "breakdown", "back on zone overall")
+    window.__setBreakdown?.("fight")
+    expect(tick()).toEqual([true, false])
+    expectCurrent(host, "breakdown", "back on this fight")
+  })
+
+  it("holds a fight's lines on a live tick, but never under another fight", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} You slash a rat for 40 points of damage.`])
+    const first = host.snapshot()
+    expect(first.meter.lines.length).toBe(1)
+    const { hold } = decodeSnapshotWire(first)
+    const tick = (snap: Snapshot) => decodeSnapshotWire(encodeSnapshotWire(snap, "s", false, { detail: null }), hold).snap
+    expect(tick(first)?.meter.lines).toEqual(first.meter.lines)
+    // Same mob, same zone, so the label cannot tell the two fights apart.
+    const again = { ...first, meter: { ...first.meter, lines: [{ ...first.meter.lines[0], t: first.meter.lines[0].t + 60_000 }] } }
+    expect(tick(again)?.meter.lines).toEqual([])
+    const visit = { ...first, zoneDetail: { ...first.zoneDetail, lines: again.meter.lines } }
+    expect(tick(visit)?.zoneDetail.lines).toEqual([])
   })
 
   for (const name of ["death-recap", "sebilis-solo", "karnors-refined", "farm-session", "loadout-compare", "spawn-camp"]) {

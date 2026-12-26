@@ -293,7 +293,6 @@ export class Host {
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
   private forceFullMain = false
-  private wantZoneDetail = false
   private lastLogScan = 0
   private logDirDirty = true
   private reads = new ReadGeneration()
@@ -463,10 +462,6 @@ export class Host {
   get lootRevision(): string {
     const last = this.session.loot.length ? this.session.loot[this.session.loot.length - 1] : null
     return `${this.session.loot.length}:${last?.t ?? 0}:${last?.item ?? ""}:${last?.count ?? 0}`
-  }
-
-  get zoneDetailWanted(): boolean {
-    return this.wantZoneDetail
   }
 
   /** Commands ask the main window for a full snapshot, including catalog fields. */
@@ -1060,10 +1055,6 @@ export class Host {
       }
       case "set-compare":
         this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
-        persist = false
-        break
-      case "need-zone-detail":
-        this.wantZoneDetail = cmd.on === true
         persist = false
         break
       default:

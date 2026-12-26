@@ -369,8 +369,6 @@ export type Command =
   | { type: "upgrade-skip"; item: string; on: boolean }
   /** Null follows the newest death. */
   | { type: "select-death"; id: number | null }
-  /** Breakdown > Zone overall needs the zone lines and marks. */
-  | { type: "need-zone-detail"; on: boolean }
 
 export interface ProcRuleInput {
   name: string

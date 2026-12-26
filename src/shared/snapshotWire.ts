@@ -54,18 +54,23 @@ export type CatalogKey = (typeof CATALOG_KEYS)[number]
 export type SnapshotCatalog = Pick<Snapshot, CatalogKey>
 export type SnapshotLive = Omit<Snapshot, CatalogKey>
 
+/** The combat log Breakdown is showing. Null on every other tab. */
+export type DetailNeed = "fight" | "zone" | null
+
 export interface SnapshotWire {
   wire: 1
   catalogRev: string
   catalog?: SnapshotCatalog
-  live: Partial<SnapshotLive> & Omit<SnapshotLive, "tells" | "loot" | "zoneDetail"> & {
+  live: Partial<SnapshotLive> & Omit<SnapshotLive, "tells" | "loot"> & {
     tells?: Snapshot["tells"]
     loot?: Snapshot["loot"]
-    zoneDetail?: Snapshot["zoneDetail"]
   }
   tellsRev: number
   lootRev: string
-  zoneFull: boolean
+  detail: DetailNeed
+  /** logStart of each combat log, sent even when its lines are left out. */
+  meterStart: string
+  zoneStart: string
 }
 
 export interface WireHold {
@@ -74,6 +79,7 @@ export interface WireHold {
   tells: Snapshot["tells"] | null
   loot: Snapshot["loot"] | null
   zoneDetail: Snapshot["zoneDetail"] | null
+  meter: Snapshot["meter"] | null
   tellsRev: number
   lootRev: string
 }
@@ -82,7 +88,7 @@ export interface WireSendOpts {
   includeCatalog: boolean
   includeTells: boolean
   includeLoot: boolean
-  zoneFull: boolean
+  detail: DetailNeed
   tellsRev: number
   lootRev: string
 }
@@ -103,10 +109,26 @@ export function pickCatalog(snap: Snapshot): SnapshotCatalog {
   return catalog
 }
 
-/** Zone lines and marks are only for Breakdown > Zone overall. Summary numbers stay. */
-export function leanZoneDetail(detail: Detail): Detail {
+/** Combat log lines and timeline marks are megabytes on a long fight or zone visit. Summary numbers stay. */
+export function leanDetail(detail: Detail): Detail {
   if (!detail.lines.length && !detail.marks.length) return detail
   return { ...detail, lines: [], marks: [] }
+}
+
+export function readDetailNeed(value: unknown): DetailNeed {
+  return value === "fight" || value === "zone" ? value : null
+}
+
+/** Names one combat log by its first line. Labels repeat: two fights with the same mob look alike. */
+export function logStart(detail: Detail): string {
+  const first = detail.lines[0]
+  return first ? `${first.t}:${first.raw}` : ""
+}
+
+/** Keep the lines already here until the full ones arrive, but only when they are from the same log. */
+function holdLines(next: Detail, held: Detail | null, start: string): Detail {
+  if (!held || !start || logStart(held) !== start) return next
+  return { ...next, lines: held.lines, marks: held.marks }
 }
 
 export function pickLive(snap: Snapshot, opts?: Partial<WireSendOpts>): SnapshotLive {
@@ -117,7 +139,10 @@ export function pickLive(snap: Snapshot, opts?: Partial<WireSendOpts>): Snapshot
   }
   if (opts?.includeTells === false) delete (live as { tells?: unknown }).tells
   if (opts?.includeLoot === false) delete (live as { loot?: unknown }).loot
-  if (opts?.zoneFull === false) live.zoneDetail = leanZoneDetail(snap.zoneDetail)
+  if (opts?.detail !== undefined) {
+    if (opts.detail !== "zone") live.zoneDetail = leanDetail(snap.zoneDetail)
+    if (opts.detail !== "fight") live.meter = leanDetail(snap.meter)
+  }
   return live
 }
 
@@ -131,7 +156,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
     includeCatalog: false,
     includeTells: opts?.includeTells !== false,
     includeLoot: opts?.includeLoot !== false,
-    zoneFull: opts?.zoneFull === true,
+    detail: opts?.detail ?? null,
     tellsRev: opts?.tellsRev ?? 0,
     lootRev: opts?.lootRev ?? ""
   }
@@ -141,12 +166,14 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
     live: pickLive(snap, send),
     tellsRev: send.tellsRev,
     lootRev: send.lootRev,
-    zoneFull: send.zoneFull
+    detail: send.detail,
+    meterStart: logStart(snap.meter),
+    zoneStart: logStart(snap.zoneDetail)
   }
 }
 
 function emptyHold(): WireHold {
-  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, tellsRev: -1, lootRev: "" }
+  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, meter: null, tellsRev: -1, lootRev: "" }
 }
 
 /** Rebuild a full snapshot from a live wire. Catalog may arrive on this message or an earlier one. */
@@ -165,6 +192,7 @@ export function decodeSnapshotWire(
         tells: snap.tells,
         loot: snap.loot,
         zoneDetail: snap.zoneDetail,
+        meter: snap.meter,
         tellsRev: prev.tellsRev,
         lootRev: prev.lootRev
       }
@@ -174,14 +202,10 @@ export function decodeSnapshotWire(
   if (!catalog) return { snap: null, hold: { ...prev, catalogRev: payload.catalogRev } }
   const tells = payload.live.tells ?? prev.tells
   const loot = payload.live.loot ?? prev.loot
-  const incomingZone = payload.live.zoneDetail
-  const zoneDetail = payload.zoneFull
-    ? incomingZone ?? prev.zoneDetail
-    : incomingZone && prev.zoneDetail
-      ? { ...incomingZone, lines: prev.zoneDetail.lines, marks: prev.zoneDetail.marks }
-      : incomingZone ?? prev.zoneDetail
-  if (!tells || !loot || !zoneDetail) return { snap: null, hold: { ...prev, catalog, catalogRev: payload.catalogRev } }
-  const live = { ...payload.live, tells, loot, zoneDetail } as SnapshotLive
+  if (!tells || !loot) return { snap: null, hold: { ...prev, catalog, catalogRev: payload.catalogRev } }
+  const zoneDetail = payload.detail === "zone" ? payload.live.zoneDetail : holdLines(payload.live.zoneDetail, prev.zoneDetail, payload.zoneStart)
+  const meter = payload.detail === "fight" ? payload.live.meter : holdLines(payload.live.meter, prev.meter, payload.meterStart)
+  const live = { ...payload.live, tells, loot, zoneDetail, meter } as SnapshotLive
   return {
     snap: mergeSnapshot(catalog, live),
     hold: {
@@ -189,7 +213,8 @@ export function decodeSnapshotWire(
       catalogRev: payload.catalogRev,
       tells,
       loot,
-      zoneDetail: payload.zoneFull ? zoneDetail : (prev.zoneDetail ?? zoneDetail),
+      zoneDetail,
+      meter,
       tellsRev: payload.tellsRev,
       lootRev: payload.lootRev
     }
