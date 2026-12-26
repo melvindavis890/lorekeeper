@@ -991,7 +991,7 @@ export class Host {
         if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
         break
       case "spawn-crawl":
-        this.spawns.setCrawl(cmd.on === true, this.wallClock())
+        this.spawns.setCrawl(cmd.on === true, this.wallClock(), this.session.zone)
         persist = false
         break
       case "select-death":
@@ -1266,7 +1266,9 @@ export class Host {
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
+    const keepCrawl = same && force ? this.spawns.exportCrawl() : null
     this.spawns = this.makeSpawns()
+    if (keepCrawl?.on) this.spawns.importCrawl(keepCrawl)
     this.historySpawns = null
     this.deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = null
@@ -1656,6 +1658,7 @@ export class Host {
       this.readQueued = null
       const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
       if (!willHistory) this.progressionBook.sealLeading()
+      this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
@@ -1707,6 +1710,7 @@ export class Host {
       if (gen !== this.historyGen) return
       this.session.absorbHistory(session.exportHistory())
       this.spawns.absorb(spawns)
+      this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
       this.tells.absorb(tells)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))

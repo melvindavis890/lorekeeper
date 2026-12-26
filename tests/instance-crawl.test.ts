@@ -6,7 +6,7 @@ import { Host } from "../src/main/host"
 import { Session } from "../src/shared/fold"
 import { parseLine, parseLog } from "../src/shared/parse"
 import { CRAWL_MS, SpawnTracker, emptySpawnBook, respawnCatalog } from "../src/shared/spawns"
-import type { ZoneHit } from "../src/shared/zones"
+import { describeZone, type ZoneHit } from "../src/shared/zones"
 import { readFileSync } from "node:fs"
 
 const DATA = path.join(__dirname, "..", "data")
@@ -252,16 +252,182 @@ describe("the host crawl toggle", () => {
       const [day, month, date] = d.toString().split(" ")
       return `[${day} ${month} ${date} ${d.toTimeString().slice(0, 8)} ${d.getFullYear()}]`
     }
-    const text = `${clock(500_000)} You have entered Kaesora 4 (Refined).\n${clock(490_000)} You have slain Xalgoz!\n`
-    const { host, file } = await boot(text)
-    expect(host.snapshot().spawns.timers[0]).toMatchObject({ mob: "Xalgoz", here: true })
-    await host.command({ type: "spawn-crawl", on: true })
-    expect(host.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
+    // Xalgoz is 30 minutes. Kill him 29:10 ago so the warning window is open.
+    const text = `${clock(1_800_000)} You have entered Kaesora 4 (Refined).\n${clock(1_750_000)} You have slain Xalgoz!\n`
+    const { host } = await boot(text)
+    expect(host.snapshot().spawns.timers[0]).toMatchObject({ mob: "Xalgoz", here: true, state: "soon" })
     ;(host as unknown as { warnSpawns(): void }).warnSpawns()
-    expect(host.snapshot().alertQueue.flatMap((batch) => batch.plays.map((play) => play.speech))).toEqual([])
+    expect(host.snapshot().alertQueue.flatMap((batch) => batch.plays.map((play) => play.speech)).some((speech) => /Xalgoz can respawn/.test(speech))).toBe(true)
 
-    host.close()
+    const muted = await boot(text)
+    await muted.host.command({ type: "spawn-crawl", on: true })
+    expect(muted.host.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
+    ;(muted.host as unknown as { warnSpawns(): void }).warnSpawns()
+    expect(muted.host.snapshot().alertQueue.flatMap((batch) => batch.plays.map((play) => play.speech))).toEqual([])
+
     const cleared = await boot(`${text}${clock(1_000)} Player Rahh creating instance Kaesora 4444.\n`)
     expect(cleared.host.snapshot().spawns.timers.filter((row) => row.place.includes(" · "))).toEqual([])
+  })
+
+  it("keeps crawl mute after a history-setting replay", async () => {
+    const text = [
+      line("17:00:00", "You have entered The Field of Bone."),
+      line("17:01:00", "You have slain a scaled wolf!"),
+      line("18:00:00", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!")
+    ].join("\n") + "\n"
+    const { host } = await boot(text)
+    await host.command({ type: "spawn-crawl", on: true })
+    expect(host.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
+    await host.command({ type: "set-history", mode: "7d" })
+    await host.whenIdle()
+    await host.whenHistoryIdle()
+    expect(host.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
+    expect(host.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+  })
+})
+
+describe("review fixes for instance timers and crawl mode", () => {
+  it("keeps crawl mute and instance place after /who names the base zone", () => {
+    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")])
+    spawn.setCrawl(true, at("18:00:10"))
+    const who = parseLine(line("18:00:20", "[50 SHD/NEC/SHM] Rahh (Iksar) ZONE: Kaesora (kaesora)"))!
+    spawn.note(who, { zone: describeZone("Kaesora"), credited: false, character: "Rahh", live: true })
+    expect(spawn.view(at("18:00:30")).crawl).toMatchObject({ on: true, muted: true, place: "Kaesora · 4 · Refined" })
+    feed(spawn, [line("18:01:00", "You have slain Xalgoz!")])
+    expect(spawn.view(at("18:01:10")).timers).toEqual([])
+    expect(spawn.zone && describeZone("Kaesora 4 (Refined)").tier).toBe(4)
+    expect(spawn.zone?.tier).toBe(4)
+  })
+
+  it("lets the Buffs overlay start and stop Dungeon Crawl", () => {
+    const source = readFileSync(path.join(__dirname, "..", "src", "renderer", "overlay.ts"), "utf8")
+    expect(source).toContain('toggle.id = "overlay-crawl"')
+    expect(source).toContain('type: "spawn-crawl", on: !on')
+    expect(source).toContain('on ? "End crawl" : "Dungeon Crawl"')
+  })
+
+  it("does not let historical zone or removal lines hijack a live crawl toggle", () => {
+    const spawn = feed(tracker(), [line("17:59:00", "You have entered Kaesora.")])
+    spawn.setCrawl(true, at("17:59:10"))
+    feed(spawn, [line("16:00:00", "You have entered Kaesora 4 (Refined).")], { live: false })
+    expect(spawn.view(at("17:59:20")).crawl).toMatchObject({ on: true, armed: true, muted: false })
+    feed(spawn, [line("16:30:00", "Rahh has been removed from Kaesora.")], { live: false })
+    expect(spawn.view(at("17:59:30")).crawl.on).toBe(true)
+    spawn.reconcileCrawl(describeZone("Kaesora 4 (Refined)"))
+    expect(spawn.view(at("18:00:00")).crawl).toMatchObject({ on: true, armed: false, muted: true })
+  })
+
+  it("binds crawl immediately when the current instance zone came from history", () => {
+    const older = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")], { live: false })
+    const live = tracker()
+    live.absorb(older)
+    live.setCrawl(true, at("18:00:10"), describeZone("Kaesora 4 (Refined)"))
+    expect(live.view(at("18:00:20")).crawl).toMatchObject({ on: true, armed: false, muted: true, place: "Kaesora · 4 · Refined" })
+  })
+
+  it("does not drop historical open-world timers when crawl mode is already on", () => {
+    const spawn = tracker()
+    spawn.setCrawl(true, at("18:10:00"), describeZone("Kaesora 4 (Refined)"))
+    feed(spawn, [
+      line("17:00:00", "You have entered Kaesora."),
+      line("17:01:00", "You have slain Xalgoz!"),
+      line("18:00:00", "You have entered Kaesora 4 (Refined).")
+    ], { live: false })
+    spawn.reconcileCrawl(describeZone("Kaesora 4 (Refined)"))
+    expect(spawn.view(at("17:02:00")).timers.map((row) => `${row.mob}:${row.place}`)).toEqual(["Xalgoz:Kaesora"])
+  })
+
+  it("does not discard a respawn measurement when another zone has an instance line", () => {
+    const book = emptySpawnBook()
+    const spawn = new SpawnTracker(CATALOG, book)
+    feed(spawn, [
+      line("18:00:00", "You have entered Crushbone."),
+      line("18:01:00", "You have slain Emperor Crush!"),
+      line("18:05:00", "Player Rahh creating instance Karnor's Castle 9657."),
+      line("18:12:00", "Emperor Crush hits YOU for 40 points of damage.")
+    ])
+    expect(Object.values(book.gaps).map((row) => `${row.mob}:${row.gaps.length}`)).toEqual(["Emperor Crush:1"])
+    const instanced = emptySpawnBook()
+    feed(new SpawnTracker(CATALOG, instanced), [
+      line("18:00:00", "You have entered The Ruins of Sebilis 4 (Refined)."),
+      line("18:01:00", "You have slain crypt caretaker!"),
+      line("18:05:00", "Player Rahh creating instance Karnor's Castle 9657."),
+      line("18:22:00", "crypt caretaker hits YOU for 40 points of damage.")
+    ])
+    expect(Object.values(instanced.gaps).map((row) => `${row.mob}:${row.gaps.length}`)).toEqual(["crypt caretaker:1"])
+  })
+
+  it("does not disarm a newly armed crawl when removed from an old instance of the same zone", () => {
+    const spawn = feed(tracker(), [line("17:59:00", "You have entered Kaesora.")])
+    spawn.setCrawl(true, at("17:59:10"))
+    feed(spawn, [line("17:59:20", "Rahh has been removed from Kaesora.")])
+    expect(spawn.view(at("17:59:30")).crawl).toMatchObject({ on: true, armed: true })
+  })
+
+  it("does not keep crawl mute when entering a brand-new instance of the same zone and tier", () => {
+    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")])
+    spawn.setCrawl(true, at("18:00:10"))
+    feed(spawn, [
+      line("18:20:00", "Player Rahh creating instance Kaesora 7777."),
+      line("18:20:05", "You have entered Kaesora 4 (Refined)."),
+      line("18:21:00", "You have slain Xalgoz!")
+    ])
+    expect(spawn.view(at("18:21:10")).crawl.on).toBe(false)
+    expect(spawn.view(at("18:21:10")).timers.map((row) => row.mob)).toEqual(["Xalgoz"])
+  })
+
+  it("leaves dead players and pets out of the crawl kill list", () => {
+    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")])
+    spawn.setCrawl(true, at("18:00:10"))
+    feed(spawn, [
+      line("18:01:00", "Vectron has been slain by a sentinel!"),
+      line("18:01:05", "You have slain Gobaner`s pet!"),
+      line("18:01:10", "You have slain Xalgoz!")
+    ])
+    const recent = spawn.view(at("18:01:20")).recent.map((row) => row.mob)
+    expect(recent).not.toContain("Vectron")
+    expect(recent.some((name) => /pet/i.test(name))).toBe(false)
+  })
+
+  it("does not let Track revive a muted crawl kill or an old-instance kill", () => {
+    const crawl = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")])
+    crawl.setCrawl(true, at("18:00:10"))
+    feed(crawl, [line("18:01:00", "You have slain Xalgoz!")])
+    crawl.track("Kaesora", "Xalgoz", true)
+    expect(crawl.view(at("18:01:10")).timers).toEqual([])
+
+    const stale = feed(tracker(), [
+      line("18:00:00", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!"),
+      line("18:20:00", "Player Rahh creating instance Kaesora 8888.")
+    ])
+    stale.track("Kaesora", "Xalgoz", true)
+    expect(stale.view(at("18:20:10")).timers).toEqual([])
+  })
+
+  it("ignores Ctrl+Shift+D key repeat and documents that the shortcut needs the main window focused", () => {
+    const app = readFileSync(path.join(__dirname, "..", "src", "renderer", "app.ts"), "utf8")
+    const guide = readFileSync(path.join(__dirname, "..", "USER_GUIDE.md"), "utf8")
+    expect(app).toContain("!event.repeat")
+    expect(guide).toContain("while the Chronicle main window is focused")
+  })
+
+  it("fails the mute check if due() still reports a crawl spawn", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "You have entered Crushbone."),
+      line("18:01:00", "You have slain Emperor Crush!")
+    ])
+    expect(spawn.due(at("18:09:05")).map((row) => row.mob)).toEqual(["Emperor Crush"])
+    spawn.setCrawl(true, at("18:09:06"), describeZone("Crushbone"))
+    // Crushbone open world is not an instance, so crawl stays armed and due() still works.
+    expect(spawn.view(at("18:09:07")).crawl.armed).toBe(true)
+    const instanced = feed(tracker(), [
+      line("18:00:00", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!")
+    ])
+    expect(instanced.due(at("18:30:05")).map((row) => row.mob)).toEqual(["Xalgoz"])
+    instanced.setCrawl(true, at("18:30:06"))
+    expect(instanced.due(at("18:30:07"))).toEqual([])
   })
 })

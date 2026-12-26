@@ -51,7 +51,7 @@ function header(spawns: SpawnView, send: Send): HTMLElement {
   crawlBox.checked = Boolean(spawns.crawl?.on)
   crawlBox.addEventListener("change", () => send({ type: "spawn-crawl", on: crawlBox.checked }))
   crawl.append(crawlBox, document.createTextNode(" Dungeon Crawl"))
-  crawl.title = "Ctrl+Shift+D"
+  crawl.title = "Ctrl+Shift+D while the Chronicle window is focused"
   row.append(lead, here, crawl)
   card.append(row, el("p", "faint", "Change the sound and words on the Alerts tab, under Mob about to respawn."))
   return card
