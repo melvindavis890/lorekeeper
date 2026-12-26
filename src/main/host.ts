@@ -519,7 +519,7 @@ export class Host {
       }))
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
-    const logs = listLogFiles(this.settings.logDir)
+    const logs = listLogFiles(this.settings.logDir, { maxAge: LOG_SCAN_MS })
     const levels = levelSeries(this.session.levelMarks)
     const aa = aaSeries(this.session.aaMarks)
     const raidHits = hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions)
