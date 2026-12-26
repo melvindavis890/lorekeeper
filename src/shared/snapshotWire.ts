@@ -60,7 +60,8 @@ export type DetailNeed = "fight" | "zone" | null
 export interface SnapshotWire {
   wire: 1
   catalogRev: string
-  catalog?: SnapshotCatalog
+  /** Only the sections that changed. A full snapshot carries the rest. */
+  catalog?: Partial<SnapshotCatalog>
   live: Partial<SnapshotLive> & Omit<SnapshotLive, "tells" | "loot"> & {
     tells?: Snapshot["tells"]
     loot?: Snapshot["loot"]
@@ -86,6 +87,7 @@ export interface WireHold {
 
 export interface WireSendOpts {
   includeCatalog: boolean
+  catalog?: Partial<SnapshotCatalog>
   includeTells: boolean
   includeLoot: boolean
   detail: DetailNeed
@@ -154,6 +156,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
   if (includeCatalog) return snap
   const send: WireSendOpts = {
     includeCatalog: false,
+    catalog: opts?.catalog,
     includeTells: opts?.includeTells !== false,
     includeLoot: opts?.includeLoot !== false,
     detail: opts?.detail ?? null,
@@ -163,6 +166,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
   return {
     wire: 1,
     catalogRev,
+    ...(send.catalog ? { catalog: send.catalog } : {}),
     live: pickLive(snap, send),
     tellsRev: send.tellsRev,
     lootRev: send.lootRev,
@@ -198,7 +202,8 @@ export function decodeSnapshotWire(
       }
     }
   }
-  const catalog = payload.catalog ?? prev.catalog
+  // A few sections alone cannot make a page, so nothing shows until a full snapshot has arrived.
+  const catalog = prev.catalog && payload.catalog ? { ...prev.catalog, ...payload.catalog } : prev.catalog
   if (!catalog) return { snap: null, hold: { ...prev, catalogRev: payload.catalogRev } }
   const tells = payload.live.tells ?? prev.tells
   const loot = payload.live.loot ?? prev.loot
@@ -218,5 +223,53 @@ export function decodeSnapshotWire(
       tellsRev: payload.tellsRev,
       lootRev: payload.lootRev
     }
+  }
+}
+
+export interface FeedSource {
+  readonly catalogStamp: string
+  readonly tellsRevision: number
+  readonly lootRevision: string
+  takeFullMain(): boolean
+}
+
+/** Remembers what the main window holds, so each send carries only what is new to it. */
+export class SnapshotFeed {
+  private stamp = ""
+  private tells = -1
+  private loot = ""
+  /** Catalog sections as last sent. Text, because some sections are edited in place. */
+  private sections = new Map<CatalogKey, string>()
+
+  next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false): Snapshot | SnapshotWire {
+    const commanded = source.takeFullMain()
+    const full = force || commanded || !this.sections.size
+    const catalog = full || source.catalogStamp !== this.stamp ? this.changed(snap) : undefined
+    const payload = encodeSnapshotWire(snap, source.catalogStamp, full, {
+      catalog,
+      includeTells: source.tellsRevision !== this.tells,
+      includeLoot: source.lootRevision !== this.loot,
+      detail,
+      tellsRev: source.tellsRevision,
+      lootRev: source.lootRevision
+    })
+    this.stamp = source.catalogStamp
+    this.tells = source.tellsRevision
+    this.loot = source.lootRevision
+    return payload
+  }
+
+  /** Looting moves the stamp through the quest and epic checks, but rarely changes what they show. */
+  private changed(snap: Snapshot): Partial<SnapshotCatalog> | undefined {
+    const out: Partial<SnapshotCatalog> = {}
+    let any = false
+    for (const key of CATALOG_KEYS) {
+      const text = JSON.stringify(snap[key]) ?? ""
+      if (this.sections.get(key) === text) continue
+      this.sections.set(key, text)
+      ;(out as Record<string, unknown>)[key] = snap[key]
+      any = true
+    }
+    return any ? out : undefined
   }
 }

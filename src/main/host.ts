@@ -293,7 +293,6 @@ export class Host {
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
   private forceFullMain = false
-  private lastLogScan = 0
   private logDirDirty = true
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
@@ -519,7 +518,7 @@ export class Host {
       }))
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
-    const logs = listLogFiles(this.settings.logDir)
+    const logs = listLogFiles(this.settings.logDir, { maxAge: LOG_SCAN_MS })
     const levels = levelSeries(this.session.levelMarks)
     const aa = aaSeries(this.session.aaMarks)
     const raidHits = hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions)
@@ -1967,17 +1966,14 @@ export class Host {
         return
       }
       if (this.settings.followNewest && !this.opts.logPath) {
-        const due = this.logDirDirty || Date.now() - this.lastLogScan >= LOG_SCAN_MS
-        if (due) {
-          this.lastLogScan = Date.now()
-          this.logDirDirty = false
-          const newest = listLogFiles(this.settings.logDir, { maxAge: 0 })[0]
-          if (newest && newest.path !== this.logPath) {
-            this.settings.logPath = newest.path
-            this.bindLog(true)
-            void this.readFile(true)
-            return
-          }
+        // Snapshots read the same list, so the folder is scanned once per LOG_SCAN_MS between them.
+        const newest = listLogFiles(this.settings.logDir, { maxAge: this.logDirDirty ? 0 : LOG_SCAN_MS })[0]
+        this.logDirDirty = false
+        if (newest && newest.path !== this.logPath) {
+          this.settings.logPath = newest.path
+          this.bindLog(true)
+          void this.readFile(true)
+          return
         }
       }
       if (this.logPath && !existsSync(this.logPath)) {

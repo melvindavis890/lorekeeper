@@ -6,7 +6,7 @@ import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
-import { encodeSnapshotWire, readDetailNeed, type DetailNeed } from "../shared/snapshotWire"
+import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
@@ -95,9 +95,7 @@ app.whenReady().then(async () => {
     })
   }
   let lastFullMain = 0
-  let lastCatalogStamp = ""
-  let lastTellsRev = -1
-  let lastLootRev = ""
+  const feed = new SnapshotFeed()
   let rendererDrawing = true
   /** Which combat log the main window is showing. Live ticks leave the others out. */
   let detailNeed: DetailNeed = null
@@ -113,20 +111,7 @@ app.whenReady().then(async () => {
     if (!delivery.build) return
     const snapshot = host.snapshot()
     if (delivery.main && !main.isDestroyed()) {
-      const commanded = host.takeFullMain()
-      const includeCatalog = forceFull || commanded || host.catalogStamp !== lastCatalogStamp
-      const includeTells = includeCatalog || host.tellsRevision !== lastTellsRev
-      const includeLoot = includeCatalog || host.lootRevision !== lastLootRev
-      main.webContents.send("snapshot", encodeSnapshotWire(snapshot, host.catalogStamp, includeCatalog, {
-        includeTells,
-        includeLoot,
-        detail: detailNeed,
-        tellsRev: host.tellsRevision,
-        lootRev: host.lootRevision
-      }))
-      lastCatalogStamp = host.catalogStamp
-      lastTellsRev = host.tellsRevision
-      lastLootRev = host.lootRevision
+      main.webContents.send("snapshot", feed.next(snapshot, host, detailNeed, forceFull))
       lastFullMain = Date.now()
     }
     if (!delivery.overlays) return

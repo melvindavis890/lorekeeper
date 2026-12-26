@@ -4,8 +4,9 @@ import os from "node:os"
 import path from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
-import { invalidateLogList } from "../src/main/logList"
-import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, type DetailNeed } from "../src/shared/snapshotWire"
+import { invalidateLogList, listLogFiles } from "../src/main/logList"
+import { LOG_SCAN_MS } from "../src/main/publishPace"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed } from "../src/shared/snapshotWire"
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -15,7 +16,7 @@ let deliver: (payload: unknown) => void
 let open: Host | null = null
 let opened = 0
 let need: DetailNeed = null
-let sent = { stamp: "", tells: -1, loot: "" }
+let feed = new SnapshotFeed()
 
 type Inner = {
   ingestLine: (line: string, alert: boolean) => void
@@ -28,16 +29,7 @@ const inner = (host: Host) => host as unknown as Inner
 
 /** Sends what the main process sends: a full snapshot, or a live tick that leaves out what did not change. */
 function send(host: Host, force = false) {
-  const snap = host.snapshot()
-  const full = force || host.catalogStamp !== sent.stamp
-  const payload = encodeSnapshotWire(snap, host.catalogStamp, full, {
-    includeTells: host.tellsRevision !== sent.tells,
-    includeLoot: host.lootRevision !== sent.loot,
-    detail: need,
-    tellsRev: host.tellsRevision,
-    lootRev: host.lootRevision
-  })
-  sent = { stamp: host.catalogStamp, tells: host.tellsRevision, loot: host.lootRevision }
+  const payload = feed.next(host.snapshot(), host, need, force)
   deliver(structuredClone(payload))
   return payload
 }
@@ -180,6 +172,41 @@ describe("live ticks keep the open tab current", () => {
     window.__setBreakdown?.("fight")
     expect(tick()).toEqual([true, false])
     expectCurrent(host, "breakdown", "back on this fight")
+  })
+
+  it("sends a loot line without the catalog, the logs, or the tells", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`, `${at(1)} Mira tells you, 'hello'`])
+    show("drops")
+    const stamp = host.catalogStamp
+    inner(host).ingestLine(`${at(5)} --You have looted a Snake Fang from a moss snake's corpse.--`, true)
+    const payload = send(host)
+    expect(host.catalogStamp).not.toBe(stamp)
+    if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+    expect(payload.catalog).toBeUndefined()
+    expect(payload.live.tells).toBeUndefined()
+    expect(payload.live.loot?.length).toBe(1)
+    expect(document.getElementById("main")?.textContent).toContain("Snake Fang")
+    expectCurrent(host, "drops", "drops")
+  })
+
+  it("sends only the catalog sections that changed, there and back", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    show("patches")
+    for (const loading of [true, false, true]) {
+      inner(host).patches.loading = loading
+      const payload = send(host)
+      if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+      expect(Object.keys(payload.catalog ?? {})).toEqual(["patches"])
+      expect(document.getElementById("main")?.textContent?.includes("Checking…")).toBe(loading)
+    }
+  })
+
+  it("scans the log folder once per interval, however many snapshots are built", async () => {
+    const host = await start([`${at(0)} You have entered East Commonlands.`])
+    const { logDir } = inner(host).settings
+    writeFileSync(path.join(logDir, "eqlog_Zed_freeport.txt"), `${at(1)} hi\n`)
+    expect(listLogFiles(logDir, { now: Date.now() + LOG_SCAN_MS - 1000, maxAge: LOG_SCAN_MS })).toHaveLength(1)
+    expect(listLogFiles(logDir, { now: Date.now() + LOG_SCAN_MS + 1000, maxAge: LOG_SCAN_MS })).toHaveLength(2)
   })
 
   it("holds a fight's lines on a live tick, but never under another fight", async () => {
