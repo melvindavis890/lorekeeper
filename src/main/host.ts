@@ -293,6 +293,8 @@ export class Host {
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
   private forceFullMain = false
+  /** Bumps whenever the bound log is replaced, truncated, or rebound. */
+  private logGeneration = 0
   private logDirDirty = true
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
@@ -454,13 +456,12 @@ export class Host {
     return this.catalogRev
   }
 
-  get tellsRevision(): number {
-    return this.tells.revision
+  get tellsRevision(): string {
+    return `${this.logGeneration}:${this.tells.revision}`
   }
 
   get lootRevision(): string {
-    const last = this.session.loot.length ? this.session.loot[this.session.loot.length - 1] : null
-    return `${this.session.loot.length}:${last?.t ?? 0}:${last?.item ?? ""}:${last?.count ?? 0}`
+    return `${this.logGeneration}:${this.session.lootRevision}`
   }
 
   /** Commands ask the main window for a full snapshot, including catalog fields. */
@@ -1274,6 +1275,8 @@ export class Host {
     const same = next === this.logPath
     this.logPath = next
     if (same && !force) return
+    this.logGeneration++
+    this.forceFullMain = true
     this.reads.bump()
     this.clearDerived()
     const parsed = next ? parseLogName(path.basename(next)) : null
@@ -2647,9 +2650,9 @@ export class Host {
   }
 
   private lootRows(): Snapshot["loot"] {
-    if (this.lootViewRev === this.session.revision && this.lootView.length === this.session.loot.length) return this.lootView
+    if (this.lootViewRev === this.session.lootRevision && this.lootView.length === this.session.loot.length) return this.lootView
     this.lootView = this.session.loot.slice().reverse()
-    this.lootViewRev = this.session.revision
+    this.lootViewRev = this.session.lootRevision
     return this.lootView
   }
 

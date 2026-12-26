@@ -66,7 +66,7 @@ export interface SnapshotWire {
     tells?: Snapshot["tells"]
     loot?: Snapshot["loot"]
   }
-  tellsRev: number
+  tellsRev: string
   lootRev: string
   detail: DetailNeed
   /** logStart of each combat log, sent even when its lines are left out. */
@@ -81,7 +81,7 @@ export interface WireHold {
   loot: Snapshot["loot"] | null
   zoneDetail: Snapshot["zoneDetail"] | null
   meter: Snapshot["meter"] | null
-  tellsRev: number
+  tellsRev: string
   lootRev: string
 }
 
@@ -91,7 +91,7 @@ export interface WireSendOpts {
   includeTells: boolean
   includeLoot: boolean
   detail: DetailNeed
-  tellsRev: number
+  tellsRev: string
   lootRev: string
 }
 
@@ -160,7 +160,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
     includeTells: opts?.includeTells !== false,
     includeLoot: opts?.includeLoot !== false,
     detail: opts?.detail ?? null,
-    tellsRev: opts?.tellsRev ?? 0,
+    tellsRev: opts?.tellsRev ?? "",
     lootRev: opts?.lootRev ?? ""
   }
   return {
@@ -177,7 +177,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
 }
 
 function emptyHold(): WireHold {
-  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, meter: null, tellsRev: -1, lootRev: "" }
+  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, meter: null, tellsRev: "", lootRev: "" }
 }
 
 /** Rebuild a full snapshot from a live wire. Catalog may arrive on this message or an earlier one. */
@@ -228,7 +228,7 @@ export function decodeSnapshotWire(
 
 export interface FeedSource {
   readonly catalogStamp: string
-  readonly tellsRevision: number
+  readonly tellsRevision: string
   readonly lootRevision: string
   takeFullMain(): boolean
 }
@@ -236,7 +236,7 @@ export interface FeedSource {
 /** Remembers what the main window holds, so each send carries only what is new to it. */
 export class SnapshotFeed {
   private stamp = ""
-  private tells = -1
+  private tells = ""
   private loot = ""
   /** Catalog sections as last sent. Text, because some sections are edited in place. */
   private sections = new Map<CatalogKey, string>()

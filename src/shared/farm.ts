@@ -131,11 +131,14 @@ export class FarmMeter {
   }
 
   note(ev: LogEvent, credit: FarmCredit = { kill: false }) {
+    const zoneBefore = this.zone
     if (ev.kind === "zone") this.zone = zoneLabel(ev.zone) || FARM_UNKNOWN_ZONE
     else if (ev.kind === "who" && credit.self) {
       const hit = preferZone(ev.zone, ev.shortName)
       if (hit) this.zone = zoneLabel(hit) || this.zone
     }
+    // A paused meter still follows the zone, and the cached farm view keys off this version.
+    if (this.state === "paused" && this.zone !== zoneBefore) this.revision++
     const t = ev.t
     if (!t) return
     const gap = this.lastT ? t - this.lastT : 0
