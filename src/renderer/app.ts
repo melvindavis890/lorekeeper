@@ -239,7 +239,8 @@ api?.onSnapshot((payload) => {
   wireHold = decoded.hold
   const next = decoded.snap
   if (!next) return
-  paintFull = !isSnapshotWire(payload)
+  // A full snapshot can be held back by a selection. The next live tick must not cancel its paint.
+  if (!isSnapshotWire(payload)) paintFull = true
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()

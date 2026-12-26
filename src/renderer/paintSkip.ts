@@ -22,6 +22,7 @@ function chromeKey(snap: Snapshot): string {
     snap.zoneNote,
     snap.level ?? "",
     snap.classes.join(","),
+    snap.whoClasses.join(","),
     snap.stance ?? "",
     snap.invocation ?? "",
     snap.berserk ?? "",
@@ -51,9 +52,11 @@ function meterKey(snap: Snapshot): string {
     String(snap.session.damage),
     String(snap.session.healing),
     String(snap.session.kills),
+    String(snap.session.xpPct),
     String(snap.meter.dps),
     String(snap.meter.damage),
     String(snap.meter.healing),
+    String(snap.meter.incoming),
     String(snap.meter.duration),
     String(snap.meter.kills),
     String(snap.meter.xpPct),
@@ -80,15 +83,10 @@ function detailKey(detail: Snapshot["meter"]): string {
   ].join("\u0001")
 }
 
-function timerKey(snap: Snapshot): string {
-  return [
-    snap.buffs.map((buff) => `${buff.name}:${buff.remaining ?? ""}:${buff.warn ? 1 : 0}`).join(","),
-    snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}:${timer.warn ? 1 : 0}:${timer.overdue ? 1 : 0}:${timer.count}:${timer.estimated ? 1 : 0}`).join("/")}`).join(","),
-    snap.spawns.timers.map((timer) => `${timer.id}:${timer.remaining ?? ""}:${timer.state}:${timer.paused ? 1 : 0}`).join(","),
-    snap.spawns.crawl ? `${snap.spawns.crawl.on ? 1 : 0}:${snap.spawns.crawl.muted ? 1 : 0}:${snap.spawns.crawl.armed ? 1 : 0}` : "",
-    String(snap.spawns.warnSec),
-    snap.spawns.hereOnly ? "1" : "0"
-  ].join("\u0001")
+/** Only the rows the Procs tab draws: the whole log, or the selected fight. */
+function procKey(snap: Snapshot): string {
+  const whole = snap.selected === "session"
+  return JSON.stringify([whole, snap.logProcs.length, whole ? snap.logProcs : snap.meter.procs, snap.meter.spells])
 }
 
 function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
@@ -98,9 +96,9 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
     case "breakdown":
       return [meterKey(snap), view.breakdownScope ?? "fight", view.lineFilter ?? "all", detailKey(view.breakdownScope === "zone" ? snap.zoneDetail : snap.meter)].join("\u0001")
     case "procs":
-      return snap.logProcs.map((proc) => `${proc.name}:${proc.fires}:${proc.damage}`).join(",")
+      return procKey(snap)
     case "leveling":
-      return [String(snap.leveling.current.length), snap.leveling.rankNote, snap.charts.earned, snap.charts.spent, String(snap.charts.aa.length), String(snap.charts.levels.length)].join("\u0001")
+      return [String(snap.levelUsed), String(snap.leveling.current.length), snap.leveling.rankNote, snap.charts.earned, snap.charts.spent, String(snap.charts.aa.length), String(snap.charts.levels.length)].join("\u0001")
     case "epics":
       return [snap.epics.note ?? "", snap.epics.classes.map((row) => `${row.className}:${row.steps.map((step) => `${step.n}:${step.done ? 1 : 0}:${step.ready ? 1 : 0}`).join("/")}`).join(",")].join("\u0001")
     case "quests":
@@ -115,7 +113,7 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
       return JSON.stringify(snap.races)
     case "drops": {
       const last = snap.loot.length ? snap.loot[0] : null
-      return `${snap.loot.length}:${last?.item ?? ""}:${last?.t ?? ""}:${last?.count ?? ""}`
+      return `${snap.playSession.id}:${snap.loot.length}:${last?.item ?? ""}:${last?.t ?? ""}:${last?.count ?? ""}`
     }
     case "xp":
     case "motes":
@@ -123,15 +121,15 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
     case "worn":
       return [String(snap.progression.revision), snap.progression.stamp, snap.progression.note].join("\u0001")
     case "rates":
-      return `${snap.farm.state}:${snap.farm.lastT}:${snap.farm.totals.kills}:${snap.farm.totals.xpPct}:${snap.farm.totals.activeMs}`
+      return JSON.stringify(snap.farm)
     case "compare":
-      return [snap.compare.a ?? "", snap.compare.b ?? "", String(snap.compare.options.length)].join("\u0001")
+      return JSON.stringify(snap.compare)
     case "spawns":
-      return timerKey(snap)
+      return JSON.stringify(snap.spawns)
     case "upgrades":
       return JSON.stringify(snap.upgrades)
     case "deaths":
-      return String(snap.deaths.selected?.id ?? "")
+      return JSON.stringify(snap.deaths)
     case "crafting":
       return JSON.stringify(snap.crafting)
     case "patches":
@@ -162,6 +160,9 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
         String(snap.overlayOpacity),
         snap.overlayLocked ? "1" : "0",
         snap.logDir,
+        snap.updateDetail ?? "",
+        String(snap.levelUsed),
+        snap.detectedClasses.join(","),
         snap.inventoryPath ?? ""
       ].join("\u0001")
     default:

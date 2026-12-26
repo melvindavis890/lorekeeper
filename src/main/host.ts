@@ -668,7 +668,7 @@ export class Host {
       crafting: this.craftView(),
       tells: this.tells.view()
     }
-    this.catalogRev = this.stampCatalog()
+    this.catalogRev = this.stampCatalog(logs)
     this.lastSnap = snap
     return snap
   }
@@ -2683,7 +2683,7 @@ export class Host {
     return this.skyBoard
   }
 
-  private stampCatalog(): string {
+  private stampCatalog(logs: Snapshot["logs"]): string {
     return [
       this.levelCache?.key ?? "",
       this.epicCache?.key ?? "",
@@ -2696,6 +2696,8 @@ export class Host {
       this.settings.theme,
       this.settings.history,
       String(this.patches.cards.length),
+      this.patches.loading ? "1" : "0",
+      String(this.settings.lastSeenPatchEpoch ?? ""),
       this.patches.error ?? "",
       String(this.settings.alertRules.length),
       this.shareCache?.key ?? "",
@@ -2725,6 +2727,8 @@ export class Host {
       String(this.session.aaMarks.length),
       String(this.session.levelMarks.length),
       this.settings.logPath ?? "",
+      // Names only. Every log line moves a file's time, and that must not resend the catalog.
+      logs.map((log) => log.path).sort().join("|"),
       Object.keys(this.settings.characters || {}).sort().join(",")
     ].join("\u0001")
   }
