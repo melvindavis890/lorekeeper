@@ -208,7 +208,9 @@ describe("dungeon crawl reward chest", () => {
       disposition: "kept"
     })
     expect(parseLine("[Thu Dec 24 16:34:53 2026] You looted 5 platinum from Reward Chest")).toBeNull()
-    expect(parseLine("[Thu Dec 24 16:34:53 2026] You have completed the Dungeon Crawl and earned reward loot!")).toBeNull()
+    expect(parseLine("[Thu Dec 24 16:34:53 2026] You have completed the Dungeon Crawl and earned reward loot!")).toMatchObject({
+      kind: "crawl-complete"
+    })
     expect(parseLine("[Thu Dec 24 16:34:53 2026] You gained reward experience from the Dungeon Crawl!")).toMatchObject({
       kind: "xp",
       reward: "the Dungeon Crawl"

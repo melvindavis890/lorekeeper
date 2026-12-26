@@ -990,6 +990,11 @@ export class Host {
         if (cmd.warnSec !== undefined) this.settings.spawnBook.warnSec = clampSpawnWarn(cmd.warnSec)
         if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
         break
+      case "spawn-crawl": {
+        const loading = this.readBusy || this.reading || this.historyLoading
+        this.spawns.setCrawl(cmd.on === true, this.wallClock(), loading ? null : this.session.zone, !loading)
+        break
+      }
       case "select-death":
         this.deathPick = typeof cmd.id === "number" ? cmd.id : null
         break
@@ -1262,7 +1267,9 @@ export class Host {
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
     this.farm = new FarmMeter()
-    this.spawns = this.makeSpawns()
+    const keepSaved = same && force ? this.spawns.saved() : null
+    this.spawns = this.makeSpawns(keepSaved ?? this.settings.spawnTimers)
+    if (keepSaved?.crawl) this.spawns.importCrawlSaved(keepSaved.crawl, false)
     this.historySpawns = null
     this.deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = null
@@ -1652,6 +1659,7 @@ export class Host {
       this.readQueued = null
       const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
       if (!willHistory) this.progressionBook.sealLeading()
+      this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
@@ -1678,7 +1686,8 @@ export class Host {
     const casts = new Map<string, number>()
     const older = new ProgressionBook(this.character)
     this.historyProgression = older
-    const spawns = this.makeSpawns(null)
+    const crawl = this.spawns.saved().crawl
+    const spawns = this.makeSpawns({ timers: [], cleared: [], crawl })
     this.historySpawns = spawns
     const deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = deaths
@@ -1703,6 +1712,7 @@ export class Host {
       if (gen !== this.historyGen) return
       this.session.absorbHistory(session.exportHistory())
       this.spawns.absorb(spawns)
+      this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
       this.tells.absorb(tells)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
@@ -1751,7 +1761,7 @@ export class Host {
       return
     }
     session.apply(ev)
-    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev)
+    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev, false)
     this.historyProgression?.note(ev)
     this.feedHistory(session, timers, casts, ev)
   }
@@ -1819,15 +1829,20 @@ export class Host {
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
     this.acceptingCharm = false
-    this.noteSpawn(this.spawns, this.session, ev)
+    this.noteSpawn(this.spawns, this.session, ev, alert)
     const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
     if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
   }
 
-  private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
-    spawns.note(ev, { zone: session.zone, credited: ev.kind === "death" && session.creditsKill(ev.killer) })
+  private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
+    spawns.note(ev, {
+      zone: session.zone,
+      credited: ev.kind === "death" && session.creditsKill(ev.killer),
+      character: this.character,
+      live
+    })
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
@@ -2916,7 +2931,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     raceBook: {},
     raidMarks: {},
     fightEdits: { hidden: [], merged: [] },
-    spawnTimers: { timers: [], cleared: [] },
+    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false }, windows: [] } },
     spawnBook: emptySpawnBook(),
     upgradeState: defaultUpgradeState(),
     raidReset: { day: 2, hour: 7, minute: 0 },

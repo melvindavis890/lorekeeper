@@ -360,6 +360,7 @@ export type Command =
   | { type: "spawn-time"; zone: string; mob: string; sec: number | null }
   | { type: "spawn-forget"; key: string }
   | { type: "spawn-options"; warnSec?: number; hereOnly?: boolean }
+  | { type: "spawn-crawl"; on: boolean }
   /** `id` is a saved set, or "worn". */
   | { type: "upgrade-view"; id: string }
   | { type: "upgrade-target"; id: string; target: number }

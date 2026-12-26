@@ -736,6 +736,9 @@ export class Session {
       this.expirePendingExaltations(ev.t, true)
       return
     }
+    if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove" || ev.kind === "crawl-complete") {
+      return
+    }
     if (ev.kind === "zone") {
       this.expirePendingExaltations(ev.t, true)
       this.closeFight()

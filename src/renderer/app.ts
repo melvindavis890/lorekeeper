@@ -298,6 +298,11 @@ window.addEventListener("keydown", (event) => {
     openSection(id)
     revealCurrentSection()
   }
+  if (!event.repeat && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === "d" || event.key === "D")) {
+    event.preventDefault()
+    const on = !(snap?.spawns.crawl.on)
+    void send({ type: "spawn-crawl", on })
+  }
 })
 
 window.__showEpicPane = (next: string) => {

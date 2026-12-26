@@ -1,4 +1,4 @@
-import type { LogEvent } from "./parse"
+import { looksLikePlayerName, possessivePetOwner, type LogEvent } from "./parse"
 import { knownRaidName } from "./raids"
 import { canonicalZoneName, zoneLabel, type ZoneHit } from "./zones"
 
@@ -67,12 +67,16 @@ export interface SpawnTimerView extends SpawnTimer {
   latest: number | null
   state: "waiting" | "soon" | "window" | "due" | "unknown"
   placeholderFor: string[]
+  /** Dungeon Crawl mode is muting this instance's respawn rows. */
+  paused: boolean
 }
 
 export interface SpawnKill {
   mob: string
   zone: string
   t: number
+  /** Zone label at the kill, so Track can ignore old-instance and crawl kills. */
+  place?: string
 }
 
 export interface SpawnLearned {
@@ -86,6 +90,19 @@ export interface SpawnLearned {
   set: number | null
 }
 
+export interface CrawlView {
+  on: boolean
+  /** On, but waiting to bind to the next instanced zone. */
+  armed: boolean
+  /** Bound, but you are outside that crawl's place. */
+  paused: boolean
+  /** True while inside the crawl and respawn alerts and new timers stay off. */
+  muted: boolean
+  place: string
+  zone: string
+  activatedAt: number
+}
+
 export interface SpawnView {
   timers: SpawnTimerView[]
   /** Untracked mobs you killed in this zone, newest first. */
@@ -95,6 +112,7 @@ export interface SpawnView {
   zoneSeconds: number | null
   warnSec: number
   hereOnly: boolean
+  crawl: CrawlView
 }
 
 export interface SpawnBook {
@@ -108,10 +126,25 @@ export interface SpawnBook {
   hereOnly: boolean
 }
 
+export interface CrawlWindow {
+  place: string
+  zone: string
+  /** Log timestamp when this crawl bound. */
+  start: number
+  /** Log timestamp when it ended. 0 while the crawl is still open. */
+  end: number
+}
+
+export interface CrawlSaved {
+  hold: CrawlHold
+  windows: CrawlWindow[]
+}
+
 export interface SpawnSaved {
   timers: SpawnTimer[]
   /** Timers you dismissed. Reading the log again does not bring them back. */
   cleared: string[]
+  crawl?: CrawlSaved
 }
 
 export interface SpawnNotice {
@@ -124,6 +157,8 @@ export interface SpawnNotice {
 export const SPAWN_WARN_DEFAULT = 60
 export const SPAWN_WARN_MIN = 5
 export const SPAWN_WARN_MAX = 1800
+/** Dungeon Crawl mode lasts this long from activation, including trips out of the instance. */
+export const CRAWL_MS = 3 * 60 * 60 * 1000
 const GAP_CAP = 20
 const MOB_CAP = 800
 const TIMER_CAP = 80
@@ -131,6 +166,8 @@ const COMMON_CAP = 6
 /** This many of one placeholder down at once is trash all over the zone, not a camp. */
 const TRASH_COUNT = 3
 const CLEARED_CAP = 200
+const CRAWL_WINDOW_CAP = 12
+const CRAWL_WINDOW_KEEP_MS = 7 * 24 * 60 * 60 * 1000
 /** Lines about a mob can trail its death. */
 const TRAIL_MS = 20_000
 const MIN_GAP_SEC = 45
@@ -258,8 +295,32 @@ export function readSpawnSaved(value: unknown): SpawnSaved {
     Boolean(row) && ["id", "mob", "place", "zone"].every((field) => typeof row[field] === "string") && Number.isFinite(row.diedAt))
   return {
     timers: timers.slice(-TIMER_CAP).map(({ id, mob, place, zone, diedAt }) => ({ id, mob, place, zone, diedAt })),
-    cleared: (Array.isArray(raw.cleared) ? raw.cleared : []).filter((id): id is string => typeof id === "string").slice(-CLEARED_CAP)
+    cleared: (Array.isArray(raw.cleared) ? raw.cleared : []).filter((id): id is string => typeof id === "string").slice(-CLEARED_CAP),
+    crawl: readCrawlSaved(raw.crawl)
   }
+}
+
+function readCrawlHold(value: unknown): CrawlHold {
+  const raw = object(value)
+  return {
+    on: raw.on === true,
+    armed: raw.armed === true,
+    place: typeof raw.place === "string" ? raw.place : "",
+    zone: typeof raw.zone === "string" ? raw.zone : "",
+    activatedAt: Number.isFinite(raw.activatedAt) ? Number(raw.activatedAt) : 0,
+    startT: Number.isFinite(raw.startT) ? Number(raw.startT) : 0,
+    restored: raw.restored === true
+  }
+}
+
+export function readCrawlSaved(value: unknown): CrawlSaved {
+  const raw = object(value)
+  const windows = (Array.isArray(raw.windows) ? raw.windows : []).flatMap((row) => {
+    const win = object(row)
+    if (typeof win.place !== "string" || typeof win.zone !== "string" || !Number.isFinite(win.start)) return []
+    return [{ place: win.place, zone: win.zone, start: Number(win.start), end: Number.isFinite(win.end) ? Number(win.end) : 0 }]
+  }).slice(-CRAWL_WINDOW_CAP)
+  return { hold: readCrawlHold(raw.hold), windows }
 }
 
 /** "6:40", "1:30:00", "22m", "3h 30m", or plain minutes. Null when it is not a time. */
@@ -303,6 +364,74 @@ export interface SpawnContext {
   zone: ZoneHit | null
   /** The death line credits you, your pet, or your group. */
   credited: boolean
+  /** Active character from the log name. Instance lines for anyone else are ignored. */
+  character?: string
+  /**
+   * Live tail after Chronicle is following the log. Historical replay leaves this
+   * false so an old crawl completion cannot shut a mode the player just turned on.
+   */
+  live?: boolean
+}
+
+export interface CrawlHold {
+  on: boolean
+  armed: boolean
+  place: string
+  zone: string
+  activatedAt: number
+  /** Log timestamp when this crawl was turned on or bound. */
+  startT: number
+  /** True when this hold was restored from disk after a restart. */
+  restored: boolean
+}
+
+const CRAWL_OFF: CrawlHold = { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false }
+
+/** Instanced labels look like `Karnor's Castle · 4 · Refined`. Open world is the bare zone name. */
+export function instancedPlace(place: string): boolean {
+  return place.includes(" · ")
+}
+
+export function placeZoneName(place: string): string {
+  return place.split(" · ")[0] || place
+}
+
+function zoneIsInstanced(zone: ZoneHit | null): boolean {
+  return Boolean(zone && (zone.scope || zone.difficulty || zone.tier))
+}
+
+function sameSpawnZone(a: string, b: string): boolean {
+  return spawnZoneKey(a) === spawnZoneKey(b)
+}
+
+function characterKnown(character: string | undefined): boolean {
+  const name = (character || "").trim()
+  return Boolean(name) && !/^you$/i.test(name)
+}
+
+function isActiveCharacter(name: string, character: string | undefined): boolean {
+  if (!characterKnown(character)) return false
+  return name.trim().toLowerCase() === character!.trim().toLowerCase()
+}
+
+/** Crawl kill-list only. Never skip a tracked mob or one the wiki already lists. */
+function skipCrawlKillList(name: string, character: string, catalog: RespawnCatalog, tracked: boolean | null): boolean {
+  if (tracked === true) return false
+  const trimmed = name.trim()
+  const key = trimmed.toLowerCase().replace(/[`’]/g, "'").replace(/\s+/g, " ")
+  if (catalog.mobs.has(key)) return false
+  if (!trimmed || /^you$/i.test(trimmed)) return true
+  if (character && trimmed.toLowerCase() === character.trim().toLowerCase()) return true
+  if (possessivePetOwner(trimmed) || /(?:^|[\s'`])pet$/i.test(trimmed)) return true
+  return looksLikePlayerName(trimmed)
+}
+
+/** Keep an instanced stay when /who or another non-zone line only names the base zone. */
+function keepInstanceZone(current: ZoneHit | null, next: ZoneHit | null): ZoneHit | null {
+  if (!next) return current
+  if (!current) return next
+  if (zoneIsInstanced(current) && sameSpawnZone(current.base, next.base) && !zoneIsInstanced(next)) return current
+  return next
 }
 
 interface LastDeath {
@@ -329,10 +458,18 @@ export class SpawnTracker {
   private trash = new Set<string>()
   zone: ZoneHit | null = null
   private place = ""
+  private character = ""
+  private crawl: CrawlHold = { ...CRAWL_OFF }
+  private crawlWindows: CrawlWindow[] = []
+  /** Last log timestamp seen, used as the crawl window clock. */
+  private lastT = 0
+  /** Latest create/add/remove per zone, so older history cannot revive cleared instance timers. */
+  private instanceCut = new Map<string, { zone: string; t: number }>()
 
   constructor(private catalog: RespawnCatalog, private book: SpawnBook, saved: SpawnSaved = { timers: [], cleared: [] }) {
     this.timers = [...saved.timers]
     this.cleared = [...saved.cleared]
+    this.importCrawlSaved(saved.crawl, true)
   }
 
   setCatalog(catalog: RespawnCatalog) {
@@ -340,15 +477,32 @@ export class SpawnTracker {
   }
 
   saved(): SpawnSaved {
-    return { timers: this.timers.slice(-TIMER_CAP).map((timer) => ({ ...timer })), cleared: this.cleared.slice(-CLEARED_CAP) }
+    return {
+      timers: this.timers.slice(-TIMER_CAP).map((timer) => ({ ...timer })),
+      cleared: this.cleared.slice(-CLEARED_CAP),
+      crawl: this.exportCrawlSaved()
+    }
   }
 
   note(ev: LogEvent, ctx: SpawnContext) {
     if (!ev.t) return
-    if (ev.kind === "zone") this.visit++
-    if (this.zone !== ctx.zone) {
-      this.zone = ctx.zone
-      this.place = ctx.zone ? zoneLabel(ctx.zone) : ""
+    if (ctx.character) this.character = ctx.character
+    if (ev.t > this.lastT) this.lastT = ev.t
+    this.expireCrawl(ev.t)
+    if (ev.kind === "zone") {
+      this.visit++
+      this.applyZone(ctx.zone)
+      this.syncCrawlPlace(ctx.live === true)
+    } else {
+      this.applyZone(keepInstanceZone(this.zone, ctx.zone))
+    }
+    if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove") {
+      this.onInstance(ev, ctx)
+      return
+    }
+    if (ev.kind === "crawl-complete") {
+      this.onCrawlComplete(ctx.live === true, ev.t)
+      return
     }
     if (ev.kind === "death") {
       if (/^you$/i.test(ev.victim)) return
@@ -362,9 +516,169 @@ export class SpawnTracker {
     } else if (ev.kind === "cast") this.alive(ev.source, ev.t)
   }
 
+  /** Turn Dungeon Crawl mode on or off. Arm it in a base zone so the next instance binds. */
+  setCrawl(on: boolean, now: number, zone: ZoneHit | null = this.zone, bind = true) {
+    if (!on) {
+      this.endCrawl(this.lastT || now)
+      return
+    }
+    if (bind && zone) this.applyZone(keepInstanceZone(this.zone, zone) ?? zone)
+    this.crawl = { on: true, armed: true, place: "", zone: "", activatedAt: now, startT: this.lastT || now, restored: false }
+    if (bind) this.syncCrawlPlace(true)
+  }
+
+  exportCrawl(): CrawlHold {
+    return { ...this.crawl }
+  }
+
+  exportCrawlSaved(): CrawlSaved {
+    return { hold: { ...this.crawl }, windows: this.crawlWindows.map((row) => ({ ...row })) }
+  }
+
+  importCrawl(hold: CrawlHold | null | undefined) {
+    this.crawl = hold?.on ? { ...CRAWL_OFF, ...hold } : { ...CRAWL_OFF }
+    if (this.crawl.on && !this.crawl.armed && this.crawl.place) this.openCrawlWindow()
+  }
+
+  importCrawlSaved(saved: CrawlSaved | null | undefined, fromDisk = false) {
+    const next = readCrawlSaved(saved)
+    this.crawlWindows = next.windows
+    this.crawl = next.hold.on ? { ...next.hold, restored: fromDisk || next.hold.restored } : { ...CRAWL_OFF }
+    if (this.crawl.on && !this.crawl.armed && this.crawl.place) this.openCrawlWindow()
+  }
+
+  /** After a replay or history fill, bind an armed crawl to the zone you are in now. */
+  reconcileCrawl(zone: ZoneHit | null) {
+    if (zone) this.applyZone(keepInstanceZone(this.zone, zone) ?? zone)
+    this.syncCrawlPlace(true)
+  }
+
+  crawlView(now: number): CrawlView {
+    this.expireCrawl(now)
+    const muted = this.crawlMuted()
+    return {
+      on: this.crawl.on,
+      armed: this.crawl.on && this.crawl.armed,
+      paused: this.crawl.on && !this.crawl.armed && !muted,
+      muted,
+      place: this.crawl.place,
+      zone: this.crawl.zone,
+      activatedAt: this.crawl.activatedAt
+    }
+  }
+
+  private crawlMuted(place = this.place): boolean {
+    return this.crawl.on && !this.crawl.armed && Boolean(this.crawl.place) && place === this.crawl.place
+  }
+
+  private applyZone(zone: ZoneHit | null) {
+    this.zone = zone
+    this.place = zone ? zoneLabel(zone) : ""
+  }
+
+  private expireCrawl(now: number) {
+    if (!this.crawl.on || !now || !this.crawl.activatedAt) return
+    if (now - this.crawl.activatedAt >= CRAWL_MS) this.endCrawl(this.lastT || now)
+  }
+
+  private endCrawl(endT: number) {
+    if (this.crawl.on && this.crawl.place) this.closeCrawlWindow(this.crawl.place, endT || this.lastT)
+    this.crawl = { ...CRAWL_OFF }
+    this.trimCrawlWindows(endT || this.lastT)
+  }
+
+  private openCrawlWindow() {
+    if (!this.crawl.place) return
+    if (this.crawlWindows.some((row) => row.end === 0 && row.place === this.crawl.place)) return
+    this.crawlWindows.push({
+      place: this.crawl.place,
+      zone: this.crawl.zone,
+      start: this.crawl.startT || this.lastT,
+      end: 0
+    })
+    this.trimCrawlWindows(this.lastT)
+  }
+
+  private closeCrawlWindow(place: string, endT: number) {
+    for (const row of this.crawlWindows) {
+      if (row.end === 0 && row.place === place) row.end = endT || row.start
+    }
+  }
+
+  private trimCrawlWindows(now: number) {
+    this.crawlWindows = this.crawlWindows.filter((row) => row.end === 0 || !now || now - row.end < CRAWL_WINDOW_KEEP_MS).slice(-CRAWL_WINDOW_CAP)
+  }
+
+  private inCrawlWindow(place: string, t: number): boolean {
+    if (this.crawlMuted(place)) return true
+    return this.crawlWindows.some((row) => row.place === place && t >= row.start && (row.end === 0 || t <= row.end))
+  }
+
+  private syncCrawlPlace(live: boolean) {
+    if (!this.crawl.on) return
+    if (this.crawl.armed) {
+      if (!live) return
+      if (zoneIsInstanced(this.zone) && this.place) {
+        this.crawl.armed = false
+        this.crawl.place = this.place
+        this.crawl.zone = this.zone ? spawnZone(this.zone) : placeZoneName(this.place)
+        if (!this.crawl.startT) this.crawl.startT = this.lastT
+        this.openCrawlWindow()
+      }
+      return
+    }
+  }
+
+  private crawlEventApplies(live: boolean, t: number): boolean {
+    if (!this.crawl.on) return false
+    if (live) return true
+    return this.crawl.restored && (!this.crawl.startT || t >= this.crawl.startT)
+  }
+
+  private onCrawlComplete(live: boolean, t: number) {
+    if (!this.crawlEventApplies(live, t)) return
+    this.endCrawl(t)
+  }
+
+  private onInstance(ev: Extract<LogEvent, { kind: "instance-create" | "instance-add" | "instance-remove" }>, ctx: SpawnContext) {
+    if (!isActiveCharacter(ev.name, ctx.character)) return
+    this.clearInstanceTimers(ev.zone, ev.t)
+    if (!this.crawl.on || this.crawl.armed) return
+    if (!this.crawlEventApplies(ctx.live === true, ev.t)) return
+    if (!this.crawl.zone || !sameSpawnZone(this.crawl.zone, ev.zone)) return
+    // A new create/join or a removal ends the bound crawl. Armed crawls stay armed for the next instance.
+    this.endCrawl(ev.t)
+  }
+
+  /** Drop timers from earlier instances of this zone. Open-world rows for the same name stay. */
+  private clearInstanceTimers(zone: string, t: number) {
+    const key = spawnZoneKey(zone)
+    const prev = this.instanceCut.get(key)
+    if (!prev || t > prev.t) this.instanceCut.set(key, { zone, t })
+    this.dropInstanceRows(zone, t)
+    if (this.zone && sameSpawnZone(spawnZone(this.zone), zone)) this.visit++
+  }
+
+  private dropInstanceRows(zone: string, t: number) {
+    const match = (place: string, timerZone: string, diedAt: number) =>
+      instancedPlace(place) && (sameSpawnZone(timerZone, zone) || sameSpawnZone(placeZoneName(place), zone)) && diedAt <= t
+    this.timers = this.timers.filter((timer) => !match(timer.place, timer.zone, timer.diedAt))
+    for (const key of [...this.last.keys()]) {
+      const place = key.slice(0, key.lastIndexOf("|"))
+      const death = this.last.get(key)
+      if (death && match(place, placeZoneName(place), death.t)) this.last.delete(key)
+    }
+    for (const key of [...this.met.keys()]) {
+      const place = key.slice(0, key.lastIndexOf("|"))
+      const seen = this.met.get(key) ?? 0
+      if (match(place, placeZoneName(place), seen)) this.met.delete(key)
+    }
+  }
+
   /** Take in an older part of the same log. */
   absorb(older: SpawnTracker) {
     const zone = older.zone
+    if (!this.zone && zone) this.applyZone(zone)
     if (zone) for (const row of this.homeless.splice(0)) this.died(row.event, zone, row.credited)
     for (const [key, death] of older.last) if (!this.last.has(key) && !this.met.has(key)) this.last.set(key, { t: death.t, visit: -1 })
     for (const key of older.trash) this.trash.add(key)
@@ -373,10 +687,17 @@ export class SpawnTracker {
       if (this.unique(timer.zone, timer.mob) && (this.met.get(`${timer.place}|${mobKey(timer.mob)}`) ?? 0) > timer.diedAt + TRAIL_MS) continue
       const newer = this.timers.some((row) => row.place === timer.place && mobKey(row.mob) === mobKey(timer.mob) && row.diedAt > timer.diedAt)
       if (newer && this.unique(timer.zone, timer.mob)) continue
+      if (this.inCrawlWindow(timer.place, timer.diedAt)) continue
       this.timers.push(timer)
     }
     this.timers.sort((a, b) => a.diedAt - b.diedAt)
     this.kills = [...older.kills, ...this.kills].slice(-60)
+    for (const [zoneKey, cut] of older.instanceCut) {
+      const have = this.instanceCut.get(zoneKey)
+      if (!have || cut.t > have.t) this.instanceCut.set(zoneKey, cut)
+    }
+    for (const cut of this.instanceCut.values()) this.dropInstanceRows(cut.zone, cut.t)
+    this.syncCrawlPlace(true)
   }
 
   /** Two of it are not up at once: a proper name, or one the wiki lists as named. */
@@ -410,6 +731,14 @@ export class SpawnTracker {
     const place = zoneLabel(zone)
     const key = spawnKey(base, mob)
     const lastKey = `${place}|${mobKey(mob)}`
+    if (this.inCrawlWindow(place, ev.t)) {
+      const tracked = this.tracked(base, mob)
+      if (this.crawlMuted(place) && skipCrawlKillList(mob, this.character, this.catalog, tracked)) return
+      if (tracked === null && !credited && !/^an?\s/i.test(mob)) return
+      this.kills.push({ mob, zone: base, t: ev.t, place })
+      if (this.kills.length > 60) this.kills.shift()
+      return
+    }
     const before = this.last.get(lastKey)
     if (before && properName(mob) && ev.t - before.t < TRAIL_MS && ev.t > before.t) this.many.add(mobKey(mob))
     // Killed without another line in between, so the death itself is the sighting.
@@ -420,7 +749,7 @@ export class SpawnTracker {
 
     const tracked = this.tracked(base, mob)
     if (tracked === null && !credited && !/^an?\s/i.test(mob)) return
-    this.kills.push({ mob, zone: base, t: ev.t })
+    this.kills.push({ mob, zone: base, t: ev.t, place })
     if (this.kills.length > 60) this.kills.shift()
     if (!tracked) return
     const id = `${ev.t}|${mobKey(mob)}`
@@ -583,6 +912,8 @@ export class SpawnTracker {
 
   /** Timers that just came inside the warning time. Each is given once. */
   due(now: number): SpawnNotice[] {
+    this.expireCrawl(now)
+    if (this.crawlMuted()) return []
     const out: SpawnNotice[] = []
     const warnMs = this.book.warnSec * 1000
     for (const timer of this.timers) {
@@ -624,10 +955,18 @@ export class SpawnTracker {
       this.timers = this.timers.filter((row) => spawnKey(row.zone, row.mob) !== key)
       return
     }
-    const kill = [...this.kills].reverse().find((row) => spawnKey(row.zone, row.mob) === key)
+    const kill = [...this.kills].reverse().find((row) => spawnKey(row.zone, row.mob) === key && this.trackableKill(row))
     if (!kill || this.timers.some((row) => spawnKey(row.zone, row.mob) === key)) return
-    const place = this.zone && spawnZoneKey(this.zone.base) === spawnZoneKey(zone) ? zoneLabel(this.zone) : zone
+    const place = kill.place || (this.zone && spawnZoneKey(this.zone.base) === spawnZoneKey(zone) ? zoneLabel(this.zone) : zone)
     this.timers.push({ id: `${kill.t}|${mobKey(mob)}`, mob: kill.mob, place, zone: kill.zone, diedAt: kill.t })
+  }
+
+  private trackableKill(kill: SpawnKill): boolean {
+    const place = kill.place || ""
+    if (place && this.inCrawlWindow(place, kill.t)) return false
+    if (!instancedPlace(place)) return true
+    const cut = this.instanceCut.get(spawnZoneKey(kill.zone))
+    return !cut || kill.t > cut.t
   }
 
   setTime(zone: string, mob: string, sec: number | null) {
@@ -642,7 +981,9 @@ export class SpawnTracker {
   }
 
   view(now: number): SpawnView {
+    this.expireCrawl(now)
     this.prune(now)
+    const muted = this.crawlMuted()
     const timers = this.timers.map((timer): SpawnTimerView => {
       const time = this.time(timer.zone, timer.mob)
       const early = time.seconds == null ? null : timer.diedAt + (time.seconds - time.variance) * 1000
@@ -650,7 +991,8 @@ export class SpawnTracker {
       const remaining = early == null ? null : Math.ceil((early - now) / 1000)
       const latest = late == null ? null : Math.ceil((late - now) / 1000)
       const state = remaining == null || latest == null ? "unknown" : remaining > this.book.warnSec ? "waiting" : remaining > 0 ? "soon" : latest > 0 ? "window" : "due"
-      return { ...timer, here: this.isHere(timer), seconds: time.seconds, variance: time.variance, source: time.source, seen: time.seen, wiki: time.wiki, remaining, latest, state, placeholderFor: this.holderFor(timer.zone, timer.mob) }
+      const paused = muted && timer.place === this.crawl.place
+      return { ...timer, here: this.isHere(timer), seconds: time.seconds, variance: time.variance, source: time.source, seen: time.seen, wiki: time.wiki, remaining, latest, state, placeholderFor: this.holderFor(timer.zone, timer.mob), paused }
     }).sort((a, b) => Number(b.here) - Number(a.here) || (a.remaining ?? Infinity) - (b.remaining ?? Infinity) || a.diedAt - b.diedAt)
 
     const zone = this.zone ? spawnZone(this.zone) : ""
@@ -670,12 +1012,16 @@ export class SpawnTracker {
       learned.push({ key, mob: row.mob, zone: row.zone, seconds: time.seconds, source: time.source, seen: time.seen, set: this.book.set[key]?.sec ?? null })
     }
     learned.sort((a, b) => a.zone.localeCompare(b.zone, "en") || a.mob.localeCompare(b.mob, "en"))
-    return { timers, recent, learned, zone, zoneSeconds: zone ? this.zoneTime(zone)?.seconds ?? null : null, warnSec: this.book.warnSec, hereOnly: this.book.hereOnly }
+    return { timers, recent, learned, zone, zoneSeconds: zone ? this.zoneTime(zone)?.seconds ?? null : null, warnSec: this.book.warnSec, hereOnly: this.book.hereOnly, crawl: this.crawlView(now) }
   }
 }
 
+export function emptyCrawlView(): CrawlView {
+  return { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0 }
+}
+
 export function emptySpawnView(): SpawnView {
-  return { timers: [], recent: [], learned: [], zone: "", zoneSeconds: null, warnSec: SPAWN_WARN_DEFAULT, hereOnly: true }
+  return { timers: [], recent: [], learned: [], zone: "", zoneSeconds: null, warnSec: SPAWN_WARN_DEFAULT, hereOnly: true, crawl: emptyCrawlView() }
 }
 
 /** The three shortest gaps agree, so a slower respawn is not just you coming back late. */
