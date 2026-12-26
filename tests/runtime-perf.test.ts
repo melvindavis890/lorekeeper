@@ -223,21 +223,27 @@ describe("zone detail payload", () => {
     await host.whenHistoryIdle()
     const snap = host.snapshot()
     const full = JSON.stringify(snap).length
-    const live = encodeSnapshotWire(snap, host.catalogStamp, false, {
+    const encode = (detail: "fight" | "zone" | null) => encodeSnapshotWire(snap, host.catalogStamp, false, {
       includeTells: false,
       includeLoot: false,
-      detail: null,
+      detail,
       tellsRev: host.tellsRevision,
       lootRev: host.lootRevision
     })
+    const live = encode(null)
+    const zoneOpen = encode("zone")
     const liveBytes = JSON.stringify(live).length
+    const zoneOpenBytes = JSON.stringify(zoneOpen).length
     const zoneBytes = JSON.stringify(snap.zoneDetail).length
     const leanZoneBytes = "live" in live ? JSON.stringify(live.live.zoneDetail).length : 0
-    console.log(JSON.stringify({ full, liveBytes, zoneBytes, leanZoneBytes, zoneLines: snap.zoneDetail.lines.length }))
+    const openZoneLines = "live" in zoneOpen ? zoneOpen.live.zoneDetail.lines.length : 0
+    console.log(JSON.stringify({ full, liveBytes, zoneOpenBytes, zoneBytes, leanZoneBytes, zoneLines: snap.zoneDetail.lines.length, openZoneLines }))
     expect(snap.zoneDetail.lines.length).toBeGreaterThan(1000)
     expect(zoneBytes).toBeGreaterThan(100_000)
     expect(leanZoneBytes).toBeLessThan(20_000)
+    expect(openZoneLines).toBe(snap.zoneDetail.lines.length)
     expect(liveBytes).toBeLessThan(full)
+    expect(zoneOpenBytes).toBeGreaterThan(liveBytes)
     expect(zoneBytes - leanZoneBytes).toBeGreaterThan(100_000)
     // This log is one 90 minute fight, so the fight log has to stay off the tick too.
     expect(liveBytes).toBeLessThan(100_000)

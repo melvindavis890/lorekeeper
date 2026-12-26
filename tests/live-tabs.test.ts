@@ -71,7 +71,7 @@ beforeAll(async () => {
     },
     needDetail: (next) => {
       need = next
-      if (need && open) send(open)
+      if (open) send(open)
     }
   }
   document.body.innerHTML = '<div id="app"></div>'

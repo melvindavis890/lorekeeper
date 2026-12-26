@@ -58,6 +58,8 @@ describe("snapshot section cache", () => {
     const first = listLogFiles(dir, { now })
     writeFileSync(path.join(dir, "eqlog_Mira_freeport.txt"), "hi\n")
     expect(listLogFiles(dir, { now: now + 10 }).map((row) => row.character).sort()).toEqual(["Rahh"])
+    expect(listLogFiles(dir, { maxAge: 5000, now: now + 3000 }).map((row) => row.character).sort()).toEqual(["Rahh"])
+    expect(listLogFiles(dir, { maxAge: 5000, now: now + 5000 }).map((row) => row.character).sort()).toEqual(["Mira", "Rahh"])
     invalidateLogList()
     expect(listLogFiles(dir, { now: now + 10 }).map((row) => row.character).sort()).toEqual(["Mira", "Rahh"])
     rmSync(dir, { recursive: true, force: true })

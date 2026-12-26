@@ -129,8 +129,11 @@ app.whenReady().then(async () => {
     if (rendererDrawing) send(true)
   })
   ipcMain.on("detail-need", (_event, need: unknown) => {
-    detailNeed = readDetailNeed(need)
-    if (detailNeed) send()
+    const next = readDetailNeed(need)
+    if (next === detailNeed) return
+    detailNeed = next
+    // Leaving Breakdown has to drop the combat log on the next tick, not keep sending it.
+    send()
   })
   watchOverlay(dps)
   watchOverlay(buffs)
