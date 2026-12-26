@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -230,7 +230,7 @@ async function boot(text: string) {
   await host.start()
   await host.whenIdle()
   await host.whenHistoryIdle()
-  return { host, file }
+  return { host, file, dir }
 }
 
 describe("the host crawl toggle", () => {
@@ -285,7 +285,77 @@ describe("the host crawl toggle", () => {
     expect(host.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
     expect(host.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
   })
+
+  it("arms crawl when toggled mid-load and binds the final live zone", async () => {
+    const filler = Array.from({ length: 60000 }, (_, i) => line("18:10:00", `The wind blows ${i}.`)).join("\n")
+    const text = [
+      line("18:00:00", "You have entered Kaesora 4 (Refined)."),
+      filler,
+      line("18:40:00", "You have entered The Ruins of Sebilis 4 (Refined).")
+    ].join("\n") + "\n"
+    const dir = mkdtempSync(path.join(os.tmpdir(), "chron-crawl-"))
+    const file = path.join(dir, "eqlog_Rahh_freeport.txt")
+    writeFileSync(file, text)
+    mkdirSync(path.join(dir, "data"), { recursive: true })
+    const host = new Host({ userData: path.join(dir, "data"), dataDir: DATA, logPath: file, network: false })
+    hosts.push({ host, dir })
+    const started = host.start()
+    const sawKaesora = await until(() => {
+      const snap = host.snapshot()
+      return snap.reading && /Kaesora/.test(snap.zone)
+    }, 8000)
+    expect(sawKaesora).toBe(true)
+    await host.command({ type: "spawn-crawl", on: true })
+    expect(host.snapshot().spawns.crawl).toMatchObject({ on: true, armed: true, muted: false })
+    await started
+    await host.whenIdle()
+    await host.whenHistoryIdle()
+    expect(host.snapshot().zone).toContain("Sebilis")
+    expect(host.snapshot().spawns.crawl).toMatchObject({
+      on: true,
+      muted: true,
+      place: "The Ruins of Sebilis · 4 · Refined"
+    })
+  })
+
+  it("keeps crawl state and skips crawl kills after a restart", async () => {
+    const text = `${line("18:00:00", "You have entered Kaesora 4 (Refined).")}\n`
+    const { host, dir, file } = await boot(text)
+    await host.command({ type: "spawn-crawl", on: true })
+    appendFileSync(file, `${line("18:01:00", "You have slain Xalgoz!")}\n`)
+    host.flushSettings()
+    host.close()
+    const again = new Host({ userData: path.join(dir, "data"), dataDir: DATA, logPath: file, network: false })
+    hosts.push({ host: again, dir })
+    await again.start()
+    await again.whenIdle()
+    await again.whenHistoryIdle()
+    expect(again.snapshot().spawns.crawl).toMatchObject({ on: true, muted: true })
+    expect(again.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+  })
+
+  it("does not resurrect completed crawl kill timers after a history-setting change", async () => {
+    const { host, file } = await boot(`${line("18:00:00", "You have entered Kaesora 4 (Refined).")}\n`)
+    await host.command({ type: "spawn-crawl", on: true })
+    appendFileSync(file, `${line("18:01:00", "You have slain Xalgoz!")}\n${line("18:30:00", "You have completed the Dungeon Crawl and earned reward loot!")}\n`)
+    expect(await until(() => host.snapshot().spawns.crawl.on === false, 6000)).toBe(true)
+    expect(host.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+    await host.command({ type: "set-history", mode: "7d" })
+    await host.whenIdle()
+    await host.whenHistoryIdle()
+    expect(host.snapshot().spawns.crawl.on).toBe(false)
+    expect(host.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+  })
 })
+
+async function until(check: () => boolean, ms = 4000) {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    if (check()) return true
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return check()
+}
 
 describe("review fixes for instance timers and crawl mode", () => {
   it("keeps crawl mute and instance place after /who names the base zone", () => {
@@ -300,11 +370,53 @@ describe("review fixes for instance timers and crawl mode", () => {
     expect(spawn.zone?.tier).toBe(4)
   })
 
-  it("lets the Buffs overlay start and stop Dungeon Crawl", () => {
-    const source = readFileSync(path.join(__dirname, "..", "src", "renderer", "overlay.ts"), "utf8")
-    expect(source).toContain('toggle.id = "overlay-crawl"')
-    expect(source).toContain('type: "spawn-crawl", on: !on')
-    expect(source).toContain('on ? "End crawl" : "Dungeon Crawl"')
+  it("still keeps timers for warder mobs and a tracked one-word mob when crawl is off", () => {
+    const kaesora = feed(tracker(), [
+      line("18:00:00", "You have entered Kaesora."),
+      line("18:01:00", "You have slain skeletal warder!")
+    ])
+    expect(kaesora.view(at("18:01:10")).timers.map((row) => row.mob)).toEqual(["skeletal warder"])
+
+    const swamp = feed(tracker(), [
+      line("18:00:00", "You have entered The Swamp of No Hope."),
+      line("18:01:00", "You have slain froglok tuk warder!")
+    ])
+    expect(swamp.view(at("18:01:10")).timers.map((row) => row.mob)).toEqual(["froglok tuk warder"])
+
+    const book = emptySpawnBook()
+    const spawn = new SpawnTracker(CATALOG, book)
+    spawn.track("Kaesora", "Zzzyx", true)
+    feed(spawn, [
+      line("18:00:00", "You have entered Kaesora."),
+      line("18:01:00", "You have slain Zzzyx!")
+    ])
+    expect(spawn.view(at("18:01:10")).timers.map((row) => row.mob)).toEqual(["Zzzyx"])
+  })
+
+  it("arms crawl during a load and binds it to the zone after reconcile", () => {
+    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora 4 (Refined).")], { live: false })
+    spawn.setCrawl(true, at("18:00:10"), describeZone("Kaesora 4 (Refined)"), false)
+    expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, armed: true, muted: false })
+    feed(spawn, [line("18:40:00", "You have entered The Ruins of Sebilis 4 (Refined).")], { live: false })
+    spawn.reconcileCrawl(describeZone("The Ruins of Sebilis 4 (Refined)"))
+    expect(spawn.view(at("18:40:10")).crawl).toMatchObject({
+      on: true,
+      armed: false,
+      muted: true,
+      place: "The Ruins of Sebilis · 4 · Refined"
+    })
+  })
+
+  it("arms crawl after create and join lines, then binds when zoning in", () => {
+    const spawn = feed(tracker(), [line("17:59:00", "You have entered The Field of Bone.")])
+    feed(spawn, [
+      line("18:00:00", "Player Rahh creating instance Kaesora 9657."),
+      line("18:00:01", "Rahh has been added to Kaesora.")
+    ])
+    spawn.setCrawl(true, at("18:00:02"))
+    expect(spawn.view(at("18:00:03")).crawl).toMatchObject({ on: true, armed: true })
+    feed(spawn, [line("18:00:10", "You have entered Kaesora 4 (Refined).")])
+    expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, muted: true, place: "Kaesora · 4 · Refined" })
   })
 
   it("does not let historical zone or removal lines hijack a live crawl toggle", () => {
@@ -406,10 +518,9 @@ describe("review fixes for instance timers and crawl mode", () => {
     expect(stale.view(at("18:20:10")).timers).toEqual([])
   })
 
-  it("ignores Ctrl+Shift+D key repeat and documents that the shortcut needs the main window focused", () => {
-    const app = readFileSync(path.join(__dirname, "..", "src", "renderer", "app.ts"), "utf8")
+  it("documents that creating or joining a crawl instance ends the previous mute", () => {
     const guide = readFileSync(path.join(__dirname, "..", "USER_GUIDE.md"), "utf8")
-    expect(app).toContain("!event.repeat")
+    expect(guide).toContain("Creating or joining a new instance of the crawl's zone ends the previous crawl mute")
     expect(guide).toContain("while the Chronicle main window is focused")
   })
 

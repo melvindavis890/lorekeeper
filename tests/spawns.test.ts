@@ -257,7 +257,11 @@ describe("measured gaps", () => {
 
   it("drops saved values that make no sense", () => {
     expect(readSpawnBook({ gaps: { a: { mob: "x", zone: "y", gaps: [{ t: 1, sec: 1 }] }, b: 5 }, set: { c: { mob: 1 } }, track: { d: "yes" }, warnSec: 1e9 })).toEqual({ gaps: {}, set: {}, track: {}, warnSec: 1800, hereOnly: true })
-    expect(readSpawnSaved({ timers: [null, { id: "a" }], cleared: [1, "b"] })).toEqual({ timers: [], cleared: ["b"] })
+    expect(readSpawnSaved({ timers: [null, { id: "a" }], cleared: [1, "b"] })).toEqual({
+      timers: [],
+      cleared: ["b"],
+      crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false }, windows: [] }
+    })
   })
 })
 
