@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5 - 2026-12-26
+
+- **Stale instance timer cleanup:** Parses EverQuest Legends instance create, join, and remove lines and clears leftover instance respawn timers for that zone without touching open-world timers or other players' instance lines (PR #45).
+- **Dungeon Crawl mode:** Adds a Dungeon Crawl toggle on the Spawns tab, Buffs overlay, and `Ctrl+Shift+D` (main-window shortcut) that skips new crawl timers and spawn-soon alerts while active, pauses when zoning out, re-mutes on re-entry within 3 hours, persists across restarts and history-setting replays, and shuts off automatically on live crawl completion, instance removal, new instance creation/join for that zone, or timeout (PR #45).
+
 ## 1.1.4 - 2026-12-25
 
 - **Tells tab**: added a Tells section to the sidebar (after Patch Notes) tracking incoming, AFK, and outgoing tells, with per-player conversations, an All tells view, search, and direction filters (PR #42). AFK `told you` replies now trigger tell alerts.
