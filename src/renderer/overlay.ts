@@ -162,9 +162,25 @@ function buffs(): HTMLElement {
 
 /** Respawn countdowns for the zone you are in, the next one first. */
 function spawnRows(spawns: Snapshot["spawns"]): HTMLElement | null {
-  const here = (spawns?.timers || []).filter((timer) => timer.here && timer.remaining != null)
-  if (!here.length) return null
+  const crawl = spawns?.crawl
   const box = el("div", "spawn-rows")
+  if (crawl?.on) {
+    const row = el("p", "kicker", crawl.muted ? "Dungeon Crawl" : crawl.armed ? "Dungeon Crawl armed" : "Dungeon Crawl paused")
+    box.append(row)
+    const toggle = el("button", "texty overlay-crawl", crawl.on ? "End crawl" : "Dungeon Crawl") as HTMLButtonElement
+    toggle.type = "button"
+    toggle.id = "overlay-crawl"
+    toggle.addEventListener("click", () => {
+      void bridge?.command({ type: "spawn-crawl", on: false })
+    })
+    box.append(toggle)
+    if (crawl.muted) {
+      box.append(el("p", "faint overlay-note", "Respawn timers are paused."))
+      return box
+    }
+  }
+  const here = (spawns?.timers || []).filter((timer) => timer.here && timer.remaining != null && !timer.paused)
+  if (!here.length) return crawl?.on ? box : null
   box.append(el("p", "kicker", "Respawns"))
   const list = el("ul", "buff-list")
   for (const timer of here.slice(0, 5)) {

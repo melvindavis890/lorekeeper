@@ -15,6 +15,7 @@ export function spawnView(s: Snapshot, send: Send, redraw: () => void): HTMLElem
     wrap.append(el("p", "muted", "Choose a log in Settings to start spawn timers."))
     return wrap
   }
+  wrap.append(crawlCard(spawns, send))
   wrap.append(timerCard(spawns, send, redraw))
   if (spawns.recent.length) wrap.append(recentCard(spawns, send))
   if (spawns.learned.length) wrap.append(learnedCard(spawns, send, redraw))
@@ -43,8 +44,45 @@ function header(spawns: SpawnView, send: Send): HTMLElement {
   box.checked = spawns.hereOnly
   box.addEventListener("change", () => send({ type: "spawn-options", hereOnly: box.checked }))
   here.append(box, document.createTextNode(" Only for the zone I am in"))
-  row.append(lead, here)
+  const crawl = el("label", "checks")
+  const crawlBox = document.createElement("input")
+  crawlBox.type = "checkbox"
+  crawlBox.id = "spawn-crawl"
+  crawlBox.checked = Boolean(spawns.crawl?.on)
+  crawlBox.addEventListener("change", () => send({ type: "spawn-crawl", on: crawlBox.checked }))
+  crawl.append(crawlBox, document.createTextNode(" Dungeon Crawl"))
+  crawl.title = "Ctrl+Shift+D"
+  row.append(lead, here, crawl)
   card.append(row, el("p", "faint", "Change the sound and words on the Alerts tab, under Mob about to respawn."))
+  return card
+}
+
+function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
+  const card = el("section", "card")
+  card.append(el("p", "kicker", "Dungeon Crawl"))
+  const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0 }
+  if (!crawl.on) {
+    card.append(el("p", "muted", "Turn on Dungeon Crawl before or as you enter the instance. Respawn alerts and new timers stay off until the crawl ends, you leave that instance, three hours pass, or you turn this off."))
+    const start = document.createElement("button")
+    start.type = "button"
+    start.id = "spawn-crawl-on"
+    start.textContent = "Start Dungeon Crawl"
+    start.addEventListener("click", () => send({ type: "spawn-crawl", on: true }))
+    card.append(start)
+    return card
+  }
+  const where = crawl.armed
+    ? "Armed. It will bind to the next instance you enter."
+    : crawl.paused
+      ? `Paused while you are outside ${crawl.place || crawl.zone}. Re-enter within three hours to keep it muted.`
+      : `Active in ${crawl.place || crawl.zone}. Respawn alerts and new timers are off.`
+  card.append(el("p", crawl.muted ? "spawn-crawl-on" : "muted", where))
+  const stop = document.createElement("button")
+  stop.type = "button"
+  stop.id = "spawn-crawl-off"
+  stop.textContent = "End Dungeon Crawl"
+  stop.addEventListener("click", () => send({ type: "spawn-crawl", on: false }))
+  card.append(stop)
   return card
 }
 
@@ -66,14 +104,15 @@ function timerCard(spawns: SpawnView, send: Send, redraw: () => void): HTMLEleme
 }
 
 function timerRow(timer: SpawnTimerView, send: Send, redraw: () => void): HTMLElement {
-  const tr = el("tr", `spawn-${timer.state}${timer.here ? "" : " spawn-away"}`)
+  const tr = el("tr", `spawn-${timer.state}${timer.here ? "" : " spawn-away"}${timer.paused ? " spawn-paused" : ""}`)
   const name = el("td")
   name.append(el("b", "", timer.mob))
   if (timer.placeholderFor.length) name.append(el("p", "faint", `Placeholder for ${timer.placeholderFor.join(", ")}`))
   name.append(el("p", "faint", `${timer.place} · died ${clockTime(timer.diedAt)}`))
   const left = el("td")
-  left.append(el("span", "spawn-clock", clockText(timer)))
-  if (timer.state === "window") left.append(el("p", "faint", `Window ends in ${formatSpawn(timer.latest ?? 0)}`))
+  left.append(el("span", "spawn-clock", timer.paused ? "Paused" : clockText(timer)))
+  if (timer.paused) left.append(el("p", "faint", "Dungeon Crawl"))
+  else if (timer.state === "window") left.append(el("p", "faint", `Window ends in ${formatSpawn(timer.latest ?? 0)}`))
   const respawn = el("td")
   if (editing?.row === timer.id) respawn.append(editor(timer.zone, timer.mob, send, redraw))
   else {

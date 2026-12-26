@@ -115,6 +115,14 @@ export type LogEvent =
       message: string
       direction: "in" | "out"
     })
+  /** `Player Rahh creating instance Karnor's Castle 9657.` */
+  | (LogEventBase & { kind: "instance-create"; name: string; zone: string; id: number })
+  /** `Rahh has been added to The Ruins of Sebilis.` */
+  | (LogEventBase & { kind: "instance-add"; name: string; zone: string })
+  /** `Rahh has been removed from Karnor's Castle.` */
+  | (LogEventBase & { kind: "instance-remove"; name: string; zone: string })
+  /** Reliable Dungeon Crawl end signal. Reward XP stays a separate `xp` event. */
+  | (LogEventBase & { kind: "crawl-complete" })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -141,6 +149,10 @@ const DEATH_YOU = /^You have slain (.+)!$/
 const DEATH = /^(.+) has been slain by (.+)!$/
 const ZONE = /^You have entered (.+)\.$/
 const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
+const INSTANCE_CREATE = /^Player ([A-Z][a-z]+) creating instance (.+) (\d+)\.$/
+const INSTANCE_ADD = /^([A-Z][a-z]+) has been added to (.+)\.$/
+const INSTANCE_REMOVE = /^([A-Z][a-z]+) has been removed from (.+)\.$/
+const CRAWL_COMPLETE = /^You have completed the Dungeon Crawl and earned reward loot!$/
 /** Corpse loot names the mob. Dungeon Crawl loot names Reward Chest, with no `'s corpse`. */
 const LOOT_SOURCE = String.raw`(?:Reward Chest|(.+)'s corpse)`
 const LOOT_DASH = new RegExp(String.raw`^--You have looted (?:(\d+) )?(.+) from ${LOOT_SOURCE}\.--$`)
@@ -304,6 +316,13 @@ export function parseLine(line: string): LogEvent | null {
     if (/^an area where\b/i.test(zone[1])) return null
     return { ...base, kind: "zone", zone: describeZone(zone[1]) }
   }
+  const created = INSTANCE_CREATE.exec(body)
+  if (created) return { ...base, kind: "instance-create", name: created[1], zone: created[2].trim(), id: Number(created[3]) }
+  const added = INSTANCE_ADD.exec(body)
+  if (added) return { ...base, kind: "instance-add", name: added[1], zone: added[2].trim() }
+  const removed = INSTANCE_REMOVE.exec(body)
+  if (removed) return { ...base, kind: "instance-remove", name: removed[1], zone: removed[2].trim() }
+  if (CRAWL_COMPLETE.test(body)) return { ...base, kind: "crawl-complete" }
 
   const stance = STANCE.exec(body)
   if (stance) return { ...base, kind: "stance", name: stance[1].toLowerCase() }

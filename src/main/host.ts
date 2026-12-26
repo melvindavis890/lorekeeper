@@ -990,6 +990,10 @@ export class Host {
         if (cmd.warnSec !== undefined) this.settings.spawnBook.warnSec = clampSpawnWarn(cmd.warnSec)
         if (cmd.hereOnly !== undefined) this.settings.spawnBook.hereOnly = cmd.hereOnly === true
         break
+      case "spawn-crawl":
+        this.spawns.setCrawl(cmd.on === true, this.wallClock())
+        persist = false
+        break
       case "select-death":
         this.deathPick = typeof cmd.id === "number" ? cmd.id : null
         break
@@ -1751,7 +1755,7 @@ export class Host {
       return
     }
     session.apply(ev)
-    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev)
+    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev, false)
     this.historyProgression?.note(ev)
     this.feedHistory(session, timers, casts, ev)
   }
@@ -1819,15 +1823,20 @@ export class Host {
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
     this.acceptingCharm = false
-    this.noteSpawn(this.spawns, this.session, ev)
+    this.noteSpawn(this.spawns, this.session, ev, alert)
     const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
     if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
   }
 
-  private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
-    spawns.note(ev, { zone: session.zone, credited: ev.kind === "death" && session.creditsKill(ev.killer) })
+  private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
+    spawns.note(ev, {
+      zone: session.zone,
+      credited: ev.kind === "death" && session.creditsKill(ev.killer),
+      character: this.character,
+      live
+    })
   }
 
   private feed(ev: ReturnType<typeof parseLine>) {
