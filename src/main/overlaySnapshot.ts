@@ -1,18 +1,13 @@
-import { emptyFarmView } from "../shared/farm"
-import { emptyProgression } from "../shared/progression"
-import { emptyCraftView } from "../shared/crafting"
-import { emptyDeathView } from "../shared/deaths"
-import { emptyTellView } from "../shared/tells"
-import { emptyUpgradeView } from "../shared/upgrades"
+import type { Detail } from "../shared/fold"
 import type { Snapshot } from "../shared/view"
 
 const OVERLAY_LINE_CAP = 240
 
-/**
- * Overlays draw a few numbers, buffs, and recent lines. Epic guides and the
- * loot history, and the progress tracker stay on the main window. The DPS and
- * buff overlays never read `snapshot.epics`, `snapshot.loot`, or `snapshot.progression`.
- */
+export type OverlaySnap = Pick<
+  Snapshot,
+  "theme" | "overlayLocked" | "meter" | "zoneDetail" | "fileLive" | "berserk" | "buffs" | "debuffs" | "spawns"
+>
+
 /**
  * Alerts always go to the main window, even while it is hidden.
  * History backfill keeps overlays on the fast tick and holds the heavy main view for a second.
@@ -28,28 +23,40 @@ export function snapshotDelivery(
   return { build: main || overlays, main, overlays, alerts: true }
 }
 
-export function thinOverlaySnapshot(full: Snapshot): Snapshot {
-  const thinDetail = (detail: Snapshot["meter"]): Snapshot["meter"] => ({
+/** A minimized window is still `visible` in Electron, but it is not on screen. */
+export function windowIsDrawing(win: { isDestroyed(): boolean; isVisible(): boolean; isMinimized(): boolean }): boolean {
+  return !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+}
+
+function thinDetail(detail: Detail, keepLines: boolean): Detail {
+  return {
     ...detail,
     marks: [],
-    lines: detail.lines.length > OVERLAY_LINE_CAP ? detail.lines.slice(-OVERLAY_LINE_CAP) : detail.lines
-  })
+    actors: [],
+    incomingActors: [],
+    abilities: [],
+    targets: [],
+    procs: [],
+    timeline: [],
+    recent: [],
+    lines: keepLines ? (detail.lines.length > OVERLAY_LINE_CAP ? detail.lines.slice(-OVERLAY_LINE_CAP) : detail.lines) : []
+  }
+}
+
+/**
+ * Overlays draw a few numbers, buffs, and recent lines. Catalogs, loot, tells,
+ * and the progress tracker stay on the main window.
+ */
+export function thinOverlaySnapshot(full: Snapshot): OverlaySnap {
   return {
-    ...full,
-    gear: null,
-    loot: [],
-    meter: thinDetail(full.meter),
-    zoneDetail: thinDetail(full.zoneDetail),
-    epics: { credit: "", note: null, classes: [] },
-    progression: emptyProgression(),
-    farm: emptyFarmView(),
-    fights: [],
-    compare: { a: null, b: null, options: [], sideA: null, sideB: null },
-    spawns: { ...full.spawns, recent: [], learned: [] },
-    upgrades: emptyUpgradeView(),
-    gearProcs: [],
-    deaths: emptyDeathView(),
-    crafting: emptyCraftView(),
-    tells: emptyTellView()
+    theme: full.theme,
+    overlayLocked: full.overlayLocked,
+    fileLive: full.fileLive,
+    berserk: full.berserk,
+    meter: thinDetail(full.meter, true),
+    zoneDetail: thinDetail(full.zoneDetail, true),
+    buffs: full.buffs,
+    debuffs: full.debuffs,
+    spawns: { ...full.spawns, recent: [], learned: [] }
   }
 }

@@ -48,7 +48,7 @@ export { parseLogName }
 import { AlertRing } from "../shared/alertQueue"
 import { ReadGeneration } from "../shared/readGen"
 import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "./logList"
-import { publishDelay } from "./publishPace"
+import { publishDelay, WATCH_DEBOUNCE_MS } from "./publishPace"
 import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
 import { spellTypesFromJson } from "../shared/focusLookup"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
@@ -285,6 +285,12 @@ export class Host {
   private comparePick: { a: string | null; b: string | null } = { a: null, b: null }
   private detailCache = new Map<string, { rev: number; value: ReturnType<Session["detail"]> }>()
   private lastSnap: Snapshot | null = null
+  private catalogRev = ""
+  private lootView: Snapshot["loot"] = []
+  private lootViewRev = -1
+  private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
+  private skyBoard: Snapshot["sky"] | null = null
+  private watchTimer: NodeJS.Timeout | null = null
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
   private recentStamp = 0
@@ -440,6 +446,11 @@ export class Host {
     return this.historyLoading
   }
 
+  /** Catalog sections change far less often than combat. The main window reuses the last catalog until this moves. */
+  get catalogStamp(): string {
+    return this.catalogRev
+  }
+
   /** Alert batches and speech prefs, without the rest of the snapshot. */
   alertPulse(): { alertTick: Snapshot["alertTick"]; alertQueue: Snapshot["alertQueue"]; speech: Snapshot["speech"] } {
     const alerts = this.alertSnapshot()
@@ -568,7 +579,7 @@ export class Host {
       fightCount: listed.length,
       logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
       buffs,
-      loot: this.session.loot.slice().reverse(),
+      loot: this.lootRows(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
       leveling: this.leveling(),
       epics: this.epics(),
@@ -597,7 +608,7 @@ export class Host {
         note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Chronicle only moves a bar from faction standing lines and from what you type.",
         rows: raceRows
       },
-      sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
+      sky: this.skySnapshot(),
       charts: {
         credit: this.aaCredit,
         notes: this.aaNotes,
@@ -621,7 +632,7 @@ export class Host {
         inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
         inventoryRevision: this.inventoryRevision
       }),
-      farm: this.farm.view(),
+      farm: this.farmSnapshot(),
       debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
       hiddenFights: hidden.length,
       compare: this.compareState(listed, active),
@@ -632,6 +643,7 @@ export class Host {
       crafting: this.craftView(),
       tells: this.tells.view()
     }
+    this.catalogRev = this.stampCatalog()
     this.lastSnap = snap
     return snap
   }
@@ -1899,13 +1911,27 @@ export class Host {
   private armWatch() {
     this.watcher?.close()
     this.watcher = null
+    if (this.watchTimer) {
+      clearTimeout(this.watchTimer)
+      this.watchTimer = null
+    }
     if (!this.logPath) return
     try {
-      this.watcher = watch(this.logPath, () => void this.readFile(false))
+      this.watcher = watch(this.logPath, () => this.scheduleWatchRead())
       this.watcher.unref()
     } catch {
       this.watcher = null
     }
+  }
+
+  /** EverQuest appends many small writes. One read per burst is enough. */
+  private scheduleWatchRead() {
+    if (this.closed || this.watchTimer) return
+    this.watchTimer = setTimeout(() => {
+      this.watchTimer = null
+      void this.readFile(false)
+    }, WATCH_DEBOUNCE_MS)
+    this.watchTimer.unref()
   }
 
   private kickPoll() {
@@ -2485,7 +2511,7 @@ export class Host {
 
   private publish() {
     if (this.closed || this.dirtyTimer) return
-    const delay = publishDelay(this.reading)
+    const delay = publishDelay(this.reading, this.session.openFightId() != null)
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
       this.onChange?.()
@@ -2507,6 +2533,8 @@ export class Host {
     this.invTimer = null
     if (this.pollTimer) clearInterval(this.pollTimer)
     this.pollTimer = null
+    if (this.watchTimer) clearTimeout(this.watchTimer)
+    this.watchTimer = null
     this.watcher?.close()
     this.watcher = null
     this.invWatch?.close()
@@ -2579,6 +2607,57 @@ export class Host {
     } catch {
       configureAaTemplates([])
     }
+  }
+
+  private lootRows(): Snapshot["loot"] {
+    if (this.lootViewRev === this.session.revision && this.lootView.length === this.session.loot.length) return this.lootView
+    this.lootView = this.session.loot.slice().reverse()
+    this.lootViewRev = this.session.revision
+    return this.lootView
+  }
+
+  private farmSnapshot(): Snapshot["farm"] {
+    const rev = this.farm.version
+    if (this.farmCache?.rev === rev) return this.farmCache.value
+    const value = this.farm.view()
+    this.farmCache = { rev, value }
+    return value
+  }
+
+  private skySnapshot(): Snapshot["sky"] {
+    const tests = this.skyViews()
+    if (this.skyBoard?.tests === tests && this.skyBoard.credit === this.skyCredit && this.skyBoard.note === this.skyNote) {
+      return this.skyBoard
+    }
+    this.skyBoard = { credit: this.skyCredit, note: this.skyNote, tests }
+    return this.skyBoard
+  }
+
+  private stampCatalog(): string {
+    return [
+      this.levelCache?.key ?? "",
+      this.epicCache?.key ?? "",
+      this.questCache?.key ?? "",
+      this.keyCache?.key ?? "",
+      this.exaltCache?.key ?? "",
+      this.skyCacheKey,
+      String(this.inventoryRevision),
+      String(this.guidesStamp),
+      this.settings.theme,
+      this.settings.history,
+      String(this.patches.cards.length),
+      this.patches.error ?? "",
+      String(this.settings.alertRules.length),
+      this.shareCache?.key ?? "",
+      String(this.settings.alertVolume),
+      String(this.settings.buffWarnSec),
+      this.settings.loadoutMode,
+      this.settings.classSource,
+      String(this.settings.overlayOpacity),
+      this.settings.overlayLocked ? "1" : "0",
+      JSON.stringify(this.settings.speech),
+      JSON.stringify(this.settings.overlayLook)
+    ].join("\u0001")
   }
 
   private skyViews(): SkyTestView[] {

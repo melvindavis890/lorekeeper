@@ -23,6 +23,8 @@ import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../sh
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
+import { decodeSnapshotWire, type SnapshotCatalog } from "../shared/snapshotWire"
+import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
@@ -131,6 +133,10 @@ let tipY = 0
 let rendering = false
 /** A live snapshot arrived while text was highlighted. Paint it once the highlight is gone. */
 let heldForSelection = false
+let heldForHidden = false
+let lastPaintKey = ""
+let heldCatalog: SnapshotCatalog | null = null
+let catalogRev = ""
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -224,7 +230,12 @@ function finishPointer() {
   }
   if (pointerReleaseRenders(dragged)) render(false)
 }
-api?.onSnapshot((next) => {
+api?.onSnapshot((payload) => {
+  const decoded = decodeSnapshotWire(payload, { catalog: heldCatalog, catalogRev })
+  heldCatalog = decoded.catalog
+  catalogRev = decoded.catalogRev
+  const next = decoded.snap
+  if (!next) return
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()
@@ -237,6 +248,19 @@ api?.onSnapshot((next) => {
   }
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
+  if (pageIsHidden()) {
+    heldForHidden = true
+    return
+  }
+  render(true)
+})
+document.addEventListener("visibilitychange", () => {
+  if (pageIsHidden()) {
+    heldForHidden = true
+    return
+  }
+  if (!heldForHidden) return
+  heldForHidden = false
   render(true)
 })
 api?.onAlerts?.((pulse) => {
@@ -379,6 +403,7 @@ function render(fromSnapshot = false) {
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
+    if (snap && paintedTab === tab && snapshotPaintKey(snap, tab) === lastPaintKey) return
   }
   const root = document.getElementById("app")
   if (!root) return
@@ -396,6 +421,7 @@ function render(fromSnapshot = false) {
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
+  lastPaintKey = snap ? snapshotPaintKey(snap, tab) : ""
   lastView.set(sectionOf(tab).id, tab)
   if (!sameView) revealCurrentSub()
   const reveal = pendingAlertReveal

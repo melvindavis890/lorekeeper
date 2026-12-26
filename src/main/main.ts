@@ -5,7 +5,8 @@ import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
-import { snapshotDelivery, thinOverlaySnapshot } from "./overlaySnapshot"
+import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
+import { encodeSnapshotWire } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
@@ -94,9 +95,10 @@ app.whenReady().then(async () => {
     })
   }
   let lastFullMain = 0
+  let lastCatalogStamp = ""
   const send = (forceFull = false) => {
-    const openOverlays = liveOverlays().filter((win) => !win.isDestroyed() && win.isVisible())
-    const visible = !main.isDestroyed() && main.isVisible()
+    const openOverlays = liveOverlays().filter((win) => windowIsDrawing(win))
+    const visible = windowIsDrawing(main)
     const sinceFull = forceFull ? 1000 : Date.now() - lastFullMain
     const delivery = snapshotDelivery(visible, openOverlays.length, {
       history: host.loadingHistory,
@@ -106,16 +108,19 @@ app.whenReady().then(async () => {
     if (!delivery.build) return
     const snapshot = host.snapshot()
     if (delivery.main && !main.isDestroyed()) {
-      main.webContents.send("snapshot", snapshot)
+      const includeCatalog = forceFull || host.catalogStamp !== lastCatalogStamp
+      main.webContents.send("snapshot", encodeSnapshotWire(snapshot, host.catalogStamp, includeCatalog))
+      lastCatalogStamp = host.catalogStamp
       lastFullMain = Date.now()
     }
     if (!delivery.overlays) return
-    // Overlays draw a few numbers and recent lines. The breakdown marks and a
-    // full fight log stay on the main window so a long fight does not hitch the overlay.
+    // Overlays draw a few numbers and recent lines. Catalogs stay on the main window.
     const thin = thinOverlaySnapshot(snapshot)
     for (const win of openOverlays) win.webContents.send("snapshot", thin)
   }
   main.on("show", () => send(true))
+  main.on("restore", () => send(true))
+  main.webContents.on("did-finish-load", () => send(true))
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send
@@ -534,7 +539,9 @@ function prefs() {
     preload: path.join(__dirname, "preload.js"),
     contextIsolation: true,
     nodeIntegration: false,
-    sandbox: false
+    sandbox: false,
+    backgroundThrottling: true,
+    spellcheck: false
   }
 }
 
