@@ -96,9 +96,12 @@ app.whenReady().then(async () => {
   }
   let lastFullMain = 0
   let lastCatalogStamp = ""
+  let lastTellsRev = -1
+  let lastLootRev = ""
+  let rendererDrawing = true
   const send = (forceFull = false) => {
     const openOverlays = liveOverlays().filter((win) => windowIsDrawing(win))
-    const visible = windowIsDrawing(main)
+    const visible = windowIsDrawing(main) && rendererDrawing
     const sinceFull = forceFull ? 1000 : Date.now() - lastFullMain
     const delivery = snapshotDelivery(visible, openOverlays.length, {
       history: host.loadingHistory,
@@ -108,9 +111,20 @@ app.whenReady().then(async () => {
     if (!delivery.build) return
     const snapshot = host.snapshot()
     if (delivery.main && !main.isDestroyed()) {
-      const includeCatalog = forceFull || host.catalogStamp !== lastCatalogStamp
-      main.webContents.send("snapshot", encodeSnapshotWire(snapshot, host.catalogStamp, includeCatalog))
+      const commanded = host.takeFullMain()
+      const includeCatalog = forceFull || commanded || host.catalogStamp !== lastCatalogStamp
+      const includeTells = includeCatalog || host.tellsRevision !== lastTellsRev
+      const includeLoot = includeCatalog || host.lootRevision !== lastLootRev
+      main.webContents.send("snapshot", encodeSnapshotWire(snapshot, host.catalogStamp, includeCatalog, {
+        includeTells,
+        includeLoot,
+        zoneFull: host.zoneDetailWanted,
+        tellsRev: host.tellsRevision,
+        lootRev: host.lootRevision
+      }))
       lastCatalogStamp = host.catalogStamp
+      lastTellsRev = host.tellsRevision
+      lastLootRev = host.lootRevision
       lastFullMain = Date.now()
     }
     if (!delivery.overlays) return
@@ -121,6 +135,12 @@ app.whenReady().then(async () => {
   main.on("show", () => send(true))
   main.on("restore", () => send(true))
   main.webContents.on("did-finish-load", () => send(true))
+  ipcMain.on("main-drawing", (_event, drawing: unknown) => {
+    const next = drawing !== false
+    if (next === rendererDrawing) return
+    rendererDrawing = next
+    if (rendererDrawing) send(true)
+  })
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send
@@ -137,7 +157,11 @@ app.whenReady().then(async () => {
         properties: ["openFile"],
         filters: [{ name: "Logs", extensions: ["txt"] }]
       })
-      if (picked.filePaths[0]) return host.command({ type: "select-log", path: picked.filePaths[0] })
+      if (picked.filePaths[0]) {
+        const snapshot = await host.command({ type: "select-log", path: picked.filePaths[0] })
+        send(true)
+        return snapshot
+      }
       return host.snapshot()
     }
     if (cmd.type === "pick-dir") {
@@ -145,7 +169,11 @@ app.whenReady().then(async () => {
         title: "Choose the Logs folder",
         properties: ["openDirectory"]
       })
-      if (picked.filePaths[0]) return host.command({ type: "set-log-dir", dir: picked.filePaths[0] })
+      if (picked.filePaths[0]) {
+        const snapshot = await host.command({ type: "set-log-dir", dir: picked.filePaths[0] })
+        send(true)
+        return snapshot
+      }
       return host.snapshot()
     }
     if (cmd.type === "open-external") {
@@ -167,24 +195,31 @@ app.whenReady().then(async () => {
       const snapshot = await host.command(cmd)
       applyOverlayChrome()
       paintTray()
+      send(true)
       return snapshot
     }
     if (cmd.type === "overlay-opacity") {
       const snapshot = await host.command(cmd)
       applyOverlayChrome()
+      send(true)
       return snapshot
     }
     if (cmd.type === "reset-overlays") {
       const snapshot = await host.command(cmd)
       placeDefaultOverlays()
       paintTray()
+      send(true)
       return snapshot
     }
-    return host.command(cmd)
+    const snapshot = await host.command(cmd)
+    send(true)
+    return snapshot
   })
   ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
     const text = typeof line === "string" ? line : ""
-    return host.command({ type: "stage-alert", rule: stageLineAlert(text) })
+    const snapshot = await host.command({ type: "stage-alert", rule: stageLineAlert(text) })
+    send(true)
+    return snapshot
   })
   void host.start().catch((err) => {
     console.error(err)

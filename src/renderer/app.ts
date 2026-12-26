@@ -23,7 +23,7 @@ import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../sh
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
-import { decodeSnapshotWire, type SnapshotCatalog } from "../shared/snapshotWire"
+import { decodeSnapshotWire, isSnapshotWire, type WireHold } from "../shared/snapshotWire"
 import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
   SECTIONS,
@@ -135,8 +135,8 @@ let rendering = false
 let heldForSelection = false
 let heldForHidden = false
 let lastPaintKey = ""
-let heldCatalog: SnapshotCatalog | null = null
-let catalogRev = ""
+let paintFull = true
+let wireHold: Partial<WireHold> = {}
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -230,12 +230,16 @@ function finishPointer() {
   }
   if (pointerReleaseRenders(dragged)) render(false)
 }
+function noteMainDrawing() {
+  api?.setMainDrawing?.(!pageIsHidden())
+}
+
 api?.onSnapshot((payload) => {
-  const decoded = decodeSnapshotWire(payload, { catalog: heldCatalog, catalogRev })
-  heldCatalog = decoded.catalog
-  catalogRev = decoded.catalogRev
+  const decoded = decodeSnapshotWire(payload, wireHold)
+  wireHold = decoded.hold
   const next = decoded.snap
   if (!next) return
+  paintFull = !isSnapshotWire(payload)
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()
@@ -250,19 +254,23 @@ api?.onSnapshot((payload) => {
   if (next.itemNote) rememberNote(next.itemNote)
   if (pageIsHidden()) {
     heldForHidden = true
+    noteMainDrawing()
     return
   }
   render(true)
 })
 document.addEventListener("visibilitychange", () => {
+  noteMainDrawing()
   if (pageIsHidden()) {
     heldForHidden = true
     return
   }
   if (!heldForHidden) return
   heldForHidden = false
+  paintFull = true
   render(true)
 })
+noteMainDrawing()
 api?.onAlerts?.((pulse) => {
   playPending({
     alertTick: pulse.alertTick,
@@ -283,6 +291,7 @@ window.__sidebar = (mode: string) => {
 window.__setBreakdown = (scope: string) => {
   if (scope === "fight" || scope === "zone") {
     breakdownScope = scope
+    void api?.command({ type: "need-zone-detail", on: scope === "zone" })
     render()
   }
 }
@@ -403,7 +412,7 @@ function render(fromSnapshot = false) {
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
-    if (snap && paintedTab === tab && snapshotPaintKey(snap, tab) === lastPaintKey) return
+    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) === lastPaintKey) return
   }
   const root = document.getElementById("app")
   if (!root) return
@@ -421,7 +430,8 @@ function render(fromSnapshot = false) {
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
-  lastPaintKey = snap ? snapshotPaintKey(snap, tab) : ""
+  lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) : ""
+  paintFull = false
   lastView.set(sectionOf(tab).id, tab)
   if (!sameView) revealCurrentSub()
   const reveal = pendingAlertReveal
@@ -1008,6 +1018,7 @@ function breakdown(s: Snapshot): HTMLElement {
 function scopeButton(label: string, scope: "fight" | "zone"): HTMLButtonElement {
   const node = button(label, () => {
     breakdownScope = scope
+    void api?.command({ type: "need-zone-detail", on: scope === "zone" })
     render()
   }, "ghost")
   node.setAttribute("aria-pressed", breakdownScope === scope ? "true" : "false")
@@ -2878,6 +2889,7 @@ declare global {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
+      setMainDrawing?: (drawing: boolean) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
       lookupItem?: (name: string) => Promise<ItemNote | null>
       openFeedback?: (url: string) => Promise<boolean>

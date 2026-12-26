@@ -48,7 +48,7 @@ export { parseLogName }
 import { AlertRing } from "../shared/alertQueue"
 import { ReadGeneration } from "../shared/readGen"
 import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "./logList"
-import { publishDelay, WATCH_DEBOUNCE_MS } from "./publishPace"
+import { LOG_SCAN_MS, publishDelay, WATCH_DEBOUNCE_MS } from "./publishPace"
 import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
 import { spellTypesFromJson } from "../shared/focusLookup"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
@@ -291,6 +291,11 @@ export class Host {
   private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
   private skyBoard: Snapshot["sky"] | null = null
   private watchTimer: NodeJS.Timeout | null = null
+  private dirtyDelay = 0
+  private forceFullMain = false
+  private wantZoneDetail = false
+  private lastLogScan = 0
+  private logDirDirty = true
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
   private recentStamp = 0
@@ -449,6 +454,26 @@ export class Host {
   /** Catalog sections change far less often than combat. The main window reuses the last catalog until this moves. */
   get catalogStamp(): string {
     return this.catalogRev
+  }
+
+  get tellsRevision(): number {
+    return this.tells.revision
+  }
+
+  get lootRevision(): string {
+    const last = this.session.loot.length ? this.session.loot[this.session.loot.length - 1] : null
+    return `${this.session.loot.length}:${last?.t ?? 0}:${last?.item ?? ""}:${last?.count ?? 0}`
+  }
+
+  get zoneDetailWanted(): boolean {
+    return this.wantZoneDetail
+  }
+
+  /** Commands ask the main window for a full snapshot, including catalog fields. */
+  takeFullMain(): boolean {
+    const full = this.forceFullMain
+    this.forceFullMain = false
+    return full
   }
 
   /** Alert batches and speech prefs, without the rest of the snapshot. */
@@ -1037,12 +1062,17 @@ export class Host {
         this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
         persist = false
         break
+      case "need-zone-detail":
+        this.wantZoneDetail = cmd.on === true
+        persist = false
+        break
       default:
         break
     }
     if (persist) this.saveSoon()
     if (!changed) return this.lastSnap ?? this.snapshot()
-    this.publish()
+    this.forceFullMain = true
+    this.publish(true)
     if (cmd.type === "snapshot" && this.lastSnap) return this.lastSnap
     return this.snapshot()
   }
@@ -1946,12 +1976,17 @@ export class Host {
         return
       }
       if (this.settings.followNewest && !this.opts.logPath) {
-        const newest = listLogFiles(this.settings.logDir, { maxAge: 0 })[0]
-        if (newest && newest.path !== this.logPath) {
-          this.settings.logPath = newest.path
-          this.bindLog(true)
-          void this.readFile(true)
-          return
+        const due = this.logDirDirty || Date.now() - this.lastLogScan >= LOG_SCAN_MS
+        if (due) {
+          this.lastLogScan = Date.now()
+          this.logDirDirty = false
+          const newest = listLogFiles(this.settings.logDir, { maxAge: 0 })[0]
+          if (newest && newest.path !== this.logPath) {
+            this.settings.logPath = newest.path
+            this.bindLog(true)
+            void this.readFile(true)
+            return
+          }
         }
       }
       if (this.logPath && !existsSync(this.logPath)) {
@@ -1988,7 +2023,7 @@ export class Host {
         else if (st.size < this.offset) {
           this.bindLog(true)
           void this.readFile(true, this.alertsArmed)
-        } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish()
+        } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish(true)
       }
     }, 1000)
     this.pollTimer.unref()
@@ -2268,6 +2303,10 @@ export class Host {
     this.rowCache = null
     this.detailCache.clear()
     this.lastSnap = null
+    this.lootView = []
+    this.lootViewRev = -1
+    this.farmCache = null
+    this.skyBoard = null
   }
 
   private armDirWatch() {
@@ -2277,7 +2316,10 @@ export class Host {
     if (!dir || !existsSync(dir)) return
     try {
       this.dirWatcher = watch(dir, (event) => {
-        if (logWatchShouldInvalidate(event)) invalidateLogList()
+        if (logWatchShouldInvalidate(event)) {
+          invalidateLogList()
+          this.logDirDirty = true
+        }
       })
       this.dirWatcher.unref()
     } catch {
@@ -2509,11 +2551,18 @@ export class Host {
     return [...map.values()]
   }
 
-  private publish() {
-    if (this.closed || this.dirtyTimer) return
-    const delay = publishDelay(this.reading, this.session.openFightId() != null)
+  private publish(fast = false) {
+    if (this.closed) return
+    const delay = publishDelay(this.reading, this.session.openFightId() != null, fast)
+    if (this.dirtyTimer) {
+      if (delay >= this.dirtyDelay) return
+      clearTimeout(this.dirtyTimer)
+      this.dirtyTimer = null
+    }
+    this.dirtyDelay = delay
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
+      this.dirtyDelay = 0
       this.onChange?.()
     }, delay)
     this.dirtyTimer.unref()
@@ -2529,6 +2578,7 @@ export class Host {
     this.saveTimer = null
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
     this.dirtyTimer = null
+    this.dirtyDelay = 0
     if (this.invTimer) clearTimeout(this.invTimer)
     this.invTimer = null
     if (this.pollTimer) clearInterval(this.pollTimer)
@@ -2656,7 +2706,26 @@ export class Host {
       String(this.settings.overlayOpacity),
       this.settings.overlayLocked ? "1" : "0",
       JSON.stringify(this.settings.speech),
-      JSON.stringify(this.settings.overlayLook)
+      JSON.stringify(this.settings.overlayLook),
+      this.settings.followNewest ? "1" : "0",
+      this.settings.minimizeToTray ? "1" : "0",
+      this.settings.updateCheck ? "1" : "0",
+      JSON.stringify(this.settings.raidMarks),
+      JSON.stringify(this.settings.raidReset),
+      JSON.stringify(this.settings.raceBook),
+      JSON.stringify(this.settings.questProgress),
+      JSON.stringify(this.settings.upgradeState),
+      JSON.stringify(this.settings.exaltBuilds),
+      this.settings.exaltBuild ?? "",
+      this.alertDraft?.id ?? "",
+      this.alertPreview ? "1" : "0",
+      this.setupPreview ? "1" : "0",
+      String(this.session.raidMentions.length),
+      String(this.factionLines.length),
+      String(this.session.aaMarks.length),
+      String(this.session.levelMarks.length),
+      this.settings.logPath ?? "",
+      Object.keys(this.settings.characters || {}).sort().join(",")
     ].join("\u0001")
   }
 
@@ -2810,7 +2879,7 @@ export class Host {
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
     this.alertRing.push(plays, now)
-    this.publish()
+    this.publish(true)
   }
 
   private writeRule(input: AlertRule) {

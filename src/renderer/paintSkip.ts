@@ -1,18 +1,20 @@
 import type { Snapshot } from "../shared/view"
 
-function tellStamp(view: Snapshot["tells"]): string {
+export interface PaintView {
+  breakdownScope?: "fight" | "zone"
+  lineFilter?: string
+}
+
+function tellStamp(view: Snapshot["tells"] | undefined): string {
+  if (!view) return ""
   const messages = view.messages
   const first = messages[0]
   const last = messages.length > 1 ? messages[messages.length - 1] : first
   return [messages.length, first?.id ?? "", first?.t ?? "", last?.id ?? "", last?.t ?? "", last?.message ?? "", view.threads.length].join("|")
 }
 
-/** True when a live snapshot would paint the same main-window pixels as the last draw. */
-export function snapshotPaintKey(snap: Snapshot, tab: string): string {
-  const lastLoot = snap.loot.length ? snap.loot[0] : null
-  const lastTell = snap.tells.messages.length ? snap.tells.messages[snap.tells.messages.length - 1] : null
+function chromeKey(snap: Snapshot): string {
   return [
-    tab,
     snap.theme,
     snap.character,
     snap.server ?? "",
@@ -34,6 +36,14 @@ export function snapshotPaintKey(snap: Snapshot, tab: string): string {
     snap.updateVersion ?? "",
     snap.updateDismissed ? "1" : "0",
     snap.fileLive ? "1" : "0",
+    snap.logPath ?? "",
+    snap.logs.map((row) => `${row.character}:${row.server}:${row.mtime}`).join(","),
+    snap.itemNote?.name ?? ""
+  ].join("\u0001")
+}
+
+function meterKey(snap: Snapshot): string {
+  return [
     snap.live ? "1" : "0",
     String(snap.selected),
     snap.coin,
@@ -51,48 +61,117 @@ export function snapshotPaintKey(snap: Snapshot, tab: string): string {
     snap.meter.recent.join("\n"),
     snap.fights.map((fight) => `${fight.id}:${fight.dps}:${fight.duration}:${fight.label}`).join(","),
     String(snap.fightCount),
-    String(snap.hiddenFights),
+    String(snap.hiddenFights)
+  ].join("\u0001")
+}
+
+function detailKey(detail: Snapshot["meter"]): string {
+  const last = detail.lines.length ? detail.lines[detail.lines.length - 1] : null
+  return [
+    String(detail.dps),
+    String(detail.damage),
+    String(detail.healing),
+    String(detail.duration),
+    detail.label,
+    String(detail.lines.length),
+    last?.raw ?? "",
+    String(detail.marks.length),
+    detail.actors.map((actor) => `${actor.name}:${actor.damage}`).join(",")
+  ].join("\u0001")
+}
+
+function timerKey(snap: Snapshot): string {
+  return [
     snap.buffs.map((buff) => `${buff.name}:${buff.remaining ?? ""}:${buff.warn ? 1 : 0}`).join(","),
-    snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}`).join("/")}`).join(","),
+    snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}:${timer.warn ? 1 : 0}:${timer.overdue ? 1 : 0}:${timer.count}:${timer.estimated ? 1 : 0}`).join("/")}`).join(","),
     snap.spawns.timers.map((timer) => `${timer.id}:${timer.remaining ?? ""}:${timer.state}:${timer.paused ? 1 : 0}`).join(","),
     snap.spawns.crawl ? `${snap.spawns.crawl.on ? 1 : 0}:${snap.spawns.crawl.muted ? 1 : 0}:${snap.spawns.crawl.armed ? 1 : 0}` : "",
-    `${snap.farm.state}:${snap.farm.lastT}:${snap.farm.totals.kills}:${snap.farm.totals.xpPct}`,
-    tellStamp(snap.tells),
-    lastTell ? `${lastTell.id}:${lastTell.t}` : "",
-    `${snap.loot.length}:${lastLoot?.item ?? ""}:${lastLoot?.t ?? ""}:${lastLoot?.count ?? ""}`,
-    String(snap.alertTick.id),
-    snap.alertDraft?.id ?? "",
-    snap.alertQueue.map((row) => row.id).join(","),
-    String(snap.progression.revision),
-    snap.progression.stamp,
-    snap.progression.note,
-    String(snap.deaths.selected?.id ?? ""),
-    String(snap.inventoryCount),
-    snap.inventoryWhen ?? "",
-    String(snap.leveling.current.length),
-    snap.leveling.rankNote,
-    snap.epics.note ?? "",
-    String(snap.quests.resultCount),
-    String(snap.sky.tests.length),
-    String(snap.patches.cards.length),
-    snap.patches.error ?? "",
-    snap.logPath ?? "",
-    snap.itemNote?.name ?? "",
-    snap.compare.a ?? "",
-    snap.compare.b ?? "",
-    String(snap.buffWarnSec),
-    snap.loadoutMode,
-    snap.groupRecipient,
-    snap.keepScribed,
-    snap.classSource,
-    snap.history,
-    snap.followNewest ? "1" : "0",
-    snap.minimizeToTray ? "1" : "0",
-    snap.updateCheck ? "1" : "0",
-    String(snap.overlayOpacity),
-    snap.overlayLocked ? "1" : "0",
-    snap.epics.classes.map((row) => `${row.className}:${row.steps.filter((step) => step.done).length}`).join(",")
+    String(snap.spawns.warnSec),
+    snap.spawns.hereOnly ? "1" : "0"
   ].join("\u0001")
+}
+
+function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
+  switch (tab) {
+    case "meter":
+      return meterKey(snap)
+    case "breakdown":
+      return [meterKey(snap), view.breakdownScope ?? "fight", view.lineFilter ?? "all", detailKey(view.breakdownScope === "zone" ? snap.zoneDetail : snap.meter)].join("\u0001")
+    case "procs":
+      return snap.logProcs.map((proc) => `${proc.name}:${proc.fires}:${proc.damage}`).join(",")
+    case "leveling":
+      return [String(snap.leveling.current.length), snap.leveling.rankNote, snap.charts.earned, snap.charts.spent, String(snap.charts.aa.length), String(snap.charts.levels.length)].join("\u0001")
+    case "epics":
+      return [snap.epics.note ?? "", snap.epics.classes.map((row) => `${row.className}:${row.steps.map((step) => `${step.n}:${step.done ? 1 : 0}:${step.ready ? 1 : 0}`).join("/")}`).join(",")].join("\u0001")
+    case "quests":
+      return JSON.stringify(snap.quests)
+    case "inventory":
+      return [String(snap.inventoryCount), snap.inventoryWhen ?? "", snap.inventoryName ?? ""].join("\u0001")
+    case "exaltations":
+      return JSON.stringify(snap.exaltations)
+    case "raids":
+      return JSON.stringify({ raids: snap.raids, week: snap.raidWeek })
+    case "races":
+      return JSON.stringify(snap.races)
+    case "drops": {
+      const last = snap.loot.length ? snap.loot[0] : null
+      return `${snap.loot.length}:${last?.item ?? ""}:${last?.t ?? ""}:${last?.count ?? ""}`
+    }
+    case "xp":
+    case "motes":
+    case "tradeskills":
+    case "worn":
+      return [String(snap.progression.revision), snap.progression.stamp, snap.progression.note].join("\u0001")
+    case "rates":
+      return `${snap.farm.state}:${snap.farm.lastT}:${snap.farm.totals.kills}:${snap.farm.totals.xpPct}:${snap.farm.totals.activeMs}`
+    case "compare":
+      return [snap.compare.a ?? "", snap.compare.b ?? "", String(snap.compare.options.length)].join("\u0001")
+    case "spawns":
+      return timerKey(snap)
+    case "upgrades":
+      return JSON.stringify(snap.upgrades)
+    case "deaths":
+      return String(snap.deaths.selected?.id ?? "")
+    case "crafting":
+      return JSON.stringify(snap.crafting)
+    case "patches":
+      return [String(snap.patches.cards.length), snap.patches.error ?? "", snap.patches.loading ? "1" : "0"].join("\u0001")
+    case "tells":
+      return tellStamp(snap.tells)
+    case "alerts":
+      return [
+        String(snap.alertTick.id),
+        snap.alertDraft?.id ?? "",
+        snap.alertQueue.map((row) => row.id).join(","),
+        String(snap.alertVolume),
+        snap.alertRules.map((rule) => `${rule.id}:${rule.enabled ? 1 : 0}`).join(","),
+        snap.alertPreview ? "1" : "0",
+        snap.setupPreview ? "1" : "0"
+      ].join("\u0001")
+    case "settings":
+      return [
+        String(snap.buffWarnSec),
+        snap.loadoutMode,
+        snap.groupRecipient,
+        snap.keepScribed,
+        snap.classSource,
+        snap.history,
+        snap.followNewest ? "1" : "0",
+        snap.minimizeToTray ? "1" : "0",
+        snap.updateCheck ? "1" : "0",
+        String(snap.overlayOpacity),
+        snap.overlayLocked ? "1" : "0",
+        snap.logDir,
+        snap.inventoryPath ?? ""
+      ].join("\u0001")
+    default:
+      return meterKey(snap)
+  }
+}
+
+/** Live ticks skip a redraw when this key is unchanged. Full snapshots always paint. */
+export function snapshotPaintKey(snap: Snapshot, tab: string, view: PaintView = {}): string {
+  return [tab, chromeKey(snap), tabKey(snap, tab, view)].join("\u0002")
 }
 
 export function overlayPaintKey(snap: {
@@ -106,31 +185,33 @@ export function overlayPaintKey(snap: {
   debuffs: Snapshot["debuffs"]
   spawns: Snapshot["spawns"]
 }, panel: string | null, mode: string, scope: string, lineFilter: string): string {
+  const chrome = [panel ?? "", snap.theme ?? "", snap.overlayLocked ? "1" : "0", snap.fileLive ? "1" : "0", snap.berserk ?? ""].join("\u0001")
+  if (panel === "buffs") {
+    return [
+      chrome,
+      snap.buffs.map((buff) => `${buff.name}:${buff.remaining ?? ""}:${buff.warn ? 1 : 0}:${buff.overdue ? 1 : 0}`).join(","),
+      snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}:${timer.warn ? 1 : 0}:${timer.overdue ? 1 : 0}:${timer.count}:${timer.estimated ? 1 : 0}`).join("/")}`).join(","),
+      snap.spawns.timers.map((timer) => `${timer.id}:${timer.remaining ?? ""}:${timer.state}:${timer.paused ? 1 : 0}`).join(","),
+      snap.spawns.crawl ? `${snap.spawns.crawl.on ? 1 : 0}:${snap.spawns.crawl.muted ? 1 : 0}:${snap.spawns.crawl.armed ? 1 : 0}` : ""
+    ].join("\u0002")
+  }
   const detail = scope === "zone" ? snap.zoneDetail : snap.meter
   const last = detail.lines.length ? detail.lines[detail.lines.length - 1] : null
   return [
-    panel ?? "",
+    chrome,
     mode,
     scope,
     lineFilter,
-    snap.theme ?? "",
-    snap.overlayLocked ? "1" : "0",
-    snap.fileLive ? "1" : "0",
-    snap.berserk ?? "",
     String(detail.dps),
     String(detail.healing),
     String(detail.damage),
     String(detail.duration),
     detail.label,
     String(detail.lines.length),
-    last?.raw ?? "",
-    snap.buffs.map((buff) => `${buff.name}:${buff.remaining ?? ""}:${buff.warn ? 1 : 0}`).join(","),
-    snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}`).join("/")}`).join(","),
-    snap.spawns.timers.map((timer) => `${timer.id}:${timer.remaining ?? ""}:${timer.state}`).join(","),
-    snap.spawns.crawl ? `${snap.spawns.crawl.on ? 1 : 0}:${snap.spawns.crawl.muted ? 1 : 0}` : ""
-  ].join("\u0001")
+    last?.raw ?? ""
+  ].join("\u0002")
 }
 
-export function pageIsHidden(doc: { hidden?: boolean } = document): boolean {
-  return doc.hidden === true
+export function pageIsHidden(doc: { hidden?: boolean; visibilityState?: string } = document): boolean {
+  return doc.hidden === true || doc.visibilityState === "hidden"
 }

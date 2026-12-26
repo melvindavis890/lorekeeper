@@ -348,6 +348,7 @@ describe("speech, arrows, and publish pace", () => {
   it("slows snapshots while a log is loading", () => {
     expect(publishDelay(false)).toBe(200)
     expect(publishDelay(false, false)).toBe(1000)
+    expect(publishDelay(false, false, true)).toBe(200)
     expect(publishDelay(true)).toBe(1000)
     expect(fullMainGap(false)).toBe(200)
     expect(fullMainGap(true)).toBe(1000)
