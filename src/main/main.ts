@@ -5,7 +5,8 @@ import { crashLogDir, writeCrash } from "./crashLog"
 import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
-import { snapshotDelivery, thinOverlaySnapshot } from "./overlaySnapshot"
+import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
+import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import type { Command } from "../shared/view"
@@ -94,9 +95,13 @@ app.whenReady().then(async () => {
     })
   }
   let lastFullMain = 0
+  const feed = new SnapshotFeed()
+  let rendererDrawing = true
+  /** Which combat log the main window is showing. Live ticks leave the others out. */
+  let detailNeed: DetailNeed = null
   const send = (forceFull = false) => {
-    const openOverlays = liveOverlays().filter((win) => !win.isDestroyed() && win.isVisible())
-    const visible = !main.isDestroyed() && main.isVisible()
+    const openOverlays = liveOverlays().filter((win) => windowIsDrawing(win))
+    const visible = windowIsDrawing(main) && rendererDrawing
     const sinceFull = forceFull ? 1000 : Date.now() - lastFullMain
     const delivery = snapshotDelivery(visible, openOverlays.length, {
       history: host.loadingHistory,
@@ -106,16 +111,30 @@ app.whenReady().then(async () => {
     if (!delivery.build) return
     const snapshot = host.snapshot()
     if (delivery.main && !main.isDestroyed()) {
-      main.webContents.send("snapshot", snapshot)
+      main.webContents.send("snapshot", feed.next(snapshot, host, detailNeed, forceFull))
       lastFullMain = Date.now()
     }
     if (!delivery.overlays) return
-    // Overlays draw a few numbers and recent lines. The breakdown marks and a
-    // full fight log stay on the main window so a long fight does not hitch the overlay.
+    // Overlays draw a few numbers and recent lines. Catalogs stay on the main window.
     const thin = thinOverlaySnapshot(snapshot)
     for (const win of openOverlays) win.webContents.send("snapshot", thin)
   }
   main.on("show", () => send(true))
+  main.on("restore", () => send(true))
+  main.webContents.on("did-finish-load", () => send(true))
+  ipcMain.on("main-drawing", (_event, drawing: unknown) => {
+    const next = drawing !== false
+    if (next === rendererDrawing) return
+    rendererDrawing = next
+    if (rendererDrawing) send(true)
+  })
+  ipcMain.on("detail-need", (_event, need: unknown) => {
+    const next = readDetailNeed(need)
+    if (next === detailNeed) return
+    detailNeed = next
+    // Leaving Breakdown has to drop the combat log on the next tick, not keep sending it.
+    send()
+  })
   watchOverlay(dps)
   watchOverlay(buffs)
   host.onChange = send
@@ -132,7 +151,11 @@ app.whenReady().then(async () => {
         properties: ["openFile"],
         filters: [{ name: "Logs", extensions: ["txt"] }]
       })
-      if (picked.filePaths[0]) return host.command({ type: "select-log", path: picked.filePaths[0] })
+      if (picked.filePaths[0]) {
+        const snapshot = await host.command({ type: "select-log", path: picked.filePaths[0] })
+        send(true)
+        return snapshot
+      }
       return host.snapshot()
     }
     if (cmd.type === "pick-dir") {
@@ -140,7 +163,11 @@ app.whenReady().then(async () => {
         title: "Choose the Logs folder",
         properties: ["openDirectory"]
       })
-      if (picked.filePaths[0]) return host.command({ type: "set-log-dir", dir: picked.filePaths[0] })
+      if (picked.filePaths[0]) {
+        const snapshot = await host.command({ type: "set-log-dir", dir: picked.filePaths[0] })
+        send(true)
+        return snapshot
+      }
       return host.snapshot()
     }
     if (cmd.type === "open-external") {
@@ -162,24 +189,31 @@ app.whenReady().then(async () => {
       const snapshot = await host.command(cmd)
       applyOverlayChrome()
       paintTray()
+      send(true)
       return snapshot
     }
     if (cmd.type === "overlay-opacity") {
       const snapshot = await host.command(cmd)
       applyOverlayChrome()
+      send(true)
       return snapshot
     }
     if (cmd.type === "reset-overlays") {
       const snapshot = await host.command(cmd)
       placeDefaultOverlays()
       paintTray()
+      send(true)
       return snapshot
     }
-    return host.command(cmd)
+    const snapshot = await host.command(cmd)
+    send(true)
+    return snapshot
   })
   ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
     const text = typeof line === "string" ? line : ""
-    return host.command({ type: "stage-alert", rule: stageLineAlert(text) })
+    const snapshot = await host.command({ type: "stage-alert", rule: stageLineAlert(text) })
+    send(true)
+    return snapshot
   })
   void host.start().catch((err) => {
     console.error(err)
@@ -534,7 +568,9 @@ function prefs() {
     preload: path.join(__dirname, "preload.js"),
     contextIsolation: true,
     nodeIntegration: false,
-    sandbox: false
+    sandbox: false,
+    backgroundThrottling: true,
+    spellcheck: false
   }
 }
 

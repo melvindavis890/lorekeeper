@@ -4,22 +4,28 @@ import type { Command, Snapshot } from "../shared/view"
 import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
 import { formatSpawn } from "../shared/spawns"
 import { mountVirtualList } from "./vlist"
+import { overlayPaintKey, pageIsHidden } from "./paintSkip"
+import type { OverlaySnap } from "../main/overlaySnapshot"
 
 const panel = new URLSearchParams(location.search).get("panel")
-let snap: Snapshot | null = null
+let snap: OverlaySnap | null = null
 let mode: OverlayMode = "damage"
 let scope: OverlayScope = "fight"
 let lineFilter: LineFilter = "all"
+let lastPaintKey = ""
 
 const bridge = (window as Window & {
   lorekeeper?: {
     command: (message: Command) => Promise<Snapshot>
-    onSnapshot: (cb: (snapshot: Snapshot) => void) => void
+    onSnapshot: (cb: (snapshot: OverlaySnap) => void) => void
   }
 }).lorekeeper
 bridge?.onSnapshot((next) => {
   snap = next
   draw()
+})
+document.addEventListener("visibilitychange", () => {
+  if (!pageIsHidden()) draw()
 })
 
 window.__setOverlay = (nextMode: string, nextScope?: string) => {
@@ -29,6 +35,12 @@ window.__setOverlay = (nextMode: string, nextScope?: string) => {
 }
 
 function draw() {
+  if (pageIsHidden()) return
+  if (snap) {
+    const key = overlayPaintKey(snap, panel, mode, scope, lineFilter)
+    if (key === lastPaintKey && document.getElementById("overlay-frame")) return
+    lastPaintKey = key
+  }
   document.documentElement.dataset.theme = snap?.theme || "dark"
   const root = document.getElementById("overlay")
   if (!root) return
@@ -161,7 +173,7 @@ function buffs(): HTMLElement {
 }
 
 /** Respawn countdowns for the zone you are in, the next one first. */
-function spawnRows(spawns: Snapshot["spawns"]): HTMLElement | null {
+function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
   const crawl = spawns?.crawl
   const box = el("div", "spawn-rows")
   const on = crawl?.on === true
@@ -198,7 +210,7 @@ function spawnRows(spawns: Snapshot["spawns"]): HTMLElement | null {
 }
 
 /** One block per mob, the next timer to run out on top. */
-function debuffs(targets: Snapshot["debuffs"]): HTMLElement | null {
+function debuffs(targets: OverlaySnap["debuffs"]): HTMLElement | null {
   if (!targets?.length) return null
   const box = el("div", "debuffs")
   box.append(el("p", "kicker", "On mobs"))

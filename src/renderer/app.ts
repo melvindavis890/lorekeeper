@@ -23,6 +23,8 @@ import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../sh
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
+import { decodeSnapshotWire, isSnapshotWire, type DetailNeed, type WireHold } from "../shared/snapshotWire"
+import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
@@ -131,6 +133,12 @@ let tipY = 0
 let rendering = false
 /** A live snapshot arrived while text was highlighted. Paint it once the highlight is gone. */
 let heldForSelection = false
+let heldForHidden = false
+let lastPaintKey = ""
+let paintFull = true
+let wireHold: Partial<WireHold> = {}
+/** What the main process was last told. Undefined until the first paint, so a reload tells it again. */
+let toldDetail: DetailNeed | undefined
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -224,7 +232,26 @@ function finishPointer() {
   }
   if (pointerReleaseRenders(dragged)) render(false)
 }
-api?.onSnapshot((next) => {
+function noteMainDrawing() {
+  api?.setMainDrawing?.(!pageIsHidden())
+}
+
+/** Only Breakdown reads the combat log lines, and only one log at a time. */
+function noteDetailNeed() {
+  const need = tab === "breakdown" ? breakdownScope : null
+  if (need === toldDetail) return
+  toldDetail = need
+  api?.needDetail?.(need)
+}
+
+api?.onSnapshot((payload) => {
+  const decoded = decodeSnapshotWire(payload, wireHold)
+  wireHold = decoded.hold
+  const next = decoded.snap
+  if (!next) return
+  // Paint keys cover live fields only, so new catalog sections always paint.
+  // A selection can hold that paint back. The next live tick must not cancel it.
+  if (!isSnapshotWire(payload) || payload.catalog) paintFull = true
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()
@@ -237,8 +264,25 @@ api?.onSnapshot((next) => {
   }
   playPending(next)
   if (next.itemNote) rememberNote(next.itemNote)
+  if (pageIsHidden()) {
+    heldForHidden = true
+    noteMainDrawing()
+    return
+  }
   render(true)
 })
+document.addEventListener("visibilitychange", () => {
+  noteMainDrawing()
+  if (pageIsHidden()) {
+    heldForHidden = true
+    return
+  }
+  if (!heldForHidden) return
+  heldForHidden = false
+  paintFull = true
+  render(true)
+})
+noteMainDrawing()
 api?.onAlerts?.((pulse) => {
   playPending({
     alertTick: pulse.alertTick,
@@ -379,6 +423,7 @@ function render(fromSnapshot = false) {
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
+    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) === lastPaintKey) return
   }
   const root = document.getElementById("app")
   if (!root) return
@@ -396,6 +441,8 @@ function render(fromSnapshot = false) {
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
+  lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) : ""
+  paintFull = false
   lastView.set(sectionOf(tab).id, tab)
   if (!sameView) revealCurrentSub()
   const reveal = pendingAlertReveal
@@ -434,6 +481,7 @@ function render(fromSnapshot = false) {
     }
   }
   paintTip()
+  noteDetailNeed()
 }
 
 function selectionMark(): SelectionMark | null {
@@ -2852,6 +2900,8 @@ declare global {
       command: (message: Command) => Promise<Snapshot>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
+      setMainDrawing?: (drawing: boolean) => void
+      needDetail?: (need: DetailNeed) => void
       createAlertFromLine?: (line: string) => Promise<Snapshot>
       lookupItem?: (name: string) => Promise<ItemNote | null>
       openFeedback?: (url: string) => Promise<boolean>

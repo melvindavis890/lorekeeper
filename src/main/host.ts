@@ -48,7 +48,7 @@ export { parseLogName }
 import { AlertRing } from "../shared/alertQueue"
 import { ReadGeneration } from "../shared/readGen"
 import { invalidateLogList, listLogFiles, logWatchShouldInvalidate } from "./logList"
-import { publishDelay } from "./publishPace"
+import { LOG_SCAN_MS, publishDelay, WATCH_DEBOUNCE_MS } from "./publishPace"
 import { catalogFromJson, chaseKey, planExaltations, readGear, type ExaltBuild, type ExaltCatalog, type ExaltationPlan, type ExaltKind } from "../shared/exaltations"
 import { spellTypesFromJson } from "../shared/focusLookup"
 import { sanitizeReset, weeklyLockouts, type RaidMark, type WeeklyReset } from "../shared/lockouts"
@@ -285,6 +285,15 @@ export class Host {
   private comparePick: { a: string | null; b: string | null } = { a: null, b: null }
   private detailCache = new Map<string, { rev: number; value: ReturnType<Session["detail"]> }>()
   private lastSnap: Snapshot | null = null
+  private catalogRev = ""
+  private lootView: Snapshot["loot"] = []
+  private lootViewRev = -1
+  private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
+  private skyBoard: Snapshot["sky"] | null = null
+  private watchTimer: NodeJS.Timeout | null = null
+  private dirtyDelay = 0
+  private forceFullMain = false
+  private logDirDirty = true
   private reads = new ReadGeneration()
   private dirWatcher: ReturnType<typeof watch> | null = null
   private recentStamp = 0
@@ -440,6 +449,27 @@ export class Host {
     return this.historyLoading
   }
 
+  /** Catalog sections change far less often than combat. The main window reuses the last catalog until this moves. */
+  get catalogStamp(): string {
+    return this.catalogRev
+  }
+
+  get tellsRevision(): number {
+    return this.tells.revision
+  }
+
+  get lootRevision(): string {
+    const last = this.session.loot.length ? this.session.loot[this.session.loot.length - 1] : null
+    return `${this.session.loot.length}:${last?.t ?? 0}:${last?.item ?? ""}:${last?.count ?? 0}`
+  }
+
+  /** Commands ask the main window for a full snapshot, including catalog fields. */
+  takeFullMain(): boolean {
+    const full = this.forceFullMain
+    this.forceFullMain = false
+    return full
+  }
+
   /** Alert batches and speech prefs, without the rest of the snapshot. */
   alertPulse(): { alertTick: Snapshot["alertTick"]; alertQueue: Snapshot["alertQueue"]; speech: Snapshot["speech"] } {
     const alerts = this.alertSnapshot()
@@ -488,7 +518,7 @@ export class Host {
       }))
       .sort((a, b) => (a.remaining ?? 1e12) - (b.remaining ?? 1e12))
     const age = inventoryAgeHours(this.inventoryUpdated)
-    const logs = listLogFiles(this.settings.logDir)
+    const logs = listLogFiles(this.settings.logDir, { maxAge: LOG_SCAN_MS })
     const levels = levelSeries(this.session.levelMarks)
     const aa = aaSeries(this.session.aaMarks)
     const raidHits = hitsFromTimeline(this.session.zoneMarks, this.session.raidMentions)
@@ -568,7 +598,7 @@ export class Host {
       fightCount: listed.length,
       logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
       buffs,
-      loot: this.session.loot.slice().reverse(),
+      loot: this.lootRows(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
       leveling: this.leveling(),
       epics: this.epics(),
@@ -597,7 +627,7 @@ export class Host {
         note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Chronicle only moves a bar from faction standing lines and from what you type.",
         rows: raceRows
       },
-      sky: { credit: this.skyCredit, note: this.skyNote, tests: this.skyViews() },
+      sky: this.skySnapshot(),
       charts: {
         credit: this.aaCredit,
         notes: this.aaNotes,
@@ -621,7 +651,7 @@ export class Host {
         inventoryPrompt: inventoryPrompt(this.inventoryPath, age),
         inventoryRevision: this.inventoryRevision
       }),
-      farm: this.farm.view(),
+      farm: this.farmSnapshot(),
       debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
       hiddenFights: hidden.length,
       compare: this.compareState(listed, active),
@@ -632,6 +662,7 @@ export class Host {
       crafting: this.craftView(),
       tells: this.tells.view()
     }
+    this.catalogRev = this.stampCatalog(logs)
     this.lastSnap = snap
     return snap
   }
@@ -1030,7 +1061,8 @@ export class Host {
     }
     if (persist) this.saveSoon()
     if (!changed) return this.lastSnap ?? this.snapshot()
-    this.publish()
+    this.forceFullMain = true
+    this.publish(true)
     if (cmd.type === "snapshot" && this.lastSnap) return this.lastSnap
     return this.snapshot()
   }
@@ -1899,13 +1931,27 @@ export class Host {
   private armWatch() {
     this.watcher?.close()
     this.watcher = null
+    if (this.watchTimer) {
+      clearTimeout(this.watchTimer)
+      this.watchTimer = null
+    }
     if (!this.logPath) return
     try {
-      this.watcher = watch(this.logPath, () => void this.readFile(false))
+      this.watcher = watch(this.logPath, () => this.scheduleWatchRead())
       this.watcher.unref()
     } catch {
       this.watcher = null
     }
+  }
+
+  /** EverQuest appends many small writes. One read per burst is enough. */
+  private scheduleWatchRead() {
+    if (this.closed || this.watchTimer) return
+    this.watchTimer = setTimeout(() => {
+      this.watchTimer = null
+      void this.readFile(false)
+    }, WATCH_DEBOUNCE_MS)
+    this.watchTimer.unref()
   }
 
   private kickPoll() {
@@ -1920,7 +1966,9 @@ export class Host {
         return
       }
       if (this.settings.followNewest && !this.opts.logPath) {
-        const newest = listLogFiles(this.settings.logDir, { maxAge: 0 })[0]
+        // Snapshots read the same list, so the folder is scanned once per LOG_SCAN_MS between them.
+        const newest = listLogFiles(this.settings.logDir, { maxAge: this.logDirDirty ? 0 : LOG_SCAN_MS })[0]
+        this.logDirDirty = false
         if (newest && newest.path !== this.logPath) {
           this.settings.logPath = newest.path
           this.bindLog(true)
@@ -1962,7 +2010,7 @@ export class Host {
         else if (st.size < this.offset) {
           this.bindLog(true)
           void this.readFile(true, this.alertsArmed)
-        } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish()
+        } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish(true)
       }
     }, 1000)
     this.pollTimer.unref()
@@ -2242,6 +2290,10 @@ export class Host {
     this.rowCache = null
     this.detailCache.clear()
     this.lastSnap = null
+    this.lootView = []
+    this.lootViewRev = -1
+    this.farmCache = null
+    this.skyBoard = null
   }
 
   private armDirWatch() {
@@ -2251,7 +2303,10 @@ export class Host {
     if (!dir || !existsSync(dir)) return
     try {
       this.dirWatcher = watch(dir, (event) => {
-        if (logWatchShouldInvalidate(event)) invalidateLogList()
+        if (logWatchShouldInvalidate(event)) {
+          invalidateLogList()
+          this.logDirDirty = true
+        }
       })
       this.dirWatcher.unref()
     } catch {
@@ -2483,11 +2538,18 @@ export class Host {
     return [...map.values()]
   }
 
-  private publish() {
-    if (this.closed || this.dirtyTimer) return
-    const delay = publishDelay(this.reading)
+  private publish(fast = false) {
+    if (this.closed) return
+    const delay = publishDelay(this.reading, this.session.openFightId() != null, fast)
+    if (this.dirtyTimer) {
+      if (delay >= this.dirtyDelay) return
+      clearTimeout(this.dirtyTimer)
+      this.dirtyTimer = null
+    }
+    this.dirtyDelay = delay
     this.dirtyTimer = setTimeout(() => {
       this.dirtyTimer = null
+      this.dirtyDelay = 0
       this.onChange?.()
     }, delay)
     this.dirtyTimer.unref()
@@ -2503,10 +2565,13 @@ export class Host {
     this.saveTimer = null
     if (this.dirtyTimer) clearTimeout(this.dirtyTimer)
     this.dirtyTimer = null
+    this.dirtyDelay = 0
     if (this.invTimer) clearTimeout(this.invTimer)
     this.invTimer = null
     if (this.pollTimer) clearInterval(this.pollTimer)
     this.pollTimer = null
+    if (this.watchTimer) clearTimeout(this.watchTimer)
+    this.watchTimer = null
     this.watcher?.close()
     this.watcher = null
     this.invWatch?.close()
@@ -2579,6 +2644,80 @@ export class Host {
     } catch {
       configureAaTemplates([])
     }
+  }
+
+  private lootRows(): Snapshot["loot"] {
+    if (this.lootViewRev === this.session.revision && this.lootView.length === this.session.loot.length) return this.lootView
+    this.lootView = this.session.loot.slice().reverse()
+    this.lootViewRev = this.session.revision
+    return this.lootView
+  }
+
+  private farmSnapshot(): Snapshot["farm"] {
+    const rev = this.farm.version
+    if (this.farmCache?.rev === rev) return this.farmCache.value
+    const value = this.farm.view()
+    this.farmCache = { rev, value }
+    return value
+  }
+
+  private skySnapshot(): Snapshot["sky"] {
+    const tests = this.skyViews()
+    if (this.skyBoard?.tests === tests && this.skyBoard.credit === this.skyCredit && this.skyBoard.note === this.skyNote) {
+      return this.skyBoard
+    }
+    this.skyBoard = { credit: this.skyCredit, note: this.skyNote, tests }
+    return this.skyBoard
+  }
+
+  private stampCatalog(logs: Snapshot["logs"]): string {
+    return [
+      this.levelCache?.key ?? "",
+      this.epicCache?.key ?? "",
+      this.questCache?.key ?? "",
+      this.keyCache?.key ?? "",
+      this.exaltCache?.key ?? "",
+      this.skyCacheKey,
+      String(this.inventoryRevision),
+      String(this.guidesStamp),
+      this.settings.theme,
+      this.settings.history,
+      String(this.patches.cards.length),
+      this.patches.loading ? "1" : "0",
+      String(this.settings.lastSeenPatchEpoch ?? ""),
+      this.patches.error ?? "",
+      String(this.settings.alertRules.length),
+      this.shareCache?.key ?? "",
+      String(this.settings.alertVolume),
+      String(this.settings.buffWarnSec),
+      this.settings.loadoutMode,
+      this.settings.classSource,
+      String(this.settings.overlayOpacity),
+      this.settings.overlayLocked ? "1" : "0",
+      JSON.stringify(this.settings.speech),
+      JSON.stringify(this.settings.overlayLook),
+      this.settings.followNewest ? "1" : "0",
+      this.settings.minimizeToTray ? "1" : "0",
+      this.settings.updateCheck ? "1" : "0",
+      JSON.stringify(this.settings.raidMarks),
+      JSON.stringify(this.settings.raidReset),
+      JSON.stringify(this.settings.raceBook),
+      JSON.stringify(this.settings.questProgress),
+      JSON.stringify(this.settings.upgradeState),
+      JSON.stringify(this.settings.exaltBuilds),
+      this.settings.exaltBuild ?? "",
+      this.alertDraft?.id ?? "",
+      this.alertPreview ? "1" : "0",
+      this.setupPreview ? "1" : "0",
+      String(this.session.raidMentions.length),
+      String(this.factionLines.length),
+      String(this.session.aaMarks.length),
+      String(this.session.levelMarks.length),
+      this.settings.logPath ?? "",
+      // Names only. Every log line moves a file's time, and that must not resend the catalog.
+      logs.map((log) => log.path).sort().join("|"),
+      Object.keys(this.settings.characters || {}).sort().join(",")
+    ].join("\u0001")
   }
 
   private skyViews(): SkyTestView[] {
@@ -2731,7 +2870,7 @@ export class Host {
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
     this.alertRing.push(plays, now)
-    this.publish()
+    this.publish(true)
   }
 
   private writeRule(input: AlertRule) {
