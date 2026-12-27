@@ -512,7 +512,9 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
 function applyOverlayWindow(win: BrowserWindow, host: Host) {
   if (win.isDestroyed()) return
   const chrome = overlayChrome(host.overlayLocked, host.overlayOpacity)
-  if (chrome.ignoreMouseEvents) win.setIgnoreMouseEvents(true, { forward: chrome.forward })
+  // Click-through without mouse-event forwarding. On Windows, forwarding
+  // installs a WH_MOUSE_LL hook that can lag the game cursor while overlays are locked.
+  if (chrome.ignoreMouseEvents) win.setIgnoreMouseEvents(true)
   else win.setIgnoreMouseEvents(false)
   win.setResizable(chrome.resizable)
   win.setOpacity(chrome.opacity)
