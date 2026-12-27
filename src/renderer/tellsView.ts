@@ -16,6 +16,7 @@ let viewNode: HTMLElement | null = null
 let viewKey = ""
 let paintTellLog: (() => void) | null = null
 let lastReadTellId = 0
+let activeTellLog: string | null = null
 const rowHeights = new Map<number, number>()
 
 /** Test hook: conversation, search, direction, and unread survive redraws, so tests clear them. */
@@ -27,7 +28,15 @@ export function resetTellUi() {
   viewKey = ""
   paintTellLog = null
   lastReadTellId = 0
+  activeTellLog = null
   rowHeights.clear()
+}
+
+/** A new character log starts tell ids over, so the old high-water mark cannot hide unread badges. */
+export function noteTellLog(logPath: string | null) {
+  if (activeTellLog === logPath) return
+  activeTellLog = logPath
+  lastReadTellId = 0
 }
 
 function incomingTellId(view: TellView): number {
@@ -39,7 +48,8 @@ function incomingTellId(view: TellView): number {
 }
 
 /** Incoming visible tells newer than the last time the Tells tab was open. */
-export function tellUnreadCount(view: TellView, viewing = false): number {
+export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog): number {
+  noteTellLog(logPath)
   if (viewing) return 0
   let count = 0
   for (const row of view.messages) {
@@ -48,7 +58,8 @@ export function tellUnreadCount(view: TellView, viewing = false): number {
   return count
 }
 
-export function markTellsRead(view: TellView) {
+export function markTellsRead(view: TellView, logPath: string | null = activeTellLog) {
+  noteTellLog(logPath)
   lastReadTellId = Math.max(lastReadTellId, incomingTellId(view))
 }
 
@@ -113,6 +124,7 @@ function syncTellLog() {
 }
 
 export function tellsView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
+  noteTellLog(s.logPath)
   const key = [tellFingerprint(s.tells), partner ?? "", query, direction, hideStamp(s)].join("\n")
   if (viewNode && key === viewKey) {
     syncTellLog()

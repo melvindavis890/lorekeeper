@@ -4,7 +4,8 @@ import os from "node:os"
 import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
-import { resetTellUi, tellVisibleRange } from "../src/renderer/tellsView"
+import { markTellsRead, resetTellUi, tellUnreadCount, tellVisibleRange } from "../src/renderer/tellsView"
+import type { TellMessage, TellView } from "../src/shared/tells"
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -143,6 +144,25 @@ describe("tells tab", () => {
     expect(byId("tell-log").textContent).not.toContain("meet at the bank")
     expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Mira"))).toBe(true)
     expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Soandso"))).toBe(false)
+  })
+
+  it("resets unread tracking after switching from a high-id log to a lower-id log", () => {
+    const tell = (id: number, partner: string): TellMessage => ({
+      id,
+      t: id,
+      stamp: "",
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${id}`
+    })
+    const high: TellView = { messages: [tell(40, "Mira"), tell(41, "Mira")], threads: [] }
+    const low: TellView = { messages: [tell(2, "Soandso")], threads: [] }
+    resetTellUi()
+    markTellsRead(high, "eqlog_Rahh_freeport.txt")
+    expect(tellUnreadCount(high, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+    expect(tellUnreadCount(low, false, "eqlog_Other_freeport.txt")).toBe(1)
   })
 
   it("shows unread incoming tells on the sidebar until Tells is opened", () => {

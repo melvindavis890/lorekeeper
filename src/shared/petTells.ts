@@ -114,12 +114,25 @@ function consumePetName(rest: string, depth: number): boolean {
   return false
 }
 
+/**
+ * Short player-like shapes that happen to parse as pet syllables.
+ * Ganon / Konan / Kenan are prefix+an, Laser is La+ser, and Janan / Kanan
+ * are prefix+nan with no pet suffix. Classic generated names stay matched.
+ */
+function looksLikePlayerishPetShape(lower: string): boolean {
+  if (lower === "laser") return true
+  if (/^[gjklvxz][aeiou]n[aeiou]n$/.test(lower)) return true
+  if (/^[gjklvxz][aeiou]nan$/.test(lower)) return true
+  return false
+}
+
 /** True for a classic syllable-generated pet name such as Xabeker or Jonartik. */
 export function looksLikeGeneratedPetName(name: string): boolean {
   const raw = name.trim()
   if (raw === "Ltik") return true
   if (!/^[A-Z][a-z]{2,10}$/.test(raw)) return false
   const lower = raw.toLowerCase()
+  if (looksLikePlayerishPetShape(lower)) return false
   for (const prefix of PET_PREFIX) {
     if (!lower.startsWith(prefix)) continue
     if (consumePetName(lower.slice(prefix.length), 1)) return true

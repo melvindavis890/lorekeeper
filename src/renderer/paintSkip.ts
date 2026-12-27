@@ -40,8 +40,7 @@ function chromeKey(snap: Snapshot): string {
     snap.logPath ?? "",
     snap.logs.map((row) => `${row.character}:${row.server}:${row.mtime}`).join(","),
     snap.itemNote?.name ?? "",
-    String(snap.tells?.messages.filter((row) => row.direction === "in" && row.id > 0).length ?? 0),
-    snap.tells?.messages.length ? String(snap.tells.messages[snap.tells.messages.length - 1]?.id ?? "") : "",
+    tellStamp(snap.tells),
     snap.hidePetTells ? "1" : "0",
     (snap.hiddenTellSenders ?? []).join(",")
   ].join("\u0001")

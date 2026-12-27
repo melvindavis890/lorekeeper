@@ -88,7 +88,11 @@ const PLAYERS = [
   "Zelda",
   "Gordon",
   "Jasper",
-  "Janet"
+  "Janet",
+  "Ganon",
+  "Konan",
+  "Kenan",
+  "Laser"
 ]
 
 const RESPONSES = [

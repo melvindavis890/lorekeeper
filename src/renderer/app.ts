@@ -644,7 +644,7 @@ function sectionButton(section: Section, shortcutIndex: number): HTMLButtonEleme
   markCurrent(button, sectionOf(tab) === section)
   if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
   if (section.id === "tells" && snap) {
-    const unread = tellUnreadCount(snap.tells, tab === "tells")
+    const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
     if (unread) {
       const badge = el("span", "tell-unread", String(unread))
       badge.id = "nav-tells-unread"
@@ -822,7 +822,7 @@ function placeholder(section: Section): HTMLElement {
 function showSection(id: string) {
   const view = resolveView(id)
   if (!view) return
-  if (tab === "tells" && view !== "tells" && snap) markTellsRead(snap.tells)
+  if (tab === "tells" && view !== "tells" && snap) markTellsRead(snap.tells, snap.logPath)
   tab = view
   render()
 }
@@ -832,7 +832,7 @@ function paintTellUnread(aside: Element) {
   if (!button) return
   button.querySelector("#nav-tells-unread")?.remove()
   if (!snap) return
-  const unread = tellUnreadCount(snap.tells, tab === "tells")
+  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
   if (!unread) return
   const badge = el("span", "tell-unread", String(unread))
   badge.id = "nav-tells-unread"
