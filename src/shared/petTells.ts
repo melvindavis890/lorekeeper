@@ -130,6 +130,7 @@ function looksLikePlayerishPetShape(lower: string): boolean {
   if (lower === "laser") return true
   if (/^[gjklvxz][aeiou]n[aeiou]n$/.test(lower)) return true
   if (/^[gjklvxz][aeiou]nan$/.test(lower)) return true
+  if (/^(?:keenan|keener|koerner|jonason)$/.test(lower)) return true
   return false
 }
 
@@ -145,7 +146,8 @@ export function looksLikeGeneratedPetName(name: string): boolean {
   if (looksLikePlayerishPetShape(lower)) return false
   const depth = generatedPetNameDepth(raw)
   if (!depth) return false
-  return raw.length >= 7 || depth >= 3
+  if (raw.length < 7) return false
+  return /(?:tik|ekn|bek|eck|bob|ban|nar|nan|san|ann|narn|ab)/.test(lower)
 }
 
 /** Distinctive pet names, possessive pets, and default summoned-pet labels. */

@@ -65,7 +65,7 @@ import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
 import { craftView } from "./craftView"
 import { deathView } from "./deathView"
-import { markTellsRead, tellUnreadCount, tellsView } from "./tellsView"
+import { captureOpenedTellUnread, clearOpenedTellUnread, markTellsRead, tellUnreadCount, tellsView } from "./tellsView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { feedbackView } from "./feedbackView"
@@ -259,7 +259,10 @@ api?.onSnapshot((payload) => {
   }
   snap = next
   if (noteAlertDraft(next)) {
-    if (tab === "tells") markTellsRead(next.tells, next.logPath)
+    if (tab === "tells") {
+      markTellsRead(next.tells, next.logPath, next.reading || next.historyLoading)
+      clearOpenedTellUnread()
+    }
     tab = "alerts"
     pendingAlertReveal = true
   }
@@ -310,7 +313,10 @@ window.__setBreakdown = (scope: string) => {
 
 window.__queueAlertImport = (text: string) => {
   setAlertImportText(text)
-  if (tab === "tells" && snap) markTellsRead(snap.tells, snap.logPath)
+  if (tab === "tells" && snap) {
+    markTellsRead(snap.tells, snap.logPath, snap.reading || snap.historyLoading)
+    clearOpenedTellUnread()
+  }
   tab = "alerts"
   return api?.command({ type: "preview-alert-import", text })
 }
@@ -322,7 +328,10 @@ window.__dismissAlertImport = () => {
 
 window.__queueSetupImport = (text: string) => {
   setSetupImportText(text)
-  if (tab === "tells" && snap) markTellsRead(snap.tells, snap.logPath)
+  if (tab === "tells" && snap) {
+    markTellsRead(snap.tells, snap.logPath, snap.reading || snap.historyLoading)
+    clearOpenedTellUnread()
+  }
   tab = "settings"
   return api?.command({ type: "preview-setup-import", text })
 }
@@ -653,7 +662,7 @@ function sectionButton(section: Section, shortcutIndex: number): HTMLButtonEleme
 function paintTellUnreadBadge(button: Element) {
   button.querySelector("#nav-tells-unread")?.remove()
   if (!snap) return
-  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
+  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath, snap.reading || snap.historyLoading)
   if (!unread) return
   const badge = el("span", "tell-unread", String(unread))
   badge.id = "nav-tells-unread"
@@ -828,8 +837,14 @@ function placeholder(section: Section): HTMLElement {
 function showSection(id: string) {
   const view = resolveView(id)
   if (!view) return
-  if (snap && tab === "tells" && view !== "tells") markTellsRead(snap.tells, snap.logPath)
-  if (snap && view === "tells") markTellsRead(snap.tells, snap.logPath)
+  if (snap && tab === "tells" && view !== "tells") {
+    markTellsRead(snap.tells, snap.logPath, snap.reading || snap.historyLoading)
+    clearOpenedTellUnread()
+  }
+  if (snap && view === "tells" && tab !== "tells") {
+    captureOpenedTellUnread(snap.tells, snap.logPath, snap.reading || snap.historyLoading)
+    markTellsRead(snap.tells, snap.logPath, snap.reading || snap.historyLoading)
+  }
   tab = view
   render()
 }

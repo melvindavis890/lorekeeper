@@ -22,6 +22,8 @@ let readCount = 0
 let readFirstT = 0
 let readLastT = 0
 let readLastKey = ""
+let loadBusy = false
+let openedThreadUnread: Map<string, number> | null = null
 const rowHeights = new Map<number, number>()
 
 /** Test hook: conversation, search, direction, and unread survive redraws, so tests clear them. */
@@ -39,6 +41,8 @@ export function resetTellUi() {
   readFirstT = 0
   readLastT = 0
   readLastKey = ""
+  loadBusy = false
+  openedThreadUnread = null
   rowHeights.clear()
 }
 
@@ -75,7 +79,7 @@ function readIndex(view: TellView): number {
  * prepended in front keeps the same last-tell identity. A shrink, truncate, or
  * replacement marks the new loaded end read so later tells can count again.
  */
-export function noteTellLog(logPath: string | null, view?: TellView) {
+export function noteTellLog(logPath: string | null, view?: TellView, loading = false) {
   if (!view) {
     if (activeTellLog === logPath && readReady) return
     activeTellLog = logPath
@@ -85,8 +89,9 @@ export function noteTellLog(logPath: string | null, view?: TellView) {
   }
   const first = view.messages[0]
   const last = lastTell(view)
-  if (!readReady || activeTellLog !== logPath) {
+  if (!readReady || activeTellLog !== logPath || loading || loadBusy) {
     markReadThrough(view, logPath)
+    loadBusy = loading
     return
   }
   const prepended = view.messages.length > readCount && Boolean(first && first.t < readFirstT)
@@ -107,8 +112,14 @@ export function noteTellLog(logPath: string | null, view?: TellView) {
     markReadThrough(view, logPath)
     return
   }
+  if (!readLastKey && readCount === 0 && view.messages.length > 0 && loading) {
+    markReadThrough(view, logPath)
+    loadBusy = loading
+    return
+  }
   readCount = view.messages.length
   if (first) readFirstT = first.t
+  loadBusy = loading
 }
 
 function incomingAfterRead(view: TellView): TellMessage[] {
@@ -117,15 +128,26 @@ function incomingAfterRead(view: TellView): TellMessage[] {
 }
 
 /** Incoming visible tells newer than the last time the Tells tab was open. */
-export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog): number {
-  noteTellLog(logPath, view)
+export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog, loading = false): number {
+  noteTellLog(logPath, view, loading)
   if (viewing) return 0
   return incomingAfterRead(view).length
 }
 
-export function markTellsRead(view: TellView, logPath: string | null = activeTellLog) {
-  noteTellLog(logPath, view)
+export function markTellsRead(view: TellView, logPath: string | null = activeTellLog, loading = false) {
+  noteTellLog(logPath, view, loading)
   markReadThrough(view, logPath)
+  loadBusy = loading
+}
+
+/** Remember conversation unread counts from before the Tells tab marks them read. */
+export function captureOpenedTellUnread(view: TellView, logPath: string | null = activeTellLog, loading = false) {
+  noteTellLog(logPath, view, loading)
+  openedThreadUnread = threadUnreadMap(view)
+}
+
+export function clearOpenedTellUnread() {
+  openedThreadUnread = null
 }
 
 function threadUnreadMap(view: TellView): Map<string, number> {
@@ -136,6 +158,10 @@ function threadUnreadMap(view: TellView): Map<string, number> {
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return counts
+}
+
+function tellLoadBusy(s: Snapshot): boolean {
+  return Boolean(s.reading || s.historyLoading)
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
@@ -157,7 +183,8 @@ export function tellFingerprint(view: TellView): string {
 }
 
 function hideStamp(s: Snapshot): string {
-  return [s.hidePetTells ? "1" : "0", s.hiddenTellSenders.join(","), readLastKey, String(readCount)].join("|")
+  const opened = openedThreadUnread ? [...openedThreadUnread.entries()].map(([name, count]) => `${name}:${count}`).join(",") : ""
+  return [s.hidePetTells ? "1" : "0", s.hiddenTellSenders.join(","), readLastKey, String(readCount), opened].join("|")
 }
 
 /** Inclusive start, exclusive end, of the tell rows that belong in the painted window. */
@@ -190,7 +217,7 @@ function syncTellLog() {
 }
 
 export function tellsView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
-  markTellsRead(s.tells, s.logPath)
+  noteTellLog(s.logPath, s.tells, tellLoadBusy(s))
   const key = [tellFingerprint(s.tells), partner ?? "", query, direction, hideStamp(s)].join("\n")
   if (viewNode && key === viewKey) {
     syncTellLog()
@@ -280,7 +307,7 @@ function board(view: TellView, send: (cmd: Command) => void, redraw: () => void)
     partner = null
   }
   const grid = el("div", "tell-board")
-  grid.append(threadList(view, threads, view.messages.length, send, redraw, threadUnreadMap(view)), messageList(visible))
+  grid.append(threadList(view, threads, view.messages.length, send, redraw, openedThreadUnread ?? threadUnreadMap(view)), messageList(visible))
   return grid
 }
 

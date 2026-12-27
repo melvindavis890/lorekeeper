@@ -185,6 +185,41 @@ describe("tells tab", () => {
     expect(tellUnreadCount(switched, false, "eqlog_Other_freeport.txt")).toBe(0)
   })
 
+  it("does not treat tells that arrive while the log is still loading as unread", () => {
+    const tell = (id: number, partner: string, t = id): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`
+    })
+    const path = "eqlog_Rahh_freeport.txt"
+    resetTellUi()
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, true)).toBe(0)
+    const partial: TellView = { messages: [tell(1, "Mira"), tell(2, "Mira")], threads: [] }
+    expect(tellUnreadCount(partial, false, path, true)).toBe(0)
+    const rest: TellView = { messages: [...partial.messages, tell(3, "Soandso"), tell(4, "Guard")], threads: [] }
+    expect(tellUnreadCount(rest, false, path, true)).toBe(0)
+    expect(tellUnreadCount(rest, false, path, false)).toBe(0)
+    const live: TellView = { messages: [...rest.messages, tell(5, "Joan")], threads: [] }
+    expect(tellUnreadCount(live, false, path, false)).toBe(1)
+
+    resetTellUi()
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
+    const history: TellView = { messages: [tell(1, "Mira", 1), tell(2, "Guard", 2)], threads: [] }
+    expect(tellUnreadCount(history, false, path, true)).toBe(0)
+    expect(tellUnreadCount(history, false, path, false)).toBe(0)
+
+    resetTellUi()
+    const other = "eqlog_Other_freeport.txt"
+    expect(tellUnreadCount({ messages: [tell(1, "Mira")], threads: [] }, false, other, true)).toBe(0)
+    expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, true)).toBe(0)
+    expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, false)).toBe(0)
+  })
+
   it("shows unread incoming tells on the sidebar until Tells is opened", () => {
     window.__showTab?.("meter")
     resetTellUi()
@@ -209,6 +244,8 @@ describe("tells tab", () => {
     expect(byId("nav-tells-unread").textContent).toBe("1")
     window.__showTab?.("tells")
     expect(document.getElementById("nav-tells-unread")).toBeNull()
+    const joan = [...document.querySelectorAll<HTMLElement>(".tell-thread")].find((node) => node.textContent?.includes("Joan"))
+    expect(joan?.querySelector(".tell-unread")?.textContent).toBe("1")
     window.__showTab?.("meter")
     expect(document.getElementById("nav-tells-unread")).toBeNull()
   })

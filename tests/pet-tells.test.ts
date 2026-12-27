@@ -108,7 +108,11 @@ const PLAYERS = [
   "Jenner",
   "Janek",
   "Konner",
-  "Jonner"
+  "Jonner",
+  "Keenan",
+  "Keener",
+  "Koerner",
+  "Jonason"
 ]
 
 const RESPONSES = [
