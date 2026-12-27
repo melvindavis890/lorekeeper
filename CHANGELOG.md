@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.7 - 2026-12-26
+
+- **Locked overlay mouse lag**: Lock Overlays stays click-through without installing Electron's Windows global low-level mouse hook (`{ forward: true }`), fixing mouse catch-up / cursor lag in EverQuest Legends while overlays are locked (PR #49).
+
 ## 1.1.6 - 2026-12-26
 
 - **Lower runtime CPU, IPC, and RAM**: switches live updates to a slim snapshot wire protocol that omits unchanged catalog sections, tells, loot, and Breakdown combat logs unless Breakdown is viewing them; sends overlays only the fields they draw; skips unchanged tab and overlay DOM redraws and throttles hidden/minimized windows while keeping alerts, commands, combat, and countdowns on the 200 ms path; slows idle ticks to 1 s and caches log-folder scans for 5 s; and tracks log generation and loot revisions so automatic log switches and older-history backfills stay current (PR #47).
