@@ -259,6 +259,7 @@ api?.onSnapshot((payload) => {
   }
   snap = next
   if (noteAlertDraft(next)) {
+    if (tab === "tells") markTellsRead(next.tells, next.logPath)
     tab = "alerts"
     pendingAlertReveal = true
   }
@@ -309,6 +310,7 @@ window.__setBreakdown = (scope: string) => {
 
 window.__queueAlertImport = (text: string) => {
   setAlertImportText(text)
+  if (tab === "tells" && snap) markTellsRead(snap.tells, snap.logPath)
   tab = "alerts"
   return api?.command({ type: "preview-alert-import", text })
 }
@@ -320,6 +322,7 @@ window.__dismissAlertImport = () => {
 
 window.__queueSetupImport = (text: string) => {
   setSetupImportText(text)
+  if (tab === "tells" && snap) markTellsRead(snap.tells, snap.logPath)
   tab = "settings"
   return api?.command({ type: "preview-setup-import", text })
 }
@@ -643,16 +646,19 @@ function sectionButton(section: Section, shortcutIndex: number): HTMLButtonEleme
   const button = iconButton(section.label, section.icon, () => openSection(section.id), `nav-${section.id}`)
   markCurrent(button, sectionOf(tab) === section)
   if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
-  if (section.id === "tells" && snap) {
-    const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
-    if (unread) {
-      const badge = el("span", "tell-unread", String(unread))
-      badge.id = "nav-tells-unread"
-      badge.title = `${unread} unread ${unread === 1 ? "tell" : "tells"}`
-      button.append(badge)
-    }
-  }
+  if (section.id === "tells") paintTellUnreadBadge(button)
   return button
+}
+
+function paintTellUnreadBadge(button: Element) {
+  button.querySelector("#nav-tells-unread")?.remove()
+  if (!snap) return
+  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
+  if (!unread) return
+  const badge = el("span", "tell-unread", String(unread))
+  badge.id = "nav-tells-unread"
+  badge.title = `${unread} unread ${unread === 1 ? "tell" : "tells"}`
+  button.append(badge)
 }
 
 function markCurrent(node: HTMLElement, current: boolean) {
@@ -822,22 +828,15 @@ function placeholder(section: Section): HTMLElement {
 function showSection(id: string) {
   const view = resolveView(id)
   if (!view) return
-  if (tab === "tells" && view !== "tells" && snap) markTellsRead(snap.tells, snap.logPath)
+  if (snap && tab === "tells" && view !== "tells") markTellsRead(snap.tells, snap.logPath)
+  if (snap && view === "tells") markTellsRead(snap.tells, snap.logPath)
   tab = view
   render()
 }
 
 function paintTellUnread(aside: Element) {
   const button = aside.querySelector("#nav-tells")
-  if (!button) return
-  button.querySelector("#nav-tells-unread")?.remove()
-  if (!snap) return
-  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
-  if (!unread) return
-  const badge = el("span", "tell-unread", String(unread))
-  badge.id = "nav-tells-unread"
-  badge.title = `${unread} unread ${unread === 1 ? "tell" : "tells"}`
-  button.append(badge)
+  if (button) paintTellUnreadBadge(button)
 }
 
 /** The sidebar and its keys open a section on the sub-tab it was left on. */

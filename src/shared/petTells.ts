@@ -77,11 +77,6 @@ export interface TellHidePrefs {
   hiddenTellSenders: readonly string[]
 }
 
-export const defaultTellHidePrefs = (): TellHidePrefs => ({
-  hidePetTells: true,
-  hiddenTellSenders: []
-})
-
 /** Case-insensitive hidden-sender list. Empty names are dropped. */
 export function normalizeHiddenTellSenders(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -102,16 +97,28 @@ export function hiddenTellSenderSet(names: readonly string[]): Set<string> {
   return new Set(names.map((name) => senderKey(name)).filter(Boolean))
 }
 
-function consumePetName(rest: string, depth: number): boolean {
-  if (!rest) return depth >= 2
-  if (depth > 4) return false
+function consumePetName(rest: string, depth: number): number {
+  if (!rest) return depth >= 2 ? depth : 0
+  if (depth > 4) return 0
+  let best = 0
   for (const suffix of PET_SUFFIX) {
-    if (rest === suffix && depth >= 1) return true
+    if (rest === suffix && depth >= 1) best = Math.max(best, depth + 1)
   }
   for (const mid of PET_MID) {
-    if (rest.startsWith(mid) && consumePetName(rest.slice(mid.length), depth + 1)) return true
+    if (!rest.startsWith(mid)) continue
+    best = Math.max(best, consumePetName(rest.slice(mid.length), depth + 1))
   }
-  return false
+  return best
+}
+
+function generatedPetNameDepth(raw: string): number {
+  const lower = raw.toLowerCase()
+  let best = 0
+  for (const prefix of PET_PREFIX) {
+    if (!lower.startsWith(prefix)) continue
+    best = Math.max(best, consumePetName(lower.slice(prefix.length), 1))
+  }
+  return best
 }
 
 /**
@@ -126,21 +133,22 @@ function looksLikePlayerishPetShape(lower: string): boolean {
   return false
 }
 
-/** True for a classic syllable-generated pet name such as Xabeker or Jonartik. */
+/**
+ * True only for distinctive longer or multi-part generated pet names.
+ * Short 4–6 letter prefix+suffix names stay ambiguous, so a tell from Joan
+ * or Geker is hidden only when the line itself is a pet response.
+ */
 export function looksLikeGeneratedPetName(name: string): boolean {
   const raw = name.trim()
-  if (raw === "Ltik") return true
   if (!/^[A-Z][a-z]{2,10}$/.test(raw)) return false
   const lower = raw.toLowerCase()
   if (looksLikePlayerishPetShape(lower)) return false
-  for (const prefix of PET_PREFIX) {
-    if (!lower.startsWith(prefix)) continue
-    if (consumePetName(lower.slice(prefix.length), 1)) return true
-  }
-  return false
+  const depth = generatedPetNameDepth(raw)
+  if (!depth) return false
+  return raw.length >= 7 || depth >= 3
 }
 
-/** Generated names, possessive pets, and default summoned-pet labels. */
+/** Distinctive pet names, possessive pets, and default summoned-pet labels. */
 export function looksLikePetName(name: string): boolean {
   const raw = name.trim()
   if (!raw) return false
@@ -162,24 +170,19 @@ export function isPetTell(row: { partner: string; from: string; direction: "in" 
   return row.direction === "in" && looksLikePetResponse(row.message)
 }
 
-export function isHiddenTellSender(name: string, hidden: ReadonlySet<string> | readonly string[]): boolean {
+export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): boolean {
   const key = senderKey(name)
-  if (!key) return false
-  const keys = hidden instanceof Set ? hidden : hiddenTellSenderSet(hidden as readonly string[])
-  return keys.has(key)
+  return Boolean(key && hidden.has(key))
 }
 
 /** True when this tell should stay out of the Tells tab, alerts, and unread counts. */
 export function shouldHideTell(
   row: { partner: string; from: string; direction: "in" | "out"; message: string },
-  prefs: TellHidePrefs
+  prefs: TellHidePrefs,
+  hidden = hiddenTellSenderSet(prefs.hiddenTellSenders)
 ): boolean {
-  if (isHiddenTellSender(row.partner, prefs.hiddenTellSenders) || isHiddenTellSender(row.from, prefs.hiddenTellSenders)) return true
+  if (isHiddenTellSender(row.partner, hidden) || isHiddenTellSender(row.from, hidden)) return true
   return prefs.hidePetTells && isPetTell(row)
-}
-
-export function shouldHideTellLine(from: string, message: string, prefs: TellHidePrefs): boolean {
-  return shouldHideTell({ partner: from, from, direction: "in", message }, prefs)
 }
 
 /** Incoming tell wording used by alerts when a parsed event is missing. */

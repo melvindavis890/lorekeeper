@@ -189,4 +189,24 @@ describe("tells tab with a long history", () => {
     expect(max).toBeLessThan(200)
     expect(avg).toBeLessThan(50)
   })
+
+  it("keeps cached host.snapshot calls fast with 8,000 tells and 20 hidden names", async () => {
+    for (let i = 0; i < 20; i++) await host.command({ type: "hide-tell-sender", name: `Player${i}` })
+    host.snapshot()
+    const times: number[] = []
+    for (let i = 0; i < 21; i++) {
+      const t0 = performance.now()
+      host.snapshot()
+      times.push(performance.now() - t0)
+    }
+    const ranked = [...times].sort((a, b) => a - b)
+    const median = ranked[Math.floor(ranked.length / 2)]
+    console.log(JSON.stringify({
+      messages: TELL_COUNT,
+      hidden: 20,
+      snapshotMs: times.map((n) => Math.round(n * 1000) / 1000),
+      medianMs: Math.round(median * 1000) / 1000
+    }))
+    expect(median).toBeLessThan(1)
+  })
 })

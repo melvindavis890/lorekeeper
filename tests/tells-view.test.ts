@@ -146,32 +146,67 @@ describe("tells tab", () => {
     expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Soandso"))).toBe(false)
   })
 
-  it("resets unread tracking after switching from a high-id log to a lower-id log", () => {
-    const tell = (id: number, partner: string): TellMessage => ({
+  it("keeps unread tracking stable across launch, history prepend, shrink, and truncation", () => {
+    const tell = (id: number, partner: string, t = id, message = `tell ${partner} ${t}`): TellMessage => ({
       id,
-      t: id,
-      stamp: "",
+      t,
+      stamp: `t${t}`,
       direction: "in",
       from: partner,
       to: "You",
       partner,
-      message: `tell ${id}`
+      message
     })
-    const high: TellView = { messages: [tell(40, "Mira"), tell(41, "Mira")], threads: [] }
-    const low: TellView = { messages: [tell(2, "Soandso")], threads: [] }
+    const launch: TellView = { messages: [tell(1, "Mira"), tell(2, "Mira")], threads: [] }
     resetTellUi()
-    markTellsRead(high, "eqlog_Rahh_freeport.txt")
-    expect(tellUnreadCount(high, false, "eqlog_Rahh_freeport.txt")).toBe(0)
-    expect(tellUnreadCount(low, false, "eqlog_Other_freeport.txt")).toBe(1)
+    expect(tellUnreadCount(launch, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+
+    const live: TellView = { messages: [...launch.messages, tell(3, "Soandso")], threads: [] }
+    expect(tellUnreadCount(live, false, "eqlog_Rahh_freeport.txt")).toBe(1)
+    markTellsRead(live, "eqlog_Rahh_freeport.txt")
+
+    const prepended: TellView = {
+      messages: [tell(1, "Guard", 0), tell(2, "Mira", 1), tell(3, "Mira", 2), tell(4, "Soandso", 3)],
+      threads: []
+    }
+    expect(tellUnreadCount(prepended, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+
+    const shrunk: TellView = { messages: [tell(1, "Mira", 2), tell(2, "Soandso", 3)], threads: [] }
+    expect(tellUnreadCount(shrunk, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+    const afterShrink: TellView = { messages: [...shrunk.messages, tell(3, "Joan", 4)], threads: [] }
+    expect(tellUnreadCount(afterShrink, false, "eqlog_Rahh_freeport.txt")).toBe(1)
+
+    const truncated: TellView = { messages: [], threads: [] }
+    expect(tellUnreadCount(truncated, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+    const afterTruncate: TellView = { messages: [tell(1, "Joan", 10)], threads: [] }
+    expect(tellUnreadCount(afterTruncate, false, "eqlog_Rahh_freeport.txt")).toBe(1)
+
+    const switched: TellView = { messages: [tell(1, "Mira", 1)], threads: [] }
+    expect(tellUnreadCount(switched, false, "eqlog_Other_freeport.txt")).toBe(0)
   })
 
   it("shows unread incoming tells on the sidebar until Tells is opened", () => {
     window.__showTab?.("meter")
     resetTellUi()
     live({ zone: "Unread Plains" })
-    const incoming = snapshot.tells.messages.filter((row) => row.direction === "in").length
-    expect(incoming).toBeGreaterThan(0)
-    expect(byId("nav-tells-unread").textContent).toBe(String(incoming))
+    expect(document.getElementById("nav-tells-unread")).toBeNull()
+    const next: TellMessage = {
+      id: (snapshot.tells.messages.at(-1)?.id ?? 0) + 1,
+      t: (snapshot.tells.messages.at(-1)?.t ?? 0) + 1000,
+      stamp: "Wed Dec 16 18:00:20 2026",
+      direction: "in",
+      from: "Joan",
+      to: "You",
+      partner: "Joan",
+      message: "rez please?"
+    }
+    live({
+      tells: {
+        messages: [...snapshot.tells.messages, next],
+        threads: snapshot.tells.threads
+      }
+    })
+    expect(byId("nav-tells-unread").textContent).toBe("1")
     window.__showTab?.("tells")
     expect(document.getElementById("nav-tells-unread")).toBeNull()
     window.__showTab?.("meter")

@@ -92,7 +92,23 @@ const PLAYERS = [
   "Ganon",
   "Konan",
   "Kenan",
-  "Laser"
+  "Laser",
+  "Jean",
+  "Joan",
+  "Jonas",
+  "Leon",
+  "Leann",
+  "Lian",
+  "Zion",
+  "Jian",
+  "Gian",
+  "Joker",
+  "Laker",
+  "Jenn",
+  "Jenner",
+  "Janek",
+  "Konner",
+  "Jonner"
 ]
 
 const RESPONSES = [
@@ -144,14 +160,23 @@ function ctx(partial: Partial<AlertContext> & Pick<AlertContext, "body">): Alert
 }
 
 describe("pet tell matching", () => {
-  it("matches classic generated pet names from logs, wiki lists, and the reported examples", () => {
-    for (const name of GENERATED) expect(looksLikeGeneratedPetName(name), name).toBe(true)
+  it("matches distinctive longer classic generated pet names from logs, wiki lists, and the reported examples", () => {
+    for (const name of GENERATED.filter((row) => row.length >= 7)) expect(looksLikeGeneratedPetName(name), name).toBe(true)
+    expect(looksLikeGeneratedPetName("Xabeker")).toBe(true)
+    expect(looksLikeGeneratedPetName("Jonartik")).toBe(true)
+    expect(looksLikeGeneratedPetName("Gobecker")).toBe(true)
+    expect(looksLikeGeneratedPetName("Jonakabob")).toBe(true)
   })
 
-  it("does not treat ordinary player names as generated pets", () => {
-    for (const name of PLAYERS) expect(looksLikeGeneratedPetName(name), name).toBe(false)
+  it("does not hide ordinary or short player-like names on the name alone", () => {
+    const prefs = { hidePetTells: true, hiddenTellSenders: [] as string[] }
+    for (const name of PLAYERS) {
+      expect(looksLikeGeneratedPetName(name), name).toBe(false)
+      expect(shouldHideTell({ partner: name, from: name, direction: "in", message: "rez please?" }, prefs), name).toBe(false)
+    }
     expect(looksLikePetName("Mira")).toBe(false)
     expect(looksLikePetName("a guard")).toBe(false)
+    expect(shouldHideTell({ partner: "Joan", from: "Joan", direction: "in", message: "rez please?" }, prefs)).toBe(false)
   })
 
   it("matches possessive pets and default summoned-pet labels", () => {
@@ -216,6 +241,10 @@ describe("pet tell alerts", () => {
     const player = parseLine(stamp("Mira tells you, 'omw'"))
     expect(evaluateAlerts([rule], ctx({ body: player!.raw, event: player }))[0].speech).toBe("Tell from Mira. omw")
     expect(evaluateAlerts([rule], ctx({ body: "Fang tells you, 'Sitting down, Master.'", suppressTell: true }))).toEqual([])
+    const joan = parseLine(stamp("Joan tells you, 'rez please?'"))
+    expect(joan).toMatchObject({ kind: "tell", from: "Joan", message: "rez please?" })
+    expect(shouldHideTell({ partner: "Joan", from: "Joan", direction: "in", message: "rez please?" }, { hidePetTells: true, hiddenTellSenders: [] })).toBe(false)
+    expect(evaluateAlerts([rule], ctx({ body: joan!.raw, event: joan }))[0].speech).toBe("Tell from Joan. rez please?")
   })
 })
 

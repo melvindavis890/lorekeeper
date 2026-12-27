@@ -354,6 +354,7 @@ export class Host {
   private farm = new FarmMeter()
   private deaths = new DeathRecorder("You")
   private tells = new TellBook()
+  private visibleTellsCache: { rev: string; view: ReturnType<TellBook["view"]> } | null = null
   private recipes: RecipeBook | null | undefined
   private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
@@ -465,6 +466,14 @@ export class Host {
 
   private tellHidePrefs() {
     return { hidePetTells: this.settings.hidePetTells, hiddenTellSenders: this.settings.hiddenTellSenders }
+  }
+
+  private visibleTells() {
+    const rev = this.tellsRevision
+    if (this.visibleTellsCache?.rev === rev) return this.visibleTellsCache.view
+    const view = visibleTellView(this.tells.view(), this.tellHidePrefs())
+    this.visibleTellsCache = { rev, view }
+    return view
   }
 
   get lootRevision(): string {
@@ -668,7 +677,7 @@ export class Host {
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
       crafting: this.craftView(),
-      tells: visibleTellView(this.tells.view(), this.tellHidePrefs()),
+      tells: this.visibleTells(),
       hidePetTells: this.settings.hidePetTells,
       hiddenTellSenders: this.settings.hiddenTellSenders
     }
