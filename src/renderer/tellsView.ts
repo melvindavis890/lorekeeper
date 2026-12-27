@@ -79,9 +79,10 @@ function readIndex(view: TellView): number {
  * prepended in front keeps the same last-tell identity. A shrink, truncate, or
  * replacement marks the new loaded end read so later tells can count again.
  */
-export function noteTellLog(logPath: string | null, view?: TellView, loading = false) {
+export function noteTellLog(logPath: string | null, view?: TellView, reading = false, historyLoading = false) {
   if (!view) {
     if (activeTellLog === logPath && readReady) return
+    if (activeTellLog !== logPath) openedThreadUnread = null
     activeTellLog = logPath
     readReady = false
     lastReadTellId = 0
@@ -89,9 +90,14 @@ export function noteTellLog(logPath: string | null, view?: TellView, loading = f
   }
   const first = view.messages[0]
   const last = lastTell(view)
-  if (!readReady || activeTellLog !== logPath || loading || loadBusy) {
+  if (activeTellLog !== logPath) openedThreadUnread = null
+  if (!readReady || activeTellLog !== logPath || reading || loadBusy) {
     markReadThrough(view, logPath)
-    loadBusy = loading
+    loadBusy = reading
+    return
+  }
+  if (historyLoading && !readLastKey && readCount === 0 && view.messages.length > 0) {
+    markReadThrough(view, logPath)
     return
   }
   const prepended = view.messages.length > readCount && Boolean(first && first.t < readFirstT)
@@ -112,14 +118,8 @@ export function noteTellLog(logPath: string | null, view?: TellView, loading = f
     markReadThrough(view, logPath)
     return
   }
-  if (!readLastKey && readCount === 0 && view.messages.length > 0 && loading) {
-    markReadThrough(view, logPath)
-    loadBusy = loading
-    return
-  }
   readCount = view.messages.length
   if (first) readFirstT = first.t
-  loadBusy = loading
 }
 
 function incomingAfterRead(view: TellView): TellMessage[] {
@@ -128,22 +128,26 @@ function incomingAfterRead(view: TellView): TellMessage[] {
 }
 
 /** Incoming visible tells newer than the last time the Tells tab was open. */
-export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog, loading = false): number {
-  noteTellLog(logPath, view, loading)
+export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog, reading = false, historyLoading = false): number {
+  noteTellLog(logPath, view, reading, historyLoading)
   if (viewing) return 0
   return incomingAfterRead(view).length
 }
 
-export function markTellsRead(view: TellView, logPath: string | null = activeTellLog, loading = false) {
-  noteTellLog(logPath, view, loading)
+export function markTellsRead(view: TellView, logPath: string | null = activeTellLog, reading = false, historyLoading = false) {
+  noteTellLog(logPath, view, reading, historyLoading)
   markReadThrough(view, logPath)
-  loadBusy = loading
+  loadBusy = reading
 }
 
 /** Remember conversation unread counts from before the Tells tab marks them read. */
-export function captureOpenedTellUnread(view: TellView, logPath: string | null = activeTellLog, loading = false) {
-  noteTellLog(logPath, view, loading)
+export function captureOpenedTellUnread(view: TellView, logPath: string | null = activeTellLog, reading = false, historyLoading = false) {
+  noteTellLog(logPath, view, reading, historyLoading)
   openedThreadUnread = threadUnreadMap(view)
+}
+
+export function openedTellUnreadCount(name: string): number {
+  return openedThreadUnread?.get(tellPartnerKey(name)) ?? 0
 }
 
 export function clearOpenedTellUnread() {
@@ -160,8 +164,8 @@ function threadUnreadMap(view: TellView): Map<string, number> {
   return counts
 }
 
-function tellLoadBusy(s: Snapshot): boolean {
-  return Boolean(s.reading || s.historyLoading)
+function tellReading(s: Snapshot): boolean {
+  return Boolean(s.reading)
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
@@ -217,7 +221,7 @@ function syncTellLog() {
 }
 
 export function tellsView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
-  noteTellLog(s.logPath, s.tells, tellLoadBusy(s))
+  noteTellLog(s.logPath, s.tells, tellReading(s), Boolean(s.historyLoading))
   const key = [tellFingerprint(s.tells), partner ?? "", query, direction, hideStamp(s)].join("\n")
   if (viewNode && key === viewKey) {
     syncTellLog()

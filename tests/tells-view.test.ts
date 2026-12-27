@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
-import { markTellsRead, resetTellUi, tellUnreadCount, tellVisibleRange } from "../src/renderer/tellsView"
+import { captureOpenedTellUnread, markTellsRead, openedTellUnreadCount, resetTellUi, tellUnreadCount, tellVisibleRange } from "../src/renderer/tellsView"
 import type { TellMessage, TellView } from "../src/shared/tells"
 import type { Command, Snapshot } from "../src/shared/view"
 
@@ -210,14 +210,61 @@ describe("tells tab", () => {
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
     const history: TellView = { messages: [tell(1, "Mira", 1), tell(2, "Guard", 2)], threads: [] }
-    expect(tellUnreadCount(history, false, path, true)).toBe(0)
-    expect(tellUnreadCount(history, false, path, false)).toBe(0)
+    expect(tellUnreadCount(history, false, path, false, true)).toBe(0)
+    expect(tellUnreadCount(history, false, path, false, false)).toBe(0)
 
     resetTellUi()
     const other = "eqlog_Other_freeport.txt"
     expect(tellUnreadCount({ messages: [tell(1, "Mira")], threads: [] }, false, other, true)).toBe(0)
     expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, true)).toBe(0)
     expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, false)).toBe(0)
+  })
+
+  it("counts a live tell that arrives while older history is still loading", () => {
+    const tell = (id: number, partner: string, t = id): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`
+    })
+    const path = "eqlog_Rahh_freeport.txt"
+    resetTellUi()
+    const tail: TellView = { messages: [tell(1, "Mira", 10), tell(2, "Mira", 11)], threads: [] }
+    expect(tellUnreadCount(tail, false, path, true)).toBe(0)
+    expect(tellUnreadCount(tail, false, path, false)).toBe(0)
+    const backfill: TellView = {
+      messages: [tell(1, "Guard", 1), tell(2, "Mira", 10), tell(3, "Mira", 11), tell(4, "Joan", 12)],
+      threads: []
+    }
+    expect(tellUnreadCount(backfill, false, path, false, true)).toBe(1)
+    expect(tellUnreadCount(backfill, false, path, false, false)).toBe(1)
+  })
+
+  it("clears a conversation unread badge when the open Tells tab switches logs", () => {
+    const tell = (id: number, partner: string, t = id): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`
+    })
+    resetTellUi()
+    const first: TellView = { messages: [tell(1, "Mira")], threads: [] }
+    expect(tellUnreadCount(first, false, "eqlog_Rahh_freeport.txt")).toBe(0)
+    const unread: TellView = { messages: [...first.messages, tell(2, "Joan")], threads: [] }
+    expect(tellUnreadCount(unread, false, "eqlog_Rahh_freeport.txt")).toBe(1)
+    captureOpenedTellUnread(unread, "eqlog_Rahh_freeport.txt")
+    expect(openedTellUnreadCount("Joan")).toBe(1)
+    const nextLog: TellView = { messages: [tell(1, "Joan", 20)], threads: [] }
+    tellUnreadCount(nextLog, true, "eqlog_Other_freeport.txt")
+    expect(openedTellUnreadCount("Joan")).toBe(0)
   })
 
   it("shows unread incoming tells on the sidebar until Tells is opened", () => {
