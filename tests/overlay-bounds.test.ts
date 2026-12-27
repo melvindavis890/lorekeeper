@@ -152,17 +152,24 @@ describe("overlay bounds across monitors", () => {
   it("locks both overlays click-through and keeps an unlocked overlay resizable", () => {
     expect(overlayChrome(true, 0.5)).toEqual({
       ignoreMouseEvents: true,
-      forward: true,
       resizable: false,
       opacity: 0.5
     })
     expect(overlayChrome(false, 0.95)).toEqual({
       ignoreMouseEvents: false,
-      forward: false,
       resizable: true,
       opacity: 0.95
     })
     expect(overlayChrome(false, 0.1).opacity).toBe(0.35)
+  })
+
+  it("keeps locked overlays click-through without forwarding mouse events", () => {
+    const main = readFileSync(path.resolve("src/main/main.ts"), "utf8")
+    expect(main).toContain("win.setIgnoreMouseEvents(true)")
+    expect(main).not.toContain("setIgnoreMouseEvents(true,")
+    expect(main).not.toMatch(/forward:\s*true/)
+    expect(overlayChrome(true, 0.95).ignoreMouseEvents).toBe(true)
+    expect(overlayChrome(false, 0.95).ignoreMouseEvents).toBe(false)
   })
 
   it("clamps opacity into 35%–100%", () => {

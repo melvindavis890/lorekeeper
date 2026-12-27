@@ -52,17 +52,20 @@ export const DEFAULT_OVERLAY_BOUNDS: OverlayBounds = {
 
 export interface OverlayChrome {
   ignoreMouseEvents: boolean
-  /** When ignoreMouseEvents is set, Electron forwards hover and still lets clicks pass through. */
-  forward: boolean
   resizable: boolean
   opacity: number
 }
 
-/** Click-through lock and window opacity, applied to both overlay windows. */
+/**
+ * Click-through lock and window opacity, applied to both overlay windows.
+ * Locked overlays stay click-through with `setIgnoreMouseEvents(true)` and no
+ * `{ forward: true }`. On Windows, forwarding installs a global low-level mouse
+ * hook that can stall the cursor in EverQuest Legends. Unlock is from Settings
+ * or the tray, so locked overlays do not need forwarded hover.
+ */
 export function overlayChrome(locked: boolean, opacity: number): OverlayChrome {
   return {
     ignoreMouseEvents: locked === true,
-    forward: locked === true,
     resizable: locked !== true,
     opacity: clampOverlayOpacity(opacity)
   }
