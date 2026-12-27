@@ -100,8 +100,10 @@ export function noteTellLog(logPath: string | null, view?: TellView, reading = f
     return
   }
   const historyJustFinished = historyWasLoading && !historyLoading
-  if (historyJustFinished && !readLastKey && readCount === 0 && view.messages.length > 0) {
-    markReadThrough(view, logPath)
+  if (historyJustFinished && !readLastKey && view.messages.length > readCount) {
+    const liveCount = readCount
+    markReadThrough({ messages: view.messages.slice(0, view.messages.length - liveCount), threads: [] }, logPath)
+    readCount = view.messages.length
     historyWasLoading = historyLoading
     return
   }

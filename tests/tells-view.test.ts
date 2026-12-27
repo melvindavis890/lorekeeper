@@ -245,6 +245,43 @@ describe("tells tab", () => {
     expect(tellUnreadCount(backfill, false, path, false, false)).toBe(1)
   })
 
+  it("keeps live tells unread when older history finishes after an empty recent tail", () => {
+    const tell = (id: number, partner: string, t = id): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`
+    })
+    const path = "eqlog_Rahh_freeport.txt"
+    resetTellUi()
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, true)).toBe(0)
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false, true)).toBe(0)
+    const live: TellView = { messages: [tell(1, "Joan", 20)], threads: [] }
+    expect(tellUnreadCount(live, false, path, false, true)).toBe(1)
+    const finished: TellView = {
+      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), tell(3, "Joan", 20)],
+      threads: []
+    }
+    expect(tellUnreadCount(finished, false, path, false, false)).toBe(1)
+    expect(tellUnreadCount(finished, false, path, false, false)).toBe(1)
+    expect(tellUnreadCount(finished, true, path, false, false)).toBe(0)
+
+    resetTellUi()
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false, true)).toBe(0)
+    const twoLive: TellView = { messages: [tell(1, "Joan", 20), tell(2, "Soandso", 21)], threads: [] }
+    expect(tellUnreadCount(twoLive, false, path, false, true)).toBe(2)
+    const twoFinished: TellView = {
+      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), tell(3, "Joan", 20), tell(4, "Soandso", 21)],
+      threads: []
+    }
+    expect(tellUnreadCount(twoFinished, false, path, false, false)).toBe(2)
+    expect(tellUnreadCount(twoFinished, false, path, false, false)).toBe(2)
+  })
+
   it("keeps the first tell in an empty log unread across a later repaint", () => {
     const tell = (id: number, partner: string, t = id): TellMessage => ({
       id,
