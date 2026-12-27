@@ -33,7 +33,8 @@ import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type
 import { FarmMeter } from "../shared/farm"
 import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
-import { TellBook } from "../shared/tells"
+import { TellBook, tellPartnerKey, visibleTellView } from "../shared/tells"
+import { normalizeHiddenTellSenders, shouldHideTell, tellFromAlertBody } from "../shared/petTells"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -159,6 +160,8 @@ interface Persisted {
   overlayOpacity: number
   /** Which starter alerts these settings have been offered. 2 added the debuff rules. */
   starterSet: number
+  hidePetTells: boolean
+  hiddenTellSenders: string[]
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -457,7 +460,11 @@ export class Host {
   }
 
   get tellsRevision(): string {
-    return `${this.logGeneration}:${this.tells.revision}`
+    return `${this.logGeneration}:${this.tells.revision}:${this.settings.hidePetTells ? 1 : 0}:${this.settings.hiddenTellSenders.map((name) => tellPartnerKey(name)).join(",")}`
+  }
+
+  private tellHidePrefs() {
+    return { hidePetTells: this.settings.hidePetTells, hiddenTellSenders: this.settings.hiddenTellSenders }
   }
 
   get lootRevision(): string {
@@ -661,7 +668,9 @@ export class Host {
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
       crafting: this.craftView(),
-      tells: this.tells.view()
+      tells: visibleTellView(this.tells.view(), this.tellHidePrefs()),
+      hidePetTells: this.settings.hidePetTells,
+      hiddenTellSenders: this.settings.hiddenTellSenders
     }
     this.catalogRev = this.stampCatalog(logs)
     this.lastSnap = snap
@@ -1030,6 +1039,23 @@ export class Host {
       case "select-death":
         this.deathPick = typeof cmd.id === "number" ? cmd.id : null
         break
+      case "set-hide-pet-tells":
+        this.settings.hidePetTells = cmd.on === true
+        break
+      case "hide-tell-sender": {
+        const name = String(cmd.name ?? "").trim()
+        const key = tellPartnerKey(name)
+        if (!key || this.settings.hiddenTellSenders.some((row) => tellPartnerKey(row) === key)) persist = false
+        else this.settings.hiddenTellSenders = [...this.settings.hiddenTellSenders, name]
+        break
+      }
+      case "unhide-tell-sender": {
+        const key = tellPartnerKey(String(cmd.name ?? ""))
+        const next = this.settings.hiddenTellSenders.filter((row) => tellPartnerKey(row) !== key)
+        if (next.length === this.settings.hiddenTellSenders.length) persist = false
+        else this.settings.hiddenTellSenders = next
+        break
+      }
       case "upgrade-view":
         this.editUpgrades({ view: this.settings.upgradeState.sets.some((set) => set.id === cmd.id) ? cmd.id : "worn" })
         break
@@ -2858,6 +2884,14 @@ export class Host {
       : debuff?.phase === "warn"
       ? this.settings.alertRules.filter((rule) => rule.trigger.type === "debuffWarn")
       : this.settings.alertRules
+    const hidePrefs = this.tellHidePrefs()
+    const spoken = ev?.kind === "tell"
+      ? { partner: ev.direction === "out" ? ev.to : ev.from, from: ev.from, direction: ev.direction, message: ev.message }
+      : (() => {
+        const told = tellFromAlertBody(body)
+        return told ? { partner: told.from, from: told.from, direction: "in" as const, message: told.message } : null
+      })()
+    const suppressTell = Boolean(spoken && shouldHideTell(spoken, hidePrefs))
     const plays = evaluateAlerts(rules, {
       body,
       event: ev,
@@ -2868,7 +2902,8 @@ export class Host {
       lastFired: this.alertCooldown,
       masterVolume: this.settings.alertVolume,
       debuff,
-      spawn
+      spawn,
+      suppressTell
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
@@ -3096,7 +3131,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     },
     overlayLocked: false,
     overlayOpacity: DEFAULT_OVERLAY_OPACITY,
-    starterSet: STARTER_SET
+    starterSet: STARTER_SET,
+    hidePetTells: true,
+    hiddenTellSenders: []
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
@@ -3132,7 +3169,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
     speech: sanitizeSpeech(raw.speech ?? base.speech),
     characters: readCharacters(raw.characters),
-    ...readOverlayWindowSettings(raw)
+    ...readOverlayWindowSettings(raw),
+    hidePetTells: raw.hidePetTells !== false,
+    hiddenTellSenders: normalizeHiddenTellSenders(raw.hiddenTellSenders)
   }
   adoptSavedCharacter(settings)
   if (loaded.reset) {

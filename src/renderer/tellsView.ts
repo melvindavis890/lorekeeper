@@ -1,5 +1,5 @@
-import { filterTells, groupTellThreads, type TellMessage, type TellView } from "../shared/tells"
-import type { Snapshot } from "../shared/view"
+import { filterTells, groupTellThreads, tellPartnerKey, type TellMessage, type TellView } from "../shared/tells"
+import type { Command, Snapshot } from "../shared/view"
 
 type Direction = "all" | "in" | "out"
 
@@ -15,9 +15,10 @@ let direction: Direction = "all"
 let viewNode: HTMLElement | null = null
 let viewKey = ""
 let paintTellLog: (() => void) | null = null
+let lastReadTellId = 0
 const rowHeights = new Map<number, number>()
 
-/** Test hook: conversation, search, and direction survive redraws, so tests clear them. */
+/** Test hook: conversation, search, direction, and unread survive redraws, so tests clear them. */
 export function resetTellUi() {
   partner = null
   query = ""
@@ -25,7 +26,39 @@ export function resetTellUi() {
   viewNode = null
   viewKey = ""
   paintTellLog = null
+  lastReadTellId = 0
   rowHeights.clear()
+}
+
+function incomingTellId(view: TellView): number {
+  let max = 0
+  for (const row of view.messages) {
+    if (row.direction === "in" && row.id > max) max = row.id
+  }
+  return max
+}
+
+/** Incoming visible tells newer than the last time the Tells tab was open. */
+export function tellUnreadCount(view: TellView, viewing = false): number {
+  if (viewing) return 0
+  let count = 0
+  for (const row of view.messages) {
+    if (row.direction === "in" && row.id > lastReadTellId) count++
+  }
+  return count
+}
+
+export function markTellsRead(view: TellView) {
+  lastReadTellId = Math.max(lastReadTellId, incomingTellId(view))
+}
+
+function threadUnread(view: TellView, name: string): number {
+  const key = tellPartnerKey(name)
+  let count = 0
+  for (const row of view.messages) {
+    if (row.direction === "in" && row.id > lastReadTellId && tellPartnerKey(row.partner) === key) count++
+  }
+  return count
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
@@ -44,6 +77,10 @@ export function tellFingerprint(view: TellView): string {
     last?.message ?? "",
     view.threads.length
   ].join("|")
+}
+
+function hideStamp(s: Snapshot): string {
+  return [s.hidePetTells ? "1" : "0", s.hiddenTellSenders.join(","), String(lastReadTellId)].join("|")
 }
 
 /** Inclusive start, exclusive end, of the tell rows that belong in the painted window. */
@@ -75,34 +112,37 @@ function syncTellLog() {
   requestAnimationFrame(paint)
 }
 
-export function tellsView(s: Snapshot, redraw: () => void): HTMLElement {
-  const key = [tellFingerprint(s.tells), partner ?? "", query, direction].join("\n")
+export function tellsView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
+  const key = [tellFingerprint(s.tells), partner ?? "", query, direction, hideStamp(s)].join("\n")
   if (viewNode && key === viewKey) {
     syncTellLog()
     return viewNode
   }
   paintTellLog = null
   const wrap = el("div", "stack tells")
-  wrap.append(header(s.tells, redraw))
+  wrap.append(header(s, send, redraw))
   if (!s.tells.messages.length) {
     const card = el("section", "card")
     card.append(
       el("p", "kicker", "Tells"),
-      el("h2", "", "No tells in this log"),
+      el("h2", "", s.hiddenTellSenders.length || s.hidePetTells ? "No tells to show" : "No tells in this log"),
       el("p", "muted", "Incoming lines look like Name tells you, '…'. Outgoing lines look like You told Name, '…'. Group, guild, and say chat are left out.")
     )
     wrap.append(card)
+    wrap.append(hiddenCard(s, send))
     viewKey = key
     viewNode = wrap
     return wrap
   }
-  wrap.append(board(s.tells, redraw))
+  wrap.append(board(s.tells, send, redraw))
+  wrap.append(hiddenCard(s, send))
   viewKey = key
   viewNode = wrap
   return wrap
 }
 
-function header(view: TellView, redraw: () => void): HTMLElement {
+function header(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
+  const view = s.tells
   const card = el("section", "card")
   const top = el("div", "spread")
   const title = el("div")
@@ -115,6 +155,17 @@ function header(view: TellView, redraw: () => void): HTMLElement {
     ? `${view.messages.length} ${view.messages.length === 1 ? "tell" : "tells"} with ${view.threads.length} ${view.threads.length === 1 ? "player" : "players"}: ${incoming} in, ${outgoing} out.`
     : "Tells from the log appear here as they arrive."))
   card.append(el("p", "faint", "The log is the only source. Chronicle does not send tells, and it does not read the game window."))
+
+  const hide = document.createElement("label")
+  hide.className = "row tell-hide-pets"
+  const box = document.createElement("input")
+  box.type = "checkbox"
+  box.id = "tell-hide-pets"
+  box.checked = s.hidePetTells
+  box.addEventListener("change", () => send({ type: "set-hide-pet-tells", on: box.checked }))
+  hide.append(box, document.createTextNode(" Hide pet tells"))
+  card.append(hide)
+  card.append(el("p", "faint", "Hides classic generated pet names and standard pet replies such as Following you, Master. Turn this off to show those tells again."))
 
   const tools = el("div", "row tell-tools filters")
   tools.setAttribute("role", "group")
@@ -144,18 +195,24 @@ function header(view: TellView, redraw: () => void): HTMLElement {
   return card
 }
 
-function board(view: TellView, redraw: () => void): HTMLElement {
+function board(view: TellView, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
   const visible = filterTells(view.messages, { query, direction })
   const threads = groupTellThreads(visible)
   if (partner && !threads.some((row) => row.name.toLowerCase() === partner!.toLowerCase()) && !view.threads.some((row) => row.name.toLowerCase() === partner!.toLowerCase())) {
     partner = null
   }
   const grid = el("div", "tell-board")
-  grid.append(threadList(threads, view.messages.length, redraw), messageList(visible))
+  grid.append(threadList(view, threads, view.messages.length, send, redraw), messageList(visible))
   return grid
 }
 
-function threadList(threads: ReturnType<typeof groupTellThreads>, total: number, redraw: () => void): HTMLElement {
+function threadList(
+  view: TellView,
+  threads: ReturnType<typeof groupTellThreads>,
+  total: number,
+  send: (cmd: Command) => void,
+  redraw: () => void
+): HTMLElement {
   const card = el("section", "card tell-threads-card")
   card.append(el("p", "kicker", "Conversations"))
   const list = el("div", "tell-threads")
@@ -165,10 +222,34 @@ function threadList(threads: ReturnType<typeof groupTellThreads>, total: number,
   if (!threads.length) list.append(el("p", "muted", "No conversations match that filter."))
   for (const [index, row] of threads.entries()) {
     const preview = `${row.lastDirection === "in" ? "In" : "Out"}: ${row.preview}`
-    list.append(threadButton(row.name, row.name, row.count, preview, redraw, index, row.lastT))
+    list.append(threadRow(view, row.name, row.count, preview, send, redraw, index, row.lastT))
   }
   card.append(list)
   return card
+}
+
+function threadRow(
+  view: TellView,
+  name: string,
+  count: number,
+  preview: string,
+  send: (cmd: Command) => void,
+  redraw: () => void,
+  index: number,
+  lastT: number
+): HTMLElement {
+  const row = el("div", "tell-thread-row")
+  row.append(threadButton(name, name, count, preview, redraw, index, lastT, threadUnread(view, name)))
+  const hide = el("button", "ghost tell-hide", "Hide") as HTMLButtonElement
+  hide.type = "button"
+  hide.id = `tell-hide-${index}`
+  hide.setAttribute("aria-label", `Hide tells from ${name}`)
+  hide.addEventListener("click", (event) => {
+    event.stopPropagation()
+    send({ type: "hide-tell-sender", name })
+  })
+  row.append(hide)
+  return row
 }
 
 function threadButton(
@@ -178,7 +259,8 @@ function threadButton(
   preview: string,
   redraw: () => void,
   index = -1,
-  lastT = 0
+  lastT = 0,
+  unread = 0
 ): HTMLButtonElement {
   const button = document.createElement("button")
   button.type = "button"
@@ -188,7 +270,13 @@ function threadButton(
   button.setAttribute("aria-pressed", selected ? "true" : "false")
   button.setAttribute("role", "listitem")
   const head = el("span", "tell-thread-head")
-  head.append(el("b", "", label), el("span", "faint", `${count}`))
+  const title = el("b", "", label)
+  head.append(title, el("span", "faint", `${count}`))
+  if (unread) {
+    const badge = el("span", "tell-unread", String(unread))
+    badge.setAttribute("aria-label", `${unread} unread`)
+    head.append(badge)
+  }
   button.append(head, el("span", "tell-preview", preview))
   if (lastT) button.append(el("span", "faint", when(lastT)))
   button.addEventListener("click", () => {
@@ -196,6 +284,31 @@ function threadButton(
     redraw()
   })
   return button
+}
+
+function hiddenCard(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
+  const card = el("section", "card")
+  card.id = "tell-hidden"
+  card.append(el("p", "kicker", "Hidden conversations"))
+  if (!s.hiddenTellSenders.length) {
+    card.append(el("p", "muted", "Hide a conversation to keep a custom pet name or a noisy NPC out of this list."))
+    return card
+  }
+  const list = el("div", "tell-hidden-list")
+  list.id = "tell-hidden-list"
+  for (const [index, name] of s.hiddenTellSenders.entries()) {
+    const row = el("div", "row tell-hidden-row")
+    row.append(el("span", "", name))
+    const show = el("button", "ghost", "Unhide") as HTMLButtonElement
+    show.type = "button"
+    show.id = `tell-unhide-${index}`
+    show.setAttribute("aria-label", `Unhide tells from ${name}`)
+    show.addEventListener("click", () => send({ type: "unhide-tell-sender", name }))
+    row.append(show)
+    list.append(row)
+  }
+  card.append(list)
+  return card
 }
 
 function messageList(visible: TellMessage[]): HTMLElement {

@@ -5,7 +5,7 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
 import { resetTellUi } from "../src/renderer/tellsView"
-import type { Snapshot } from "../src/shared/view"
+import type { Command, Snapshot } from "../src/shared/view"
 import type { TellMessage } from "../src/shared/tells"
 
 const ROOT = path.join(__dirname, "..")
@@ -57,7 +57,11 @@ beforeAll(async () => {
 
   HTMLCanvasElement.prototype.getContext = () => null
   window.lorekeeper = {
-    command: async () => snapshot,
+    command: async (cmd) => {
+      snapshot = await host.command(cmd as Command)
+      publish(snapshot)
+      return snapshot
+    },
     onSnapshot: (cb) => {
       publish = cb
     }

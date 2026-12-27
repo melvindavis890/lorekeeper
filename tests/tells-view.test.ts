@@ -5,7 +5,7 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
 import { resetTellUi, tellVisibleRange } from "../src/renderer/tellsView"
-import type { Snapshot } from "../src/shared/view"
+import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
 const dir = mkdtempSync(path.join(os.tmpdir(), "chron-tells-"))
@@ -28,7 +28,11 @@ beforeAll(async () => {
 
   HTMLCanvasElement.prototype.getContext = () => null
   window.lorekeeper = {
-    command: async () => snapshot,
+    command: async (cmd) => {
+      snapshot = await host.command(cmd as Command)
+      publish(snapshot)
+      return snapshot
+    },
     onSnapshot: (cb) => {
       publish = cb
     }
@@ -139,6 +143,50 @@ describe("tells tab", () => {
     expect(byId("tell-log").textContent).not.toContain("meet at the bank")
     expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Mira"))).toBe(true)
     expect([...document.querySelectorAll(".tell-thread")].some((node) => node.textContent?.includes("Soandso"))).toBe(false)
+  })
+
+  it("shows unread incoming tells on the sidebar until Tells is opened", () => {
+    window.__showTab?.("meter")
+    resetTellUi()
+    live({ zone: "Unread Plains" })
+    const incoming = snapshot.tells.messages.filter((row) => row.direction === "in").length
+    expect(incoming).toBeGreaterThan(0)
+    expect(byId("nav-tells-unread").textContent).toBe(String(incoming))
+    window.__showTab?.("tells")
+    expect(document.getElementById("nav-tells-unread")).toBeNull()
+    window.__showTab?.("meter")
+    expect(document.getElementById("nav-tells-unread")).toBeNull()
+  })
+
+  it("hides pet tells by default and can show them again", async () => {
+    window.__showTab?.("tells")
+    expect((byId("tell-hide-pets") as HTMLInputElement).checked).toBe(true)
+    await host.command({ type: "set-hide-pet-tells", on: false })
+    snapshot = host.snapshot()
+    live()
+    expect((byId("tell-hide-pets") as HTMLInputElement).checked).toBe(false)
+    await host.command({ type: "set-hide-pet-tells", on: true })
+    snapshot = host.snapshot()
+    live()
+    expect((byId("tell-hide-pets") as HTMLInputElement).checked).toBe(true)
+  })
+
+  it("hides and unhides a conversation from the Tells window", async () => {
+    window.__showTab?.("tells")
+    expect(byId("tell-hidden").textContent).toContain("Hide a conversation")
+    const hide = [...document.querySelectorAll<HTMLButtonElement>(".tell-hide")].find((node) => node.getAttribute("aria-label") === "Hide tells from Mira")
+    hide?.click()
+    await Promise.resolve()
+    snapshot = host.snapshot()
+    live()
+    expect(byId("tell-log").textContent).not.toContain("omw")
+    expect(byId("tell-hidden-list").textContent).toContain("Mira")
+    byId("tell-unhide-0").click()
+    await Promise.resolve()
+    snapshot = host.snapshot()
+    live()
+    expect(byId("tell-log").textContent).toContain("omw")
+    expect(byId("tell-hidden").textContent).toContain("Hide a conversation")
   })
 
   it("opens Tells with __showTab and leaves Ctrl+9 on Patch Notes", () => {

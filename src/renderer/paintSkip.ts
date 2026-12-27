@@ -39,7 +39,11 @@ function chromeKey(snap: Snapshot): string {
     snap.fileLive ? "1" : "0",
     snap.logPath ?? "",
     snap.logs.map((row) => `${row.character}:${row.server}:${row.mtime}`).join(","),
-    snap.itemNote?.name ?? ""
+    snap.itemNote?.name ?? "",
+    String(snap.tells?.messages.filter((row) => row.direction === "in" && row.id > 0).length ?? 0),
+    snap.tells?.messages.length ? String(snap.tells.messages[snap.tells.messages.length - 1]?.id ?? "") : "",
+    snap.hidePetTells ? "1" : "0",
+    (snap.hiddenTellSenders ?? []).join(",")
   ].join("\u0001")
 }
 
@@ -135,7 +139,7 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
     case "patches":
       return [String(snap.patches.cards.length), snap.patches.error ?? "", snap.patches.loading ? "1" : "0"].join("\u0001")
     case "tells":
-      return tellStamp(snap.tells)
+      return [tellStamp(snap.tells), snap.hidePetTells ? "1" : "0", (snap.hiddenTellSenders ?? []).join(",")].join("|")
     case "alerts":
       return [
         String(snap.alertTick.id),

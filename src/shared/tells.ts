@@ -1,4 +1,5 @@
 import type { LogEvent } from "./parse"
+import { shouldHideTell, type TellHidePrefs } from "./petTells"
 
 /** One private tell kept from the log. */
 export interface TellMessage {
@@ -83,6 +84,13 @@ export function filterTells(messages: readonly TellMessage[], filter: TellFilter
     if (!query) return true
     return row.partner.toLowerCase().includes(query) || row.message.toLowerCase().includes(query) || row.from.toLowerCase().includes(query) || row.to.toLowerCase().includes(query)
   })
+}
+
+/** Drop hidden senders and, when asked, generic pet tells. The source list is left unchanged. */
+export function visibleTellView(view: TellView, prefs: TellHidePrefs): TellView {
+  const messages = view.messages.filter((row) => !shouldHideTell(row, prefs))
+  if (messages.length === view.messages.length) return view
+  return { messages, threads: groupTellThreads(messages) }
 }
 
 /**
