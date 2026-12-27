@@ -118,7 +118,10 @@ const PLAYERS = [
   "Jonarek",
   "Vanarek",
   "Janarek",
-  "Jonasan"
+  "Jonasan",
+  "Lebaron",
+  "Koerber",
+  "Goerner"
 ]
 
 const RESPONSES = [

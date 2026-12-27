@@ -130,7 +130,7 @@ function looksLikePlayerishPetShape(lower: string): boolean {
   if (lower === "laser") return true
   if (/^[gjklvxz][aeiou]n[aeiou]n$/.test(lower)) return true
   if (/^[gjklvxz][aeiou]nan$/.test(lower)) return true
-  if (/^(?:keenan|keener|koerner|jonason|jerabek|kanarek|jonarek|vanarek|janarek|jonasan)$/.test(lower)) return true
+  if (/^(?:keenan|keener|koerner|jonason|jerabek|kanarek|jonarek|vanarek|janarek|jonasan|lebaron|koerber|goerner)$/.test(lower)) return true
   return false
 }
 

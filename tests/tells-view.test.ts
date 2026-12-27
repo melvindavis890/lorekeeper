@@ -210,7 +210,8 @@ describe("tells tab", () => {
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
     const history: TellView = { messages: [tell(1, "Mira", 1), tell(2, "Guard", 2)], threads: [] }
-    expect(tellUnreadCount(history, false, path, false, true)).toBe(0)
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false, true)).toBe(0)
+    expect(tellUnreadCount(history, false, path, false, false)).toBe(0)
     expect(tellUnreadCount(history, false, path, false, false)).toBe(0)
 
     resetTellUi()
@@ -242,6 +243,25 @@ describe("tells tab", () => {
     }
     expect(tellUnreadCount(backfill, false, path, false, true)).toBe(1)
     expect(tellUnreadCount(backfill, false, path, false, false)).toBe(1)
+  })
+
+  it("keeps the first tell in an empty log unread across a later repaint", () => {
+    const tell = (id: number, partner: string, t = id): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`
+    })
+    const path = "eqlog_Rahh_freeport.txt"
+    resetTellUi()
+    expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
+    const first: TellView = { messages: [tell(1, "Joan")], threads: [] }
+    expect(tellUnreadCount(first, false, path, false)).toBe(1)
+    expect(tellUnreadCount(first, false, path, false)).toBe(1)
   })
 
   it("clears a conversation unread badge when the open Tells tab switches logs", () => {

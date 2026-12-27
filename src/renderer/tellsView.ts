@@ -23,6 +23,7 @@ let readFirstT = 0
 let readLastT = 0
 let readLastKey = ""
 let loadBusy = false
+let historyWasLoading = false
 let openedThreadUnread: Map<string, number> | null = null
 const rowHeights = new Map<number, number>()
 
@@ -42,6 +43,7 @@ export function resetTellUi() {
   readLastT = 0
   readLastKey = ""
   loadBusy = false
+  historyWasLoading = false
   openedThreadUnread = null
   rowHeights.clear()
 }
@@ -94,10 +96,13 @@ export function noteTellLog(logPath: string | null, view?: TellView, reading = f
   if (!readReady || activeTellLog !== logPath || reading || loadBusy) {
     markReadThrough(view, logPath)
     loadBusy = reading
+    historyWasLoading = historyLoading
     return
   }
-  if (historyLoading && !readLastKey && readCount === 0 && view.messages.length > 0) {
+  const historyJustFinished = historyWasLoading && !historyLoading
+  if (historyJustFinished && !readLastKey && readCount === 0 && view.messages.length > 0) {
     markReadThrough(view, logPath)
+    historyWasLoading = historyLoading
     return
   }
   const prepended = view.messages.length > readCount && Boolean(first && first.t < readFirstT)
@@ -105,21 +110,25 @@ export function noteTellLog(logPath: string | null, view?: TellView, reading = f
     readCount = view.messages.length
     readFirstT = first?.t ?? readFirstT
     lastReadTellId = view.messages[readIndex(view)]?.id ?? lastReadTellId
+    historyWasLoading = historyLoading
     return
   }
   if (!view.messages.length) {
     markReadThrough(view, logPath)
+    historyWasLoading = historyLoading
     return
   }
   const shrunk = view.messages.length < readCount
   const rewound = Boolean(last && last.t < readLastT)
-  const replaced = readIndex(view) < 0 && view.messages.length <= readCount
+  const replaced = Boolean(readLastKey) && readIndex(view) < 0 && view.messages.length <= readCount
   if (shrunk || rewound || replaced) {
     markReadThrough(view, logPath)
+    historyWasLoading = historyLoading
     return
   }
   readCount = view.messages.length
   if (first) readFirstT = first.t
+  historyWasLoading = historyLoading
 }
 
 function incomingAfterRead(view: TellView): TellMessage[] {
