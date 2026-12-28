@@ -136,7 +136,9 @@ const RESPONSES = [
   "Changing position, Master.",
   "Sitting down, Master.",
   "Standing up, Master.",
-  "Not casting spells, Master."
+  "Not casting spells, Master.",
+  "I am unable to wake froglok krup knight, Master.",
+  "I beg forgiveness, Master. That is not a legal target."
 ]
 
 function bookFrom(lines: string[]): TellBook {
@@ -205,6 +207,21 @@ describe("pet tell matching", () => {
     expect(looksLikePetResponse("I am temporarily Away From Keyboard.")).toBe(false)
     expect(looksLikePetResponse("meet me at the bank, Master.")).toBe(false)
     expect(looksLikePetResponse("Following you")).toBe(false)
+    expect(looksLikePetResponse("I am unable to wake froglok jin shaman, Master.")).toBe(true)
+  })
+
+  it("hides short confirmed pets and their replies without hiding real players", () => {
+    const prefs = { hidePetTells: true, hiddenTellSenders: [] as string[], knownPets: ["Labn", "Lobekn", "Vonober"] }
+    expect(looksLikeGeneratedPetName("Labn")).toBe(false)
+    expect(looksLikeGeneratedPetName("Lobekn")).toBe(false)
+    expect(looksLikeGeneratedPetName("Vonober")).toBe(true)
+    expect(shouldHideTell({ partner: "Labn", from: "Labn", direction: "in", message: "I am unable to wake froglok krup knight, Master." }, prefs)).toBe(true)
+    expect(shouldHideTell({ partner: "Lobekn", from: "Lobekn", direction: "in", message: "I am unable to wake a rat, Master." }, prefs)).toBe(true)
+    expect(shouldHideTell({ partner: "Labn", from: "Labn", direction: "in", message: "hello" }, prefs)).toBe(true)
+    expect(shouldHideTell({ partner: "Joan", from: "Joan", direction: "in", message: "rez please?" }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Vectron", from: "Vectron", direction: "in", message: "inc" }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Rahh", from: "Rahh", direction: "in", message: "ready" }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Labn", from: "Labn", direction: "in", message: "hello" }, { ...prefs, hidePetTells: false })).toBe(false)
   })
 
   it("hides a tell when the sender is a pet or the line is a pet reply", () => {
@@ -334,5 +351,41 @@ describe("tell hide settings", () => {
     expect(host.snapshot().alertTick.plays[0]?.speech).toBe("Tell from Mira. omw")
     host.close()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("hides short confirmed pet tells after /pet leader without hiding player chat", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "chron-short-pets-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const userData = path.join(dir, "user")
+    mkdirSync(userData)
+    const lines = [
+      stamp("You have entered The Ruins of Sebilis.", "18:00:00"),
+      stamp("Labn says, 'My leader is Rahh.'", "18:00:01"),
+      stamp("Lobekn says, 'My leader is Rahh.'", "18:00:02"),
+      stamp("Vonober says, 'My leader is Rahh.'", "18:00:03"),
+      stamp("Labn tells you, 'I am unable to wake froglok krup knight, Master.'", "18:00:04"),
+      stamp("Lobekn tells you, 'I am unable to wake froglok jin shaman, Master.'", "18:00:05"),
+      stamp("Vonober tells you, 'Attacking froglok krup knight Master.'", "18:00:06"),
+      stamp("Joan tells you, 'rez please?'", "18:00:07"),
+      stamp("Vectron tells you, 'inc'", "18:00:08")
+    ]
+    writeFileSync(log, `${lines.join("\n")}\n`)
+    const host = new Host({ userData, dataDir: path.join(ROOT, "data"), logPath: log, network: false })
+    await host.start()
+    await host.whenIdle()
+    expect(host.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
+    const crlfDir = mkdtempSync(path.join(os.tmpdir(), "chron-short-pets-crlf-"))
+    const crlfLog = path.join(crlfDir, "eqlog_Rahh_freeport.txt")
+    const crlfUser = path.join(crlfDir, "user")
+    mkdirSync(crlfUser)
+    writeFileSync(crlfLog, `${lines.join("\r\n")}\r\n`)
+    const crlfHost = new Host({ userData: crlfUser, dataDir: path.join(ROOT, "data"), logPath: crlfLog, network: false })
+    await crlfHost.start()
+    await crlfHost.whenIdle()
+    expect(crlfHost.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
+    host.close()
+    crlfHost.close()
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(crlfDir, { recursive: true, force: true })
   })
 })

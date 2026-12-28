@@ -150,6 +150,40 @@ describe("every player's pets", () => {
     expect(session.detail(1).damage).toBe(13)
   })
 
+  it("rolls the SK/Necro/Shaman trio into your damage and Show pets without stale charms or other players", () => {
+    const session = play([
+      stamp("froglok jin shaman has been charmed.", "11:00:00"),
+      stamp("froglok jin shaman slashes a rat for 12 points of damage.", "11:00:01"),
+      stamp("You have entered East Commonlands.", "11:10:00"),
+      stamp("Welcome to EverQuest Legends!", "12:00:00"),
+      stamp("Labn says, 'My leader is Rahh.'", "12:00:01"),
+      stamp("Lobekn says, 'My leader is Rahh.'", "12:00:02"),
+      stamp("Vonober says, 'My leader is Rahh.'", "12:00:03"),
+      stamp("Labn told you, 'Attacking froglok krup knight Master.'", "12:00:04"),
+      stamp("You slash froglok krup knight for 100 points of damage.", "12:00:05"),
+      stamp("Labn slashes froglok krup knight for 40 points of damage.", "12:00:06"),
+      stamp("Lobekn slashes froglok krup knight for 30 points of damage.", "12:00:07"),
+      stamp("Vonober slashes froglok krup knight for 20 points of damage.", "12:00:08"),
+      stamp("Vectron slashes froglok krup knight for 500 points of damage.", "12:00:09"),
+      stamp("froglok jin shaman slashes YOU for 9 points of damage.", "12:00:10")
+    ])
+    const detail = session.detail("session")
+    const fight = session.detail(session.fightSummaries().at(-1)!.id)
+    const you = detail.actors.find((row) => row.you)
+    expect(detail.damage).toBe(12 + 100 + 40 + 30 + 20)
+    expect(you).toMatchObject({ role: "player", damage: 202 })
+    expect(you?.pets.map((pet) => pet.name).sort()).toEqual(["Labn", "Lobekn", "Vonober"])
+    expect(you?.pets.find((pet) => pet.name === "Labn")?.damage).toBe(40)
+    expect(you?.pets.find((pet) => pet.name === "Lobekn")?.damage).toBe(30)
+    expect(you?.pets.find((pet) => pet.name === "Vonober")?.damage).toBe(20)
+    expect(you?.pets.some((pet) => /froglok/i.test(pet.name))).toBe(false)
+    expect(detail.actors.find((row) => row.name === "Vectron")).toMatchObject({ role: "player", damage: 500 })
+    expect(fight.damage).toBe(190)
+    expect(fight.actors.find((row) => row.you)?.pets.map((pet) => pet.name).sort()).toEqual(["Labn", "Lobekn", "Vonober"])
+    expect(fight.targets.map((target) => target.name)).toEqual(["froglok krup knight"])
+    expect(session.fightSummaries().at(-1)?.dps).toBeGreaterThan(0)
+  })
+
   it("folds your warder whether the log uses an apostrophe or a backtick", () => {
     const session = play([
       stamp("You slash a rat for 4 points of damage.", "12:00:01"),

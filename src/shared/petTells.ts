@@ -69,12 +69,17 @@ const PET_RESPONSE = [
   /^not casting spells,?\s*master\.+$/i,
   /^now holding,?\s*master\.+$/i,
   /^no longer holding,?\s*master\.+$/i,
-  /^casting\b.+,?\s*master\.+$/i
+  /^casting\b.+,?\s*master\.+$/i,
+  /^i am unable to wake\b.+,?\s*master\.+$/i,
+  /^i beg forgiveness,?\s*master\.+.+$/i,
+  /^that is not a legal target\.?$/i
 ]
 
 export interface TellHidePrefs {
   hidePetTells: boolean
   hiddenTellSenders: readonly string[]
+  /** Lowercased names confirmed as pets by /pet leader, attack tells, or ownership. */
+  knownPets?: readonly string[]
 }
 
 /** Case-insensitive hidden-sender list. Empty names are dropped. */
@@ -167,7 +172,20 @@ export function looksLikePetResponse(message: string): boolean {
   return PET_RESPONSE.some((pattern) => pattern.test(text))
 }
 
-export function isPetTell(row: { partner: string; from: string; direction: "in" | "out"; message: string }): boolean {
+export function knownPetSet(names: readonly string[] | undefined): Set<string> {
+  return new Set((names || []).map((name) => senderKey(name)).filter(Boolean))
+}
+
+export function isKnownPetName(name: string, known: ReadonlySet<string>): boolean {
+  const key = senderKey(name)
+  return Boolean(key && known.has(key))
+}
+
+export function isPetTell(
+  row: { partner: string; from: string; direction: "in" | "out"; message: string },
+  knownPets: ReadonlySet<string> = new Set()
+): boolean {
+  if (isKnownPetName(row.partner, knownPets) || isKnownPetName(row.from, knownPets)) return true
   if (looksLikePetName(row.partner) || looksLikePetName(row.from)) return true
   return row.direction === "in" && looksLikePetResponse(row.message)
 }
@@ -184,7 +202,7 @@ export function shouldHideTell(
   hidden = hiddenTellSenderSet(prefs.hiddenTellSenders)
 ): boolean {
   if (isHiddenTellSender(row.partner, hidden) || isHiddenTellSender(row.from, hidden)) return true
-  return prefs.hidePetTells && isPetTell(row)
+  return prefs.hidePetTells && isPetTell(row, knownPetSet(prefs.knownPets))
 }
 
 /** Incoming tell wording used by alerts when a parsed event is missing. */

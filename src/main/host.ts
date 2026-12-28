@@ -474,11 +474,15 @@ export class Host {
   }
 
   get tellsRevision(): string {
-    return `${this.logGeneration}:${this.tells.revision}:${this.settings.hidePetTells ? 1 : 0}:${this.settings.hiddenTellSenders.map((name) => tellPartnerKey(name)).join(",")}`
+    return `${this.logGeneration}:${this.tells.revision}:${this.session.petRevision}:${this.settings.hidePetTells ? 1 : 0}:${this.settings.hiddenTellSenders.map((name) => tellPartnerKey(name)).join(",")}`
   }
 
   private tellHidePrefs() {
-    return { hidePetTells: this.settings.hidePetTells, hiddenTellSenders: this.settings.hiddenTellSenders }
+    return {
+      hidePetTells: this.settings.hidePetTells,
+      hiddenTellSenders: this.settings.hiddenTellSenders,
+      knownPets: this.session.yourPetTellNames()
+    }
   }
 
   private visibleTells() {

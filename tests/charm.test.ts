@@ -52,11 +52,14 @@ describe("charmed pets", () => {
     ])
     stop()
     const detail = session.detail("session")
+    const fight = session.detail(1)
     const you = detail.actors.find((actor) => actor.you)
     expect(detail.damage).toBe(165)
-    expect(you?.pets.map((pet) => pet.name)).toEqual(["a goblin"])
-    expect(you?.pets[0]?.damage).toBe(40)
-    expect(detail.targets.map((target) => target.name)).toEqual(["a rat"])
+    expect(you?.damage).toBe(165)
+    expect(you?.pets.map((pet) => pet.name)).toEqual([])
+    expect(fight.actors.find((actor) => actor.you)?.pets.map((pet) => pet.name)).toEqual(["a goblin"])
+    expect(fight.actors.find((actor) => actor.you)?.pets[0]?.damage).toBe(40)
+    expect(detail.targets.map((target) => target.name).sort()).toEqual(["a goblin", "a rat"])
     expect(session.charmBreaks.map((row) => row.name)).toEqual(["a goblin"])
     expect(breaks).toEqual(["a goblin"])
   })
@@ -78,5 +81,41 @@ describe("charmed pets", () => {
     expect(session.detail("zone").damage).toBe(0)
     expect(session.charmBreaks).toHaveLength(1)
     expect(session.charmBreaks[0]?.raw).toContain("Your charm spell has worn off.")
+  })
+
+  it("does not keep old charmed names as pets or skip them as targets after zone, login, or death", () => {
+    const session = play([
+      stamp("You have entered The Ruins of Sebilis.", "12:00:00"),
+      stamp("froglok jin shaman has been charmed.", "12:00:01"),
+      stamp("froglok dar knight has been charmed.", "12:00:02"),
+      stamp("froglok krup knight has been charmed.", "12:00:03"),
+      stamp("froglok jin shaman slashes a froglok krup knight for 40 points of damage.", "12:00:04"),
+      stamp("You have entered East Commonlands.", "12:10:00"),
+      stamp("Welcome to EverQuest Legends!", "18:00:00"),
+      stamp("You have entered The Ruins of Sebilis.", "18:00:10"),
+      stamp("You slash froglok jin shaman for 100 points of damage.", "18:00:11"),
+      stamp("froglok jin shaman slashes YOU for 20 points of damage.", "18:00:12"),
+      stamp("You have slain froglok jin shaman!", "18:00:20"),
+      stamp("You have been slain by a froglok dar knight!", "18:00:40"),
+      stamp("You slash froglok dar knight for 80 points of damage.", "18:00:50"),
+      stamp("You have slain froglok dar knight!", "18:00:55"),
+      stamp("You slash froglok krup knight for 70 points of damage.", "18:01:10")
+    ])
+    const sessionDetail = session.detail("session")
+    const you = sessionDetail.actors.find((actor) => actor.you)
+    expect(you?.pets.map((pet) => pet.name) ?? []).toEqual([])
+    expect(sessionDetail.targets.map((target) => target.name)).toEqual(expect.arrayContaining([
+      "froglok jin shaman",
+      "froglok dar knight",
+      "froglok krup knight"
+    ]))
+    const later = session.fightSummaries().filter((fight) => fight.damage >= 70)
+    expect(later.map((fight) => fight.label)).toEqual([
+      "froglok jin shaman",
+      "froglok dar knight",
+      "froglok krup knight"
+    ])
+    expect(session.detail(later[0].id).targets.map((target) => target.name)).toEqual(["froglok jin shaman"])
+    expect(session.detail("session").damage).toBe(40 + 100 + 80 + 70)
   })
 })
