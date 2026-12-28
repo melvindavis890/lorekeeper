@@ -146,6 +146,7 @@ const MISS = /^(.+?) tries to ([a-z]+) (.+?), but (.+?) (dodges|parries|ripostes
 const MISS_YOU = /^(.+?) tries to ([a-z]+) YOU, but YOU (dodge|parry|riposte|block|miss)!$/
 const MISS_SELF = /^You try to ([a-z]+) (.+?), but (.+)$/
 const DEATH_YOU = /^You have slain (.+)!$/
+const DEATH_SELF = /^You have been slain(?: by (.+?))?[.!]*$/i
 const DEATH = /^(.+) has been slain by (.+)!$/
 const ZONE = /^You have entered (.+)\.$/
 const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
@@ -377,6 +378,8 @@ export function parseLine(line: string): LogEvent | null {
 
   const deathYou = DEATH_YOU.exec(body)
   if (deathYou) return { ...base, kind: "death", victim: deathYou[1], killer: "You" }
+  const deathSelf = DEATH_SELF.exec(body)
+  if (deathSelf) return { ...base, kind: "death", victim: "You", killer: (deathSelf[1] || "").trim() }
   const death = DEATH.exec(body)
   if (death) return { ...base, kind: "death", victim: death[1], killer: death[2] }
 

@@ -69,12 +69,22 @@ const PET_RESPONSE = [
   /^not casting spells,?\s*master\.+$/i,
   /^now holding,?\s*master\.+$/i,
   /^no longer holding,?\s*master\.+$/i,
-  /^casting\b.+,?\s*master\.+$/i
+  /^casting\b.+,?\s*master\.+$/i,
+  /^i am unable to wake\b.+,?\s*master\.+$/i,
+  /^i beg forgiveness,?\s*master\.?\s*that is not a legal target\.?$/i
+]
+
+/** Lines a player could also say. Hide them only from a known or generated pet name. */
+const PET_REPLY_AMBIGUOUS = [
+  /^i beg forgiveness,?\s*master\.?$/i,
+  /^that is not a legal target\.?$/i
 ]
 
 export interface TellHidePrefs {
   hidePetTells: boolean
   hiddenTellSenders: readonly string[]
+  /** Lowercased names confirmed as pets by /pet leader, attack tells, or ownership. */
+  knownPets?: readonly string[]
 }
 
 /** Case-insensitive hidden-sender list. Empty names are dropped. */
@@ -167,9 +177,29 @@ export function looksLikePetResponse(message: string): boolean {
   return PET_RESPONSE.some((pattern) => pattern.test(text))
 }
 
-export function isPetTell(row: { partner: string; from: string; direction: "in" | "out"; message: string }): boolean {
+export function looksLikeAmbiguousPetReply(message: string): boolean {
+  const text = message.trim()
+  if (!text) return false
+  return PET_REPLY_AMBIGUOUS.some((pattern) => pattern.test(text))
+}
+
+export function knownPetSet(names: readonly string[] | undefined): Set<string> {
+  return new Set((names || []).map((name) => senderKey(name)).filter(Boolean))
+}
+
+export function isKnownPetName(name: string, known: ReadonlySet<string>): boolean {
+  const key = senderKey(name)
+  return Boolean(key && known.has(key))
+}
+
+export function isPetTell(
+  row: { partner: string; from: string; direction: "in" | "out"; message: string },
+  knownPets: ReadonlySet<string> = new Set()
+): boolean {
+  if (isKnownPetName(row.partner, knownPets) || isKnownPetName(row.from, knownPets)) return true
   if (looksLikePetName(row.partner) || looksLikePetName(row.from)) return true
-  return row.direction === "in" && looksLikePetResponse(row.message)
+  if (row.direction !== "in") return false
+  return looksLikePetResponse(row.message)
 }
 
 export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): boolean {
@@ -181,10 +211,11 @@ export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): b
 export function shouldHideTell(
   row: { partner: string; from: string; direction: "in" | "out"; message: string },
   prefs: TellHidePrefs,
-  hidden = hiddenTellSenderSet(prefs.hiddenTellSenders)
+  hidden = hiddenTellSenderSet(prefs.hiddenTellSenders),
+  knownPets = knownPetSet(prefs.knownPets)
 ): boolean {
   if (isHiddenTellSender(row.partner, hidden) || isHiddenTellSender(row.from, hidden)) return true
-  return prefs.hidePetTells && isPetTell(row)
+  return prefs.hidePetTells && isPetTell(row, knownPets)
 }
 
 /** Incoming tell wording used by alerts when a parsed event is missing. */

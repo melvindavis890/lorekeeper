@@ -46,6 +46,10 @@ export interface HistorySlice {
   playSessionStart: number
   /** How the first play session in this pass began. */
   playOpenedBy: "start" | "login"
+  /** Pet ownership learned in this pass, so Tells can hide short names after older history merges. */
+  petOwners?: [string, string][]
+  pets?: string[]
+  toldYours?: string[]
 }
 
 /** A one-level death ding is not Reincarnation. A reset to 1–2, or a drop of 5+, is. */
@@ -122,6 +126,8 @@ export interface ActorRow {
   role: ActorRole
   abilities: AbilityRow[]
   pets: PetSlice[]
+  /** True when this row is damage dealt while the NPC was charmed. */
+  charm?: boolean
 }
 
 /** A fight that dealt or took something, including a one-second hit. */
@@ -303,6 +309,8 @@ interface Actor {
   pet: boolean
   /** Hit a mob or healed someone. Used only to tell a player name from a mob. */
   sided: boolean
+  /** Damage recorded while this NPC was charmed. Kept off later fights against the same name. */
+  charm: boolean
   abilities: Map<string, Bucket>
 }
 
@@ -418,8 +426,8 @@ export class Session {
   private links: BuffProcIndex
   /** NPCs currently charmed. Damage they deal counts for the owner. */
   private charmed = new Set<string>()
-  /** Charmed at least once. Never an enemy target after that, including after the break. */
-  private charmedEver = new Set<string>()
+  /** Bumps when a pet is claimed or released, so tell hiding can refresh without scanning combat. */
+  petRevision = 0
 
   private session = new Tally()
   private zoneTally = new Tally()
@@ -531,7 +539,10 @@ export class Session {
       lastEventT: this.lastEventT,
       playSessionId: this.playId,
       playSessionStart: this.playStart,
-      playOpenedBy: this.openedBy
+      playOpenedBy: this.openedBy,
+      petOwners: [...this.petOwners.entries()],
+      pets: [...this.pets],
+      toldYours: [...this.toldYours]
     }
   }
 
@@ -572,6 +583,32 @@ export class Session {
     }
     if (slice.levelMarks?.length) this.levelMarks = [...slice.levelMarks, ...this.levelMarks]
     if (slice.aaMarks?.length) this.aaMarks = [...slice.aaMarks, ...this.aaMarks]
+    this.absorbPetNames(slice)
+  }
+
+  /** Older history can be the only place a short pet announced itself. Newer ownership wins. */
+  private absorbPetNames(slice: HistorySlice) {
+    let changed = false
+    for (const [name, owner] of slice.petOwners || []) {
+      if (!name || this.petOwners.has(name)) continue
+      this.petOwners.set(name, owner)
+      changed = true
+    }
+    const claimedByOther = (name: string) => {
+      const owner = this.petOwners.get(name)
+      return Boolean(owner && owner !== "You")
+    }
+    for (const name of slice.pets || []) {
+      if (!name || this.pets.has(name) || claimedByOther(name)) continue
+      this.pets.add(name)
+      changed = true
+    }
+    for (const name of slice.toldYours || []) {
+      if (!name || this.toldYours.has(name) || claimedByOther(name)) continue
+      this.toldYours.add(name)
+      changed = true
+    }
+    if (changed) this.petRevision += 1
   }
 
   /**
@@ -693,6 +730,8 @@ export class Session {
       this.playId = this.nextPlayId++
       this.playStart = t
       if (login) this.loginSessions.add(this.playId)
+      this.closeFight()
+      this.dropCharms()
     }
     if (t >= this.lastEventT) this.lastEventT = t
   }
@@ -748,6 +787,8 @@ export class Session {
     this.expirePendingExaltations(ev.t)
     if (ev.kind === "login") {
       this.expirePendingExaltations(ev.t, true)
+      this.closeFight()
+      this.dropCharms()
       return
     }
     if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove" || ev.kind === "crawl-complete") {
@@ -756,7 +797,7 @@ export class Session {
     if (ev.kind === "zone") {
       this.expirePendingExaltations(ev.t, true)
       this.closeFight()
-      this.dropCharmsOnZone()
+      this.dropCharms()
       this.zone = ev.zone
       if (!this.compact) this.zoneTally = new Tally()
       this.noteZone(ev.t, ev.zone)
@@ -881,6 +922,12 @@ export class Session {
       if (this.creditsKill(ev.killer)) {
         this.session.kills++
         if (fight) fight.kills++
+      }
+      if (this.isYou(ev.victim) || this.isYouTarget(ev.victim)) {
+        this.closeFight()
+        this.dropCharms()
+      } else if (this.charmed.has(k)) {
+        this.charmed.delete(k)
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
         this.pendingXp = null
@@ -1054,7 +1101,7 @@ export class Session {
         this.recordDamage(this.fight, row.ev, true)
         row.inFight = true
       } else if (row.ev.kind === "heal" && keyOf(row.ev.source) === k) {
-        if (this.fight) this.recordHeal(this.fight, row.ev, true)
+        if (this.fight) this.recordHeal(this.fight, row.ev, true, false)
         row.inFight = true
       }
     }
@@ -1128,7 +1175,9 @@ export class Session {
   private rememberPetOwner(name: string, owner: string) {
     const canon = !owner || this.isYou(owner) ? "You" : owner.trim()
     if (!canon || (canon !== "You" && this.isBlockedOwner(canon))) return
-    this.petOwners.set(keyOf(name), canon)
+    const key = keyOf(name)
+    if (this.petOwners.get(key) !== canon) this.petRevision += 1
+    this.petOwners.set(key, canon)
     this.notePlayer(canon)
     this.ownerKeys.add(keyOf(canon))
   }
@@ -1137,11 +1186,20 @@ export class Session {
   private forgetYourPet(name: string) {
     const k = keyOf(name)
     if (this.toldYours.has(k)) return
-    this.pets.delete(k)
+    if (this.pets.delete(k) || this.petOwners.get(k) === "You") this.petRevision += 1
     for (const tally of [this.session, this.zoneTally, this.fight]) {
       const actor = tally?.actors.get(k)
       if (actor) actor.pet = false
     }
+  }
+
+  /** Lowercased names of pets currently claimed as yours, for tell hiding. */
+  yourPetTellNames(): string[] {
+    const names = new Set<string>()
+    for (const [name, owner] of this.petOwners) if (owner === "You") names.add(name)
+    for (const name of this.pets) names.add(name)
+    for (const name of this.toldYours) names.add(name)
+    return [...names]
   }
 
   private notePlayer(name: string, confirmed = true) {
@@ -1238,7 +1296,6 @@ export class Session {
     const k = keyOf(name)
     if (!k || this.isYou(name)) return
     this.charmed.add(k)
-    this.charmedEver.add(k)
     this.forgetTarget(name)
     const fight = this.compact ? null : this.ensureFight(t, null, true)
     fight?.touch(t)
@@ -1249,9 +1306,7 @@ export class Session {
     if (name) {
       const k = keyOf(name)
       this.charmed.delete(k)
-      this.charmedEver.add(k)
     } else {
-      for (const k of this.charmed) this.charmedEver.add(k)
       this.charmed.clear()
     }
     const row = { t, name, raw: fullLine({ stamp, raw }) }
@@ -1261,9 +1316,8 @@ export class Session {
     this.noteCharmLine(t, raw, stamp)
   }
 
-  /** A zone line is not a logged charm break. Active charms stop; they stay ineligible as targets. */
-  private dropCharmsOnZone() {
-    for (const k of this.charmed) this.charmedEver.add(k)
+  /** Zone, login, death, and a long gap end charms. The same names can be enemy targets again. */
+  private dropCharms() {
     this.charmed.clear()
   }
 
@@ -1321,9 +1375,11 @@ export class Session {
 
   private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
     if (this.fight && t - this.fight.end > QUIET_MS) this.closeFight()
-    if (this.fight && fromFriendly && target && this.allDead(this.fight) && !this.fight.targets.has(keyOf(target))) {
-      this.closeFight()
-    }
+    // Once every engaged target is dead, the next swing starts a new fight, even against the same name.
+    // The log has no mob ids, so two copies of one name share a row. If both are pulled together,
+    // the fight splits when the first copy dies. A split fight is a smaller error than a merged one,
+    // which stretches duration and drops DPS.
+    if (this.fight && fromFriendly && this.allDead(this.fight)) this.closeFight()
     if (!fromFriendly) {
       if (this.fight && target && this.fight.targets.has(keyOf(target))) return this.fight
       return null
@@ -1348,9 +1404,10 @@ export class Session {
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
     let row = map.get(key)
     if (!row) {
-      row = { name, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, pet, sided: false, abilities: new Map() }
+      row = { name, damage: 0, healing: 0, hits: 0, crits: 0, misses: 0, pet, sided: false, charm: key.startsWith("charm:"), abilities: new Map() }
       map.set(key, row)
     } else if (pet) row.pet = true
+    if (key.startsWith("charm:")) row.charm = true
     return row
   }
 
@@ -1428,20 +1485,20 @@ export class Session {
       ab.shield += ev.amount
       tally.shield += ev.amount
     }
+    if (friendly && !this.charmed.has(keyOf(ev.target))) {
+      const tk = keyOf(ev.target)
+      let target = tally.targets.get(tk)
+      if (!target) {
+        target = { name: ev.target, playerDamage: 0, dead: false }
+        tally.targets.set(tk, target)
+      }
+      target.playerDamage += ev.amount
+    }
     if (friendly && !this.compact) {
       const sec = Math.floor(ev.t / 1000)
       tally.timeline.set(sec, (tally.timeline.get(sec) || 0) + ev.amount)
       if (tally !== this.session) {
         this.pushMark(tally, { t: ev.t, lane: ev.ability, pet, kind: "hit", amount: ev.amount, raw: fullLine(ev) })
-      }
-      if (!this.charmedEver.has(keyOf(ev.target))) {
-        const tk = keyOf(ev.target)
-        let target = tally.targets.get(tk)
-        if (!target) {
-          target = { name: ev.target, playerDamage: 0, dead: false }
-          tally.targets.set(tk, target)
-        }
-        target.playerDamage += ev.amount
       }
     }
   }
@@ -1463,11 +1520,11 @@ export class Session {
   private addHeal(ev: Extract<LogEvent, { kind: "heal" }>) {
     this.observeName(ev.source)
     const friendly = this.friendly(ev.source)
-    const open = this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
+    const open = this.fight && !this.allDead(this.fight) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
     const fight = open && (friendly || this.trackAlongside(ev.source)) ? open : null
     this.recordHeal(this.session, ev, friendly)
     if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
-    if (fight) this.recordHeal(fight, ev, friendly)
+    if (fight) this.recordHeal(fight, ev, friendly, false)
     if (friendly && ev.ability !== "Heal") this.considerProcHeal(ev, fight)
     this.noteRecent(ev.t, ev, Boolean(fight))
     if (!this.compact) {
@@ -1478,7 +1535,7 @@ export class Session {
     }
   }
 
-  private recordHeal(tally: Tally | null, ev: Extract<LogEvent, { kind: "heal" }>, _friendly: boolean) {
+  private recordHeal(tally: Tally | null, ev: Extract<LogEvent, { kind: "heal" }>, _friendly: boolean, touchClock = true) {
     if (!tally) return
     if (this.compact && tally === this.session) {
       tally.touch(ev.t)
@@ -1486,7 +1543,8 @@ export class Session {
       this.extraHealing += ev.amount
       return
     }
-    tally.touch(ev.t)
+    // HoT and regen ticks must not stretch fight duration or DPS.
+    if (touchClock) tally.touch(ev.t)
     tally.overheal += ev.overheal
     const actor = this.actor(tally.actors, ev.source, this.isPetName(ev.source), this.sourceKey(ev.source))
     this.markHealer(actor, ev.source)
@@ -1509,6 +1567,7 @@ export class Session {
     }
     const friendly = this.friendly(ev.source)
     const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
+    // Enemy misses do not start a fight. A landed hit or a swing from your side does.
     const fight = this.ensureFight(ev.t, ev.target, friendly)
     this.session.touch(ev.t)
     fight?.touch(ev.t)
@@ -1928,7 +1987,7 @@ export class Session {
     const healing = this.playerHealing(tally)
     const duration = Math.max(1000, (tally.end || tally.start) - (tally.start || tally.end))
     const minutes = duration / 60000
-    const actors = this.presentActors(tally)
+    const actors = this.presentActors(tally, scope)
     const you = actors.find((a) => a.you)
     const abilities = you ? you.abilities : []
     const procs = [...tally.procs.values()].map((p) => ({
@@ -2013,7 +2072,7 @@ export class Session {
     return { spellLands, spellResists, spells }
   }
 
-  private presentActors(tally: Tally): ActorRow[] {
+  private presentActors(tally: Tally, scope: "fight" | "session" | "zone"): ActorRow[] {
     const rows = [...tally.actors.values()].map((a) => this.actorRow(a))
     const petsByOwner = new Map<string, { owner: string; pets: ActorRow[] }>()
     const rest: ActorRow[] = []
@@ -2032,7 +2091,7 @@ export class Session {
     for (const row of rest) byKey.set(row.you ? "you" : keyOf(row.name), row)
     for (const group of petsByOwner.values()) {
       const ownerKey = group.owner === "You" ? "you" : keyOf(group.owner)
-      byKey.set(ownerKey, this.mergeOwner(byKey.get(ownerKey), group.pets, group.owner))
+      byKey.set(ownerKey, this.mergeOwner(byKey.get(ownerKey), group.pets, group.owner, scope))
     }
     const byDamage = (a: ActorRow, b: ActorRow) => b.damage - a.damage || b.healing - a.healing
     const sorted = [...byKey.values()].sort(byDamage)
@@ -2053,11 +2112,11 @@ export class Session {
     const poss = this.playerPossessive(row.name)
     if (poss) return this.canonicalOwner(poss.owner)
     if (this.pets.has(keyOf(row.name)) || this.warderRe.test(row.name)) return "You"
-    if (row.pet && (this.charmed.has(keyOf(row.name)) || this.charmedEver.has(keyOf(row.name)))) return "You"
+    if (row.charm || (row.pet && this.charmed.has(keyOf(row.name)))) return "You"
     return null
   }
 
-  private mergeOwner(existing: ActorRow | undefined, pets: ActorRow[], owner: string): ActorRow {
+  private mergeOwner(existing: ActorRow | undefined, pets: ActorRow[], owner: string, scope: "fight" | "session" | "zone"): ActorRow {
     const you = owner === "You"
     const base: ActorRow = existing
       ? { ...existing, you: existing.you || you, pet: false, role: "player", pets: [] }
@@ -2082,6 +2141,7 @@ export class Session {
       base.misses += pet.misses
     }
     base.pets = pets
+      .filter((pet) => this.listPet(pet, scope))
       .map((pet) => ({
         name: pet.name,
         damage: pet.damage,
@@ -2093,11 +2153,18 @@ export class Session {
     return base
   }
 
+  /** Fight Show pets keeps charm rows. Session and Zone overall list only charms that are still up. */
+  private listPet(pet: ActorRow, scope: "fight" | "session" | "zone"): boolean {
+    if (!pet.charm) return true
+    if (scope === "fight") return true
+    return this.charmed.has(keyOf(pet.name))
+  }
+
   private actorRow(a: Actor): ActorRow {
     const you = this.isYou(a.name)
     const key = keyOf(a.name)
     const owned = this.petOwners.get(key)
-    const pet = !you && (a.pet || this.pets.has(key) || this.toldYours.has(key) || Boolean(owned && (owned === "You" || !this.isBlockedOwner(owned))) || this.playerPossessive(a.name) !== null || this.warderRe.test(a.name))
+    const pet = !you && (a.charm || a.pet || this.pets.has(key) || this.toldYours.has(key) || Boolean(owned && (owned === "You" || !this.isBlockedOwner(owned))) || this.playerPossessive(a.name) !== null || this.warderRe.test(a.name))
     return {
       name: a.name,
       damage: a.damage,
@@ -2109,6 +2176,7 @@ export class Session {
       you,
       role: this.roleFor(a, you, pet),
       pets: [],
+      charm: a.charm || undefined,
       abilities: [...a.abilities.entries()]
         .map(([name, b]) => ({ name, ...b }))
         .sort((x, y) => y.damage + y.healing - (x.damage + x.healing) || y.resists + y.misses - (x.resists + x.misses))
@@ -2214,6 +2282,7 @@ function joinActors(into: Map<string, Actor>, from: Map<string, Actor>) {
     actor.misses += row.misses
     actor.pet ||= row.pet
     actor.sided ||= row.sided
+    actor.charm ||= row.charm
     for (const [name, add] of row.abilities) {
       const have = actor.abilities.get(name)
       if (!have) {
