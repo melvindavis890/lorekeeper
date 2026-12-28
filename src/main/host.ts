@@ -1681,7 +1681,7 @@ export class Host {
               aborted = true
               break
             }
-            this.ingestLine(line, alerting)
+            this.ingestLine(line, alerting, !reset)
             count++
             if (count % 5000 === 0) {
               this.progress = Math.round((pos / end) * 100)
@@ -1865,12 +1865,12 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private ingestLine(line: string, alert = false) {
+  private ingestLine(line: string, alert = false, live = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
     this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
-    this.tells.note(ev)
+    this.tells.note(ev, live)
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT

@@ -15,15 +15,8 @@ let direction: Direction = "all"
 let viewNode: HTMLElement | null = null
 let viewKey = ""
 let paintTellLog: (() => void) | null = null
-let lastReadTellId = 0
 let activeTellLog: string | null = null
-let readReady = false
-let readCount = 0
-let readFirstT = 0
-let readLastT = 0
-let readLastKey = ""
-let loadBusy = false
-let historyWasLoading = false
+let readLiveKeys = new Set<string>()
 let openedThreadUnread: Map<string, number> | null = null
 const rowHeights = new Map<number, number>()
 
@@ -35,15 +28,8 @@ export function resetTellUi() {
   viewNode = null
   viewKey = ""
   paintTellLog = null
-  lastReadTellId = 0
   activeTellLog = null
-  readReady = false
-  readCount = 0
-  readFirstT = 0
-  readLastT = 0
-  readLastKey = ""
-  loadBusy = false
-  historyWasLoading = false
+  readLiveKeys = new Set()
   openedThreadUnread = null
   rowHeights.clear()
 }
@@ -52,103 +38,38 @@ function tellKey(row: TellMessage): string {
   return `${row.t}|${row.stamp}|${row.direction}|${row.partner}|${row.message}`
 }
 
-function lastTell(view: TellView): TellMessage | undefined {
-  return view.messages[view.messages.length - 1]
+function liveIncoming(view: TellView): TellMessage[] {
+  return view.messages.filter((row) => row.live && row.direction === "in")
 }
 
-function markReadThrough(view: TellView, logPath: string | null) {
-  const last = lastTell(view)
-  activeTellLog = logPath
-  readReady = true
-  readCount = view.messages.length
-  readFirstT = view.messages[0]?.t ?? 0
-  readLastT = last?.t ?? 0
-  readLastKey = last ? tellKey(last) : ""
-  lastReadTellId = last?.id ?? 0
-}
-
-function readIndex(view: TellView): number {
-  if (!readLastKey) return view.messages.length ? -1 : 0
-  for (let i = view.messages.length - 1; i >= 0; i--) {
-    if (tellKey(view.messages[i]) === readLastKey) return i
-  }
-  return -1
+function unreadLiveIncoming(view: TellView): TellMessage[] {
+  return liveIncoming(view).filter((row) => !readLiveKeys.has(tellKey(row)))
 }
 
 /**
- * Keep the read watermark aligned with the current log.
- * Launch and log switches mark the already-loaded tells read. Older history
- * prepended in front keeps the same last-tell identity. A shrink, truncate, or
- * replacement marks the new loaded end read so later tells can count again.
+ * Track the active log for unread live tells.
+ * Historical tells from the initial tail and older-history backfill are never live.
+ * Live tells stay unread until Tells is opened, even if they arrive before the
+ * first renderer snapshot or in the same publish that finishes older history.
  */
-export function noteTellLog(logPath: string | null, view?: TellView, reading = false, historyLoading = false) {
-  if (!view) {
-    if (activeTellLog === logPath && readReady) return
-    if (activeTellLog !== logPath) openedThreadUnread = null
+export function noteTellLog(logPath: string | null, _view?: TellView, _reading = false, _historyLoading = false) {
+  if (activeTellLog !== logPath) {
+    openedThreadUnread = null
+    readLiveKeys = new Set()
     activeTellLog = logPath
-    readReady = false
-    lastReadTellId = 0
-    return
   }
-  const first = view.messages[0]
-  const last = lastTell(view)
-  if (activeTellLog !== logPath) openedThreadUnread = null
-  if (!readReady || activeTellLog !== logPath || reading || loadBusy) {
-    markReadThrough(view, logPath)
-    loadBusy = reading
-    historyWasLoading = historyLoading
-    return
-  }
-  const historyJustFinished = historyWasLoading && !historyLoading
-  if (historyJustFinished && !readLastKey && view.messages.length > readCount) {
-    const liveCount = readCount
-    markReadThrough({ messages: view.messages.slice(0, view.messages.length - liveCount), threads: [] }, logPath)
-    readCount = view.messages.length
-    historyWasLoading = historyLoading
-    return
-  }
-  const prepended = view.messages.length > readCount && Boolean(first && first.t < readFirstT)
-  if (prepended && readIndex(view) >= 0) {
-    readCount = view.messages.length
-    readFirstT = first?.t ?? readFirstT
-    lastReadTellId = view.messages[readIndex(view)]?.id ?? lastReadTellId
-    historyWasLoading = historyLoading
-    return
-  }
-  if (!view.messages.length) {
-    markReadThrough(view, logPath)
-    historyWasLoading = historyLoading
-    return
-  }
-  const shrunk = view.messages.length < readCount
-  const rewound = Boolean(last && last.t < readLastT)
-  const replaced = Boolean(readLastKey) && readIndex(view) < 0 && view.messages.length <= readCount
-  if (shrunk || rewound || replaced) {
-    markReadThrough(view, logPath)
-    historyWasLoading = historyLoading
-    return
-  }
-  readCount = view.messages.length
-  if (first) readFirstT = first.t
-  historyWasLoading = historyLoading
-}
-
-function incomingAfterRead(view: TellView): TellMessage[] {
-  const start = Math.max(0, readIndex(view) + 1)
-  return view.messages.slice(start).filter((row) => row.direction === "in")
 }
 
 /** Incoming visible tells newer than the last time the Tells tab was open. */
 export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog, reading = false, historyLoading = false): number {
   noteTellLog(logPath, view, reading, historyLoading)
   if (viewing) return 0
-  return incomingAfterRead(view).length
+  return unreadLiveIncoming(view).length
 }
 
 export function markTellsRead(view: TellView, logPath: string | null = activeTellLog, reading = false, historyLoading = false) {
   noteTellLog(logPath, view, reading, historyLoading)
-  markReadThrough(view, logPath)
-  loadBusy = reading
+  for (const row of liveIncoming(view)) readLiveKeys.add(tellKey(row))
 }
 
 /** Remember conversation unread counts from before the Tells tab marks them read. */
@@ -167,7 +88,7 @@ export function clearOpenedTellUnread() {
 
 function threadUnreadMap(view: TellView): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const row of incomingAfterRead(view)) {
+  for (const row of unreadLiveIncoming(view)) {
     const key = tellPartnerKey(row.partner)
     if (!key) continue
     counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -199,7 +120,7 @@ export function tellFingerprint(view: TellView): string {
 
 function hideStamp(s: Snapshot): string {
   const opened = openedThreadUnread ? [...openedThreadUnread.entries()].map(([name, count]) => `${name}:${count}`).join(",") : ""
-  return [s.hidePetTells ? "1" : "0", s.hiddenTellSenders.join(","), readLastKey, String(readCount), opened].join("|")
+  return [s.hidePetTells ? "1" : "0", s.hiddenTellSenders.join(","), String(readLiveKeys.size), opened].join("|")
 }
 
 /** Inclusive start, exclusive end, of the tell rows that belong in the painted window. */

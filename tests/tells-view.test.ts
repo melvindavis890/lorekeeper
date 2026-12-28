@@ -147,7 +147,7 @@ describe("tells tab", () => {
   })
 
   it("keeps unread tracking stable across launch, history prepend, shrink, and truncation", () => {
-    const tell = (id: number, partner: string, t = id, message = `tell ${partner} ${t}`): TellMessage => ({
+    const tell = (id: number, partner: string, t = id, message = `tell ${partner} ${t}`, liveTell = false): TellMessage => ({
       id,
       t,
       stamp: `t${t}`,
@@ -155,30 +155,31 @@ describe("tells tab", () => {
       from: partner,
       to: "You",
       partner,
-      message
+      message,
+      ...(liveTell ? { live: true } : {})
     })
     const launch: TellView = { messages: [tell(1, "Mira"), tell(2, "Mira")], threads: [] }
     resetTellUi()
     expect(tellUnreadCount(launch, false, "eqlog_Rahh_freeport.txt")).toBe(0)
 
-    const live: TellView = { messages: [...launch.messages, tell(3, "Soandso")], threads: [] }
-    expect(tellUnreadCount(live, false, "eqlog_Rahh_freeport.txt")).toBe(1)
-    markTellsRead(live, "eqlog_Rahh_freeport.txt")
+    const liveView: TellView = { messages: [...launch.messages, tell(3, "Soandso", 3, "tell Soandso 3", true)], threads: [] }
+    expect(tellUnreadCount(liveView, false, "eqlog_Rahh_freeport.txt")).toBe(1)
+    markTellsRead(liveView, "eqlog_Rahh_freeport.txt")
 
     const prepended: TellView = {
-      messages: [tell(1, "Guard", 0), tell(2, "Mira", 1), tell(3, "Mira", 2), tell(4, "Soandso", 3)],
+      messages: [tell(1, "Guard", 0), tell(2, "Mira", 1), tell(3, "Mira", 2), tell(4, "Soandso", 3, "tell Soandso 3", true)],
       threads: []
     }
     expect(tellUnreadCount(prepended, false, "eqlog_Rahh_freeport.txt")).toBe(0)
 
-    const shrunk: TellView = { messages: [tell(1, "Mira", 2), tell(2, "Soandso", 3)], threads: [] }
+    const shrunk: TellView = { messages: [tell(1, "Mira", 2), tell(2, "Soandso", 3, "tell Soandso 3", true)], threads: [] }
     expect(tellUnreadCount(shrunk, false, "eqlog_Rahh_freeport.txt")).toBe(0)
-    const afterShrink: TellView = { messages: [...shrunk.messages, tell(3, "Joan", 4)], threads: [] }
+    const afterShrink: TellView = { messages: [...shrunk.messages, tell(3, "Joan", 4, "tell Joan 4", true)], threads: [] }
     expect(tellUnreadCount(afterShrink, false, "eqlog_Rahh_freeport.txt")).toBe(1)
 
     const truncated: TellView = { messages: [], threads: [] }
     expect(tellUnreadCount(truncated, false, "eqlog_Rahh_freeport.txt")).toBe(0)
-    const afterTruncate: TellView = { messages: [tell(1, "Joan", 10)], threads: [] }
+    const afterTruncate: TellView = { messages: [tell(1, "Joan", 10, "tell Joan 10", true)], threads: [] }
     expect(tellUnreadCount(afterTruncate, false, "eqlog_Rahh_freeport.txt")).toBe(1)
 
     const switched: TellView = { messages: [tell(1, "Mira", 1)], threads: [] }
@@ -204,8 +205,8 @@ describe("tells tab", () => {
     const rest: TellView = { messages: [...partial.messages, tell(3, "Soandso"), tell(4, "Guard")], threads: [] }
     expect(tellUnreadCount(rest, false, path, true)).toBe(0)
     expect(tellUnreadCount(rest, false, path, false)).toBe(0)
-    const live: TellView = { messages: [...rest.messages, tell(5, "Joan")], threads: [] }
-    expect(tellUnreadCount(live, false, path, false)).toBe(1)
+    const liveTell: TellView = { messages: [...rest.messages, { ...tell(5, "Joan"), live: true }], threads: [] }
+    expect(tellUnreadCount(liveTell, false, path, false)).toBe(1)
 
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
@@ -219,6 +220,10 @@ describe("tells tab", () => {
     expect(tellUnreadCount({ messages: [tell(1, "Mira")], threads: [] }, false, other, true)).toBe(0)
     expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, true)).toBe(0)
     expect(tellUnreadCount({ messages: [tell(1, "Mira"), tell(2, "Joan")], threads: [] }, false, other, false)).toBe(0)
+
+    resetTellUi()
+    const firstSeen: TellView = { messages: [tell(1, "Mira"), { ...tell(2, "Joan"), live: true }], threads: [] }
+    expect(tellUnreadCount(firstSeen, false, path, false, true)).toBe(1)
   })
 
   it("counts a live tell that arrives while older history is still loading", () => {
@@ -238,7 +243,7 @@ describe("tells tab", () => {
     expect(tellUnreadCount(tail, false, path, true)).toBe(0)
     expect(tellUnreadCount(tail, false, path, false)).toBe(0)
     const backfill: TellView = {
-      messages: [tell(1, "Guard", 1), tell(2, "Mira", 10), tell(3, "Mira", 11), tell(4, "Joan", 12)],
+      messages: [tell(1, "Guard", 1), tell(2, "Mira", 10), tell(3, "Mira", 11), { ...tell(4, "Joan", 12), live: true }],
       threads: []
     }
     expect(tellUnreadCount(backfill, false, path, false, true)).toBe(1)
@@ -260,10 +265,10 @@ describe("tells tab", () => {
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, true)).toBe(0)
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false, true)).toBe(0)
-    const live: TellView = { messages: [tell(1, "Joan", 20)], threads: [] }
-    expect(tellUnreadCount(live, false, path, false, true)).toBe(1)
+    const liveTell: TellView = { messages: [{ ...tell(1, "Joan", 20), live: true }], threads: [] }
+    expect(tellUnreadCount(liveTell, false, path, false, true)).toBe(1)
     const finished: TellView = {
-      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), tell(3, "Joan", 20)],
+      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), { ...tell(3, "Joan", 20), live: true }],
       threads: []
     }
     expect(tellUnreadCount(finished, false, path, false, false)).toBe(1)
@@ -272,10 +277,10 @@ describe("tells tab", () => {
 
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false, true)).toBe(0)
-    const twoLive: TellView = { messages: [tell(1, "Joan", 20), tell(2, "Soandso", 21)], threads: [] }
+    const twoLive: TellView = { messages: [{ ...tell(1, "Joan", 20), live: true }, { ...tell(2, "Soandso", 21), live: true }], threads: [] }
     expect(tellUnreadCount(twoLive, false, path, false, true)).toBe(2)
     const twoFinished: TellView = {
-      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), tell(3, "Joan", 20), tell(4, "Soandso", 21)],
+      messages: [tell(1, "Mira", 1), tell(2, "Guard", 2), { ...tell(3, "Joan", 20), live: true }, { ...tell(4, "Soandso", 21), live: true }],
       threads: []
     }
     expect(tellUnreadCount(twoFinished, false, path, false, false)).toBe(2)
@@ -296,9 +301,32 @@ describe("tells tab", () => {
     const path = "eqlog_Rahh_freeport.txt"
     resetTellUi()
     expect(tellUnreadCount({ messages: [], threads: [] }, false, path, false)).toBe(0)
-    const first: TellView = { messages: [tell(1, "Joan")], threads: [] }
+    const first: TellView = { messages: [{ ...tell(1, "Joan"), live: true }], threads: [] }
     expect(tellUnreadCount(first, false, path, false)).toBe(1)
     expect(tellUnreadCount(first, false, path, false)).toBe(1)
+  })
+
+  it("counts a live tell that is already present in the first renderer snapshot", () => {
+    const tell = (id: number, partner: string, t = id, liveTell = false): TellMessage => ({
+      id,
+      t,
+      stamp: `t${t}`,
+      direction: "in",
+      from: partner,
+      to: "You",
+      partner,
+      message: `tell ${partner} ${t}`,
+      ...(liveTell ? { live: true } : {})
+    })
+    const path = "eqlog_Rahh_freeport.txt"
+    resetTellUi()
+    const first: TellView = { messages: [tell(1, "Mira", 10), tell(2, "Joan", 20, true)], threads: [] }
+    expect(tellUnreadCount(first, false, path, false, true)).toBe(1)
+    const finished: TellView = {
+      messages: [tell(1, "Guard", 1), tell(2, "Mira", 10), tell(3, "Joan", 20, true)],
+      threads: []
+    }
+    expect(tellUnreadCount(finished, false, path, false, false)).toBe(1)
   })
 
   it("clears a conversation unread badge when the open Tells tab switches logs", () => {
@@ -315,7 +343,7 @@ describe("tells tab", () => {
     resetTellUi()
     const first: TellView = { messages: [tell(1, "Mira")], threads: [] }
     expect(tellUnreadCount(first, false, "eqlog_Rahh_freeport.txt")).toBe(0)
-    const unread: TellView = { messages: [...first.messages, tell(2, "Joan")], threads: [] }
+    const unread: TellView = { messages: [...first.messages, { ...tell(2, "Joan"), live: true }], threads: [] }
     expect(tellUnreadCount(unread, false, "eqlog_Rahh_freeport.txt")).toBe(1)
     captureOpenedTellUnread(unread, "eqlog_Rahh_freeport.txt")
     expect(openedTellUnreadCount("Joan")).toBe(1)
@@ -337,7 +365,8 @@ describe("tells tab", () => {
       from: "Joan",
       to: "You",
       partner: "Joan",
-      message: "rez please?"
+      message: "rez please?",
+      live: true
     }
     live({
       tells: {
