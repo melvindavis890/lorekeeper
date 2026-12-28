@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.8 - 2026-12-27
+
+- **Hide pet tells**: Adds a **Hide pet tells** toggle on the Tells tab, on by default and saved with the rest of Chronicle's settings, plus one-click **Hide** on each conversation, a persisted case-insensitive hidden-sender list, and **Unhide** in the Tells window. Hidden pet tells and hidden senders stay out of the list, tell alerts, and unread counts; turning the toggle off or unhiding a sender restores those tells (PR #51).
+- **Older history when the log grows during the first read**: On a log over the 40 MB tail limit, lines that arrive while the first read is still running no longer stop older history from loading, so play before the last 40 MB is no longer missing until the log is reloaded (PR #53).
+- **Session after a break on long logs**: On a log over 40 MB, "this session" on the progress page no longer includes play from before a long break or a login in the newest part of the log. All-time, daily, and zone totals still include all of the history (PR #54).
+- **Farm meter on long logs**: On a log over 40 MB, the farm meter counts the whole session, including play that began before the newest 40 MB. Play from before a break, a login, or a reset stays out, and with History to load set to Last 40 MB the meter still covers only the newest part (PR #55).
+- **Failed log read**: After a failed log read, old tells no longer set off alerts, and a retry no longer counts lines twice. Alerts arm only after the first read succeeds, the retry resumes where the last read stopped, and older history on a long log loads once (PR #52).
+
 ## 1.1.7 - 2026-12-26
 
 - **Locked overlay mouse lag**: Lock Overlays stays click-through without installing Electron's Windows global low-level mouse hook (`{ forward: true }`), fixing mouse catch-up / cursor lag in EverQuest Legends while overlays are locked (PR #49).
