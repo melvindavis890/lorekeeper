@@ -1018,12 +1018,31 @@ th .th-btn {
   flex-direction: column;
   gap: 6px;
 }
+.tell-thread-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
 .tell-thread {
   width: 100%;
   text-align: left;
   border-radius: 10px;
   padding: 8px 10px;
 }
+.tell-hide { flex: none; }
+.tell-hide-pets { margin-top: 10px; }
+.tell-unread {
+  display: inline-block;
+  min-width: 1.2em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--copper);
+  color: var(--copper-ink);
+  font-size: 11px;
+  text-align: center;
+}
+.tell-hidden-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.tell-hidden-row { justify-content: space-between; }
 .tell-thread[aria-pressed="true"] {
   background: var(--bg-sink);
   border-color: var(--copper);

@@ -1,4 +1,5 @@
 import type { LogEvent } from "./parse"
+import { hiddenTellSenderSet, shouldHideTell, type TellHidePrefs } from "./petTells"
 
 /** One private tell kept from the log. */
 export interface TellMessage {
@@ -11,6 +12,8 @@ export interface TellMessage {
   /** The other speaker: the sender on an incoming tell, the recipient on an outgoing one. */
   partner: string
   message: string
+  /** True when this tell arrived from live log growth after the initial tail read started. */
+  live?: boolean
 }
 
 /** One conversation, newest activity first in {@link TellView.threads}. */
@@ -85,6 +88,14 @@ export function filterTells(messages: readonly TellMessage[], filter: TellFilter
   })
 }
 
+/** Drop hidden senders and, when asked, generic pet tells. The source list is left unchanged. */
+export function visibleTellView(view: TellView, prefs: TellHidePrefs): TellView {
+  const hidden = hiddenTellSenderSet(prefs.hiddenTellSenders)
+  const messages = view.messages.filter((row) => !shouldHideTell(row, prefs, hidden))
+  if (messages.length === view.messages.length) return view
+  return { messages, threads: groupTellThreads(messages) }
+}
+
 /**
  * Incoming and outgoing tells from the loaded log.
  * History is absorbed in front of the live tail, the same way deaths are.
@@ -99,11 +110,11 @@ export class TellBook {
     return this.rev
   }
 
-  note(ev: LogEvent | null) {
+  note(ev: LogEvent | null, live = false) {
     if (ev?.kind !== "tell") return
     const partner = tellPartner(ev)
     if (!partner) return
-    this.messages.push({
+    const row: TellMessage = {
       id: this.nextId++,
       t: ev.t,
       stamp: ev.stamp,
@@ -112,7 +123,9 @@ export class TellBook {
       to: ev.to,
       partner,
       message: ev.message
-    })
+    }
+    if (live) row.live = true
+    this.messages.push(row)
     this.rev += 1
     this.cached = null
   }
@@ -120,7 +133,11 @@ export class TellBook {
   absorb(older: TellBook) {
     const shift = older.messages.length
     for (const row of this.messages) row.id += shift
-    this.messages = [...older.messages.map((row) => ({ ...row })), ...this.messages]
+    this.messages = [...older.messages.map((row) => {
+      const copy = { ...row }
+      delete copy.live
+      return copy
+    }), ...this.messages]
     this.nextId = this.messages.reduce((max, row) => Math.max(max, row.id), 0) + 1
     this.rev += 1
     this.cached = null

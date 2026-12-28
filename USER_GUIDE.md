@@ -215,6 +215,9 @@ Incoming and outgoing private tells from the log, grouped by the other player. T
 - Incoming lines use the green **In** tag. Outgoing lines use the **Out** tag and sit on the right.
 - **Find a player or text** filters both the conversation list and the open thread. **All**, **Incoming**, and **Outgoing** limit the direction.
 - Live log updates keep the conversation list and the open thread where you scrolled them. Typing in the search field pauses redraws until you leave the field.
+- **Hide pet tells** is on by default. It hides distinctive longer generated pet names and standard pet replies, and those tells do not raise tell alerts or unread counts. Short player-like names stay visible unless the line itself is a pet reply. Turn the toggle off to show pet tells again.
+- **Hide** on a conversation keeps that sender out of the list, including custom pet names and noisy NPCs. Hidden names stay hidden after a restart. **Unhide** puts a conversation back.
+- Unread incoming tells show on the Tells sidebar button. Opening Tells clears that sidebar badge and shows the same unread counts on the conversations that had them. Leaving Tells clears the conversation badges. Tells that finish loading from the log start as read.
 
 Chronicle reads these log lines:
 

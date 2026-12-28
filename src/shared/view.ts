@@ -276,6 +276,10 @@ export interface Snapshot {
   crafting: CraftView
   /** Incoming and outgoing tells from the loaded log. */
   tells: TellView
+  /** Hide generic pet tells in the Tells tab, alerts, and unread counts. */
+  hidePetTells: boolean
+  /** Sender names hidden from the Tells tab. Compared case-insensitively. */
+  hiddenTellSenders: string[]
 }
 
 export type Command =
@@ -369,6 +373,9 @@ export type Command =
   | { type: "upgrade-skip"; item: string; on: boolean }
   /** Null follows the newest death. */
   | { type: "select-death"; id: number | null }
+  | { type: "set-hide-pet-tells"; on: boolean }
+  | { type: "hide-tell-sender"; name: string }
+  | { type: "unhide-tell-sender"; name: string }
 
 export interface ProcRuleInput {
   name: string

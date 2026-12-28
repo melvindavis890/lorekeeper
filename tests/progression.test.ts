@@ -153,6 +153,28 @@ describe("progress totals", () => {
     expect(view.zones.find((row) => row.label === "The Field of Bone")?.xpEvents).toBe(1)
     expect(view.session.xpEvents).toBe(3)
   })
+
+  it("keeps older lines out of the session when the newer pass began another one", () => {
+    for (const restart of [["Fri Dec 18 21:00:00 2026", "You gain experience! (1%)"], ["Fri Dec 18 20:05:00 2026", "Welcome to EverQuest Legends!"]] as [string, string][]) {
+      const older = new ProgressionBook("Rahh")
+      feed(older, [
+        ["Fri Dec 18 20:00:00 2026", "You have entered Cabilis."],
+        ["Fri Dec 18 20:01:00 2026", "You gain experience! (1%)"]
+      ])
+      const live = new ProgressionBook("Rahh")
+      feed(live, [
+        ["Fri Dec 18 20:02:00 2026", "You gain experience! (1%)"],
+        restart,
+        ["Fri Dec 18 21:01:00 2026", "You gain experience! (1%)"]
+      ])
+      const alone = live.view(emptyInput("2026-12-18"))
+      live.absorb(older, live.continuousWith(older))
+      const view = live.view(emptyInput("2026-12-18"))
+      expect(view.session).toEqual(alone.session)
+      expect(view.sessionStart).toBe(alone.sessionStart)
+      expect(view.all.xpEvents).toBe(alone.all.xpEvents + 1)
+    }
+  })
 })
 
 describe("motes, fragments, and tradeskills", () => {

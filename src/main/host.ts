@@ -33,7 +33,8 @@ import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type
 import { FarmMeter } from "../shared/farm"
 import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
-import { TellBook } from "../shared/tells"
+import { TellBook, tellPartnerKey, visibleTellView } from "../shared/tells"
+import { normalizeHiddenTellSenders, shouldHideTell, tellFromAlertBody } from "../shared/petTells"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -159,6 +160,8 @@ interface Persisted {
   overlayOpacity: number
   /** Which starter alerts these settings have been offered. 2 added the debuff rules. */
   starterSet: number
+  hidePetTells: boolean
+  hiddenTellSenders: string[]
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -318,6 +321,7 @@ export class Host {
   private maxRead = MAX_READ
   private network = true
   private historyGen = 0
+  private tailLoaded = false
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
@@ -356,10 +360,12 @@ export class Host {
   private farm = new FarmMeter()
   private deaths = new DeathRecorder("You")
   private tells = new TellBook()
+  private visibleTellsCache: { rev: string; view: ReturnType<TellBook["view"]> } | null = null
   private recipes: RecipeBook | null | undefined
   private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
   private historyTells: TellBook | null = null
+  private historyFarm: FarmMeter | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
@@ -462,7 +468,19 @@ export class Host {
   }
 
   get tellsRevision(): string {
-    return `${this.logGeneration}:${this.tells.revision}`
+    return `${this.logGeneration}:${this.tells.revision}:${this.settings.hidePetTells ? 1 : 0}:${this.settings.hiddenTellSenders.map((name) => tellPartnerKey(name)).join(",")}`
+  }
+
+  private tellHidePrefs() {
+    return { hidePetTells: this.settings.hidePetTells, hiddenTellSenders: this.settings.hiddenTellSenders }
+  }
+
+  private visibleTells() {
+    const rev = this.tellsRevision
+    if (this.visibleTellsCache?.rev === rev) return this.visibleTellsCache.view
+    const view = visibleTellView(this.tells.view(), this.tellHidePrefs())
+    this.visibleTellsCache = { rev, view }
+    return view
   }
 
   get lootRevision(): string {
@@ -666,7 +684,9 @@ export class Host {
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
       crafting: this.craftView(),
-      tells: this.tells.view()
+      tells: this.visibleTells(),
+      hidePetTells: this.settings.hidePetTells,
+      hiddenTellSenders: this.settings.hiddenTellSenders
     }
     this.catalogRev = this.stampCatalog(logs)
     this.lastSnap = snap
@@ -1035,6 +1055,23 @@ export class Host {
       case "select-death":
         this.deathPick = typeof cmd.id === "number" ? cmd.id : null
         break
+      case "set-hide-pet-tells":
+        this.settings.hidePetTells = cmd.on === true
+        break
+      case "hide-tell-sender": {
+        const name = String(cmd.name ?? "").trim()
+        const key = tellPartnerKey(name)
+        if (!key || this.settings.hiddenTellSenders.some((row) => tellPartnerKey(row) === key)) persist = false
+        else this.settings.hiddenTellSenders = [...this.settings.hiddenTellSenders, name]
+        break
+      }
+      case "unhide-tell-sender": {
+        const key = tellPartnerKey(String(cmd.name ?? ""))
+        const next = this.settings.hiddenTellSenders.filter((row) => tellPartnerKey(row) !== key)
+        if (next.length === this.settings.hiddenTellSenders.length) persist = false
+        else this.settings.hiddenTellSenders = next
+        break
+      }
       case "upgrade-view":
         this.editUpgrades({ view: this.settings.upgradeState.sets.some((set) => set.id === cmd.id) ? cmd.id : "worn" })
         break
@@ -1290,6 +1327,7 @@ export class Host {
     this.server = parsed?.server || null
     this.itemNote = null
     this.historyGen++
+    this.tailLoaded = false
     this.historyLoading = false
     this.historyProgress = 0
     this.finishHistory()
@@ -1315,6 +1353,7 @@ export class Host {
     this.historyDeaths = null
     this.tells = new TellBook()
     this.historyTells = null
+    this.historyFarm = null
     this.deathPick = null
     this.debuffs.clear()
     this.historyProgression = null
@@ -1661,7 +1700,7 @@ export class Host {
               aborted = true
               break
             }
-            this.ingestLine(line, alerting)
+            this.ingestLine(line, alerting, !reset && this.tailLoaded)
             count++
             if (count % 5000 === 0) {
               this.progress = Math.round((pos / end) * 100)
@@ -1702,6 +1741,7 @@ export class Host {
         else if (queued === "tail") void this.readFile(false)
         return
       }
+      if (done) this.tailLoaded = true
       this.readBusy = false
       this.reading = false
       this.progress = 100
@@ -1712,15 +1752,19 @@ export class Host {
       const queued = this.readQueued
       this.readQueued = null
       const historyFrom = done && first ? first.historyFrom : 0
-      const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
-      if (!willHistory && !this.firstRead) this.progressionBook.sealLeading()
+      // Lines that arrived during this read queue a tail read. Older history still has to load.
+      const willHistory = (!queued || queued === "tail") && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
+      // Older history names the zone of the first lines, so a live read must not settle it while that loads.
+      if (!willHistory && !this.historyLoading && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
       else if (queued === "live") void this.readFile(true, true)
-      else if (queued === "tail") void this.readFile(false)
-      else if (willHistory) void this.runHistory(historyFrom, gen)
+      else {
+        if (willHistory) void this.runHistory(historyFrom, gen)
+        if (queued === "tail") void this.readFile(false)
+      }
     }
   }
 
@@ -1748,6 +1792,8 @@ export class Host {
     this.historyDeaths = deaths
     const tells = new TellBook()
     this.historyTells = tells
+    const farm = new FarmMeter()
+    this.historyFarm = farm
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1770,6 +1816,7 @@ export class Host {
       this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
       this.tells.absorb(tells)
+      this.farm.absorb(farm)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
       for (const row of book.all()) {
@@ -1789,6 +1836,7 @@ export class Host {
       if (this.historySpawns === spawns) this.historySpawns = null
       if (this.historyDeaths === deaths) this.historyDeaths = null
       if (this.historyTells === tells) this.historyTells = null
+      if (this.historyFarm === farm) this.historyFarm = null
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1818,6 +1866,7 @@ export class Host {
     session.apply(ev)
     if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev, false)
     this.historyProgression?.note(ev)
+    if (this.historyFarm) this.noteFarm(this.historyFarm, session, ev)
     this.feedHistory(session, timers, casts, ev)
   }
 
@@ -1850,12 +1899,12 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private ingestLine(line: string, alert = false) {
+  private ingestLine(line: string, alert = false, live = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
     this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
-    this.tells.note(ev)
+    this.tells.note(ev, live)
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT
@@ -1879,16 +1928,20 @@ export class Host {
     this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
     this.progressionBook.note(ev)
-    this.farm.note(ev, {
-      kill: ev.kind === "death" && this.session.creditsKill(ev.killer),
-      self: ev.kind === "who" && youName(ev.name, this.character)
-    })
+    this.noteFarm(this.farm, this.session, ev)
     this.acceptingCharm = false
     this.noteSpawn(this.spawns, this.session, ev, alert)
     const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
     if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
+  }
+
+  private noteFarm(farm: FarmMeter, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
+    farm.note(ev, {
+      kill: ev.kind === "death" && session.creditsKill(ev.killer),
+      self: ev.kind === "who" && youName(ev.name, this.character)
+    })
   }
 
   private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
@@ -2878,6 +2931,14 @@ export class Host {
       : debuff?.phase === "warn"
       ? this.settings.alertRules.filter((rule) => rule.trigger.type === "debuffWarn")
       : this.settings.alertRules
+    const hidePrefs = this.tellHidePrefs()
+    const spoken = ev?.kind === "tell"
+      ? { partner: ev.direction === "out" ? ev.to : ev.from, from: ev.from, direction: ev.direction, message: ev.message }
+      : (() => {
+        const told = tellFromAlertBody(body)
+        return told ? { partner: told.from, from: told.from, direction: "in" as const, message: told.message } : null
+      })()
+    const suppressTell = Boolean(spoken && shouldHideTell(spoken, hidePrefs))
     const plays = evaluateAlerts(rules, {
       body,
       event: ev,
@@ -2888,7 +2949,8 @@ export class Host {
       lastFired: this.alertCooldown,
       masterVolume: this.settings.alertVolume,
       debuff,
-      spawn
+      spawn,
+      suppressTell
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
@@ -3116,7 +3178,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     },
     overlayLocked: false,
     overlayOpacity: DEFAULT_OVERLAY_OPACITY,
-    starterSet: STARTER_SET
+    starterSet: STARTER_SET,
+    hidePetTells: true,
+    hiddenTellSenders: []
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
@@ -3152,7 +3216,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
     speech: sanitizeSpeech(raw.speech ?? base.speech),
     characters: readCharacters(raw.characters),
-    ...readOverlayWindowSettings(raw)
+    ...readOverlayWindowSettings(raw),
+    hidePetTells: raw.hidePetTells !== false,
+    hiddenTellSenders: normalizeHiddenTellSenders(raw.hiddenTellSenders)
   }
   adoptSavedCharacter(settings)
   if (loaded.reset) {

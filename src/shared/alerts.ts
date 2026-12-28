@@ -130,6 +130,8 @@ export interface AlertContext {
   debuff?: DebuffNotice | null
   /** A tracked mob that is about to respawn. */
   spawn?: SpawnNotice | null
+  /** Skip tell-trigger alerts for pet tells and hidden senders. */
+  suppressTell?: boolean
 }
 
 const COMMON_PATTERNS: Record<CommonCode, RegExp> = {
@@ -568,6 +570,7 @@ function triggerCaps(trigger: AlertTrigger, ctx: AlertContext): Record<string, s
       }
     }
     case "tell": {
+      if (ctx.suppressTell) return null
       if (ctx.event?.kind === "tell") {
         if (ctx.event.direction === "out") return null
         return { from: ctx.event.from, message: ctx.event.message, "1": ctx.event.from, "2": ctx.event.message }
