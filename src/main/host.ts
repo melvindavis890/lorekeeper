@@ -360,6 +360,7 @@ export class Host {
   private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
   private historyTells: TellBook | null = null
+  private historyFarm: FarmMeter | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
@@ -1347,6 +1348,7 @@ export class Host {
     this.historyDeaths = null
     this.tells = new TellBook()
     this.historyTells = null
+    this.historyFarm = null
     this.deathPick = null
     this.debuffs.clear()
     this.historyProgression = null
@@ -1773,6 +1775,8 @@ export class Host {
     this.historyDeaths = deaths
     const tells = new TellBook()
     this.historyTells = tells
+    const farm = new FarmMeter()
+    this.historyFarm = farm
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1795,6 +1799,7 @@ export class Host {
       this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
       this.tells.absorb(tells)
+      this.farm.absorb(farm)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
       for (const row of book.all()) {
@@ -1814,6 +1819,7 @@ export class Host {
       if (this.historySpawns === spawns) this.historySpawns = null
       if (this.historyDeaths === deaths) this.historyDeaths = null
       if (this.historyTells === tells) this.historyTells = null
+      if (this.historyFarm === farm) this.historyFarm = null
       if (gen === this.historyGen) {
         this.historyLoading = false
         this.finishHistory()
@@ -1843,6 +1849,7 @@ export class Host {
     session.apply(ev)
     if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev, false)
     this.historyProgression?.note(ev)
+    if (this.historyFarm) this.noteFarm(this.historyFarm, session, ev)
     this.feedHistory(session, timers, casts, ev)
   }
 
@@ -1904,16 +1911,20 @@ export class Host {
     this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
     this.session.apply(ev)
     this.progressionBook.note(ev)
-    this.farm.note(ev, {
-      kill: ev.kind === "death" && this.session.creditsKill(ev.killer),
-      self: ev.kind === "who" && youName(ev.name, this.character)
-    })
+    this.noteFarm(this.farm, this.session, ev)
     this.acceptingCharm = false
     this.noteSpawn(this.spawns, this.session, ev, alert)
     const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
     this.feed(ev)
     if (ev.kind === "loot") this.pushRecent(ev.raw)
     if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
+  }
+
+  private noteFarm(farm: FarmMeter, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
+    farm.note(ev, {
+      kill: ev.kind === "death" && session.creditsKill(ev.killer),
+      self: ev.kind === "who" && youName(ev.name, this.character)
+    })
   }
 
   private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
