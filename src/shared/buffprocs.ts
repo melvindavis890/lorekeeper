@@ -224,6 +224,13 @@ export interface ObservedDuration {
   base: string
   rank: number | null
   samples: number[]
+  /** Fade identity for each sample. Missing on saves from before identities were stored. */
+  ids?: (string | null)[]
+}
+
+/** One fade of one open buff. Re-reading the same lines must reuse this, not add another sample. */
+export function durationSampleId(started: number, faded: number, target: string | null | undefined): string {
+  return `${started}:${faded}:${target ? spellKey(target) : ""}`
 }
 
 const OBSERVED_MIN = 3
@@ -232,24 +239,57 @@ export class DurationBook {
   private rows = new Map<string, ObservedDuration>()
   /** Bumps when a sample is stored so loadout caches can invalidate. */
   revision = 0
+  /**
+   * During a replay of lines already learned, a saved sample with no identity can
+   * take the identity of the matching fade instead of growing a second copy.
+   */
+  claimLegacy = false
 
   load(rows: ObservedDuration[]) {
     this.revision += 1
     this.rows.clear()
     for (const row of rows) {
-      const clean = row.samples.filter((n) => n >= 8 && n <= 4 * 3600)
-      if (!clean.length) continue
-      this.rows.set(durationKey(row.base, row.rank), { base: spellBaseOf(row.base), rank: row.rank, samples: clean })
+      const samples: number[] = []
+      const ids: (string | null)[] = []
+      const rawIds = Array.isArray(row.ids) ? row.ids : []
+      for (let i = 0; i < (row.samples || []).length; i++) {
+        const n = row.samples[i]
+        if (!(n >= 8 && n <= 4 * 3600)) continue
+        samples.push(n)
+        const id = rawIds[i]
+        ids.push(typeof id === "string" && id ? id : null)
+      }
+      if (!samples.length) continue
+      this.rows.set(durationKey(row.base, row.rank), { base: spellBaseOf(row.base), rank: row.rank, samples, ids })
     }
   }
 
-  add(base: string, rank: number | null, seconds: number) {
+  add(base: string, rank: number | null, seconds: number, id?: string | null) {
     if (seconds < 8 || seconds > 4 * 3600) return
-    this.revision += 1
     const key = durationKey(base, rank)
-    const row = this.rows.get(key) || { base: spellBaseOf(base), rank, samples: [] }
-    row.samples.push(Math.round(seconds))
-    if (row.samples.length > 24) row.samples.splice(0, row.samples.length - 24)
+    const row = this.rows.get(key) || { base: spellBaseOf(base), rank, samples: [], ids: [] }
+    if (!row.ids || row.ids.length !== row.samples.length) row.ids = row.samples.map((_, i) => row.ids?.[i] ?? null)
+    const rounded = Math.round(seconds)
+    if (id) {
+      if (row.ids.includes(id)) return
+      if (this.claimLegacy) {
+        const legacy = row.samples.findIndex((n, i) => n === rounded && !row.ids![i])
+        if (legacy >= 0) {
+          this.revision += 1
+          row.ids[legacy] = id
+          this.rows.set(key, row)
+          return
+        }
+      }
+    }
+    this.revision += 1
+    row.samples.push(rounded)
+    row.ids.push(id || null)
+    if (row.samples.length > 24) {
+      const drop = row.samples.length - 24
+      row.samples.splice(0, drop)
+      row.ids.splice(0, drop)
+    }
     this.rows.set(key, row)
   }
 
@@ -561,7 +601,7 @@ export class BuffTimerBook {
   private close(row: OpenBuff, t: number, target: string | null, learn: boolean): LearnedDuration | null {
     this.open.splice(this.open.indexOf(row), 1)
     const seconds = Math.round((t - row.started) / 1000)
-    if (learn && !row.timerOnly) this.book.add(row.base, row.rank, seconds)
+    if (learn && !row.timerOnly) this.book.add(row.base, row.rank, seconds, durationSampleId(row.started, t, target || row.target))
     return { base: row.base, rank: row.rank, target, seconds }
   }
 }

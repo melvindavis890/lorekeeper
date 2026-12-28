@@ -384,8 +384,8 @@ export class Host {
   private debuffs = new DebuffTracker(
     new Map(),
     (spell, rank) => this.debuffDuration(spell, rank),
-    (name, rank, seconds) => {
-      this.book.add(name, rank, seconds)
+    (name, rank, seconds, id) => {
+      this.book.add(name, rank, seconds, id)
       this.settingsDirty = true
     }
   )
@@ -1842,8 +1842,16 @@ export class Host {
       this.farm.absorb(farm)
       this.progressionBook.absorb(older, this.progressionBook.continuousWith(older))
       absorbed = true
-      for (const row of book.all()) {
-        for (const sample of row.samples) this.book.add(row.base, row.rank, sample)
+      const previousClaim = this.book.claimLegacy
+      this.book.claimLegacy = true
+      try {
+        for (const row of book.all()) {
+          for (let i = 0; i < row.samples.length; i++) {
+            this.book.add(row.base, row.rank, row.samples[i], row.ids?.[i])
+          }
+        }
+      } finally {
+        this.book.claimLegacy = previousClaim
       }
       for (const [key, count] of casts) this.castCounts.set(key, (this.castCounts.get(key) || 0) + count)
       this.settings.observed = this.book.all()
@@ -1929,39 +1937,46 @@ export class Host {
   private ingestLine(line: string, alert = false, live = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
-    const ev = parseLine(trimmed)
-    this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
-    this.tells.note(ev, live)
-    if (!ev) {
-      const body = stripStamp(trimmed)
-      const t = stampTime(trimmed) || this.lastT
-      if (t) {
-        this.lastT = t
-        this.session.noteStamp(t)
-        const stamp = stampText(trimmed)
-        if (stamp) this.progressionBook.touch(t, stamp)
+    const previousClaim = this.book.claimLegacy
+    // A reset or first read walks lines that may already be in the saved book.
+    this.book.claimLegacy = !live
+    try {
+      const ev = parseLine(trimmed)
+      this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
+      this.tells.note(ev, live)
+      if (!ev) {
+        const body = stripStamp(trimmed)
+        const t = stampTime(trimmed) || this.lastT
+        if (t) {
+          this.lastT = t
+          this.session.noteStamp(t)
+          const stamp = stampText(trimmed)
+          if (stamp) this.progressionBook.touch(t, stamp)
+        }
+        this.timers.onFadeLine(body, t)
+        this.timers.onLandLine(body, t)
+        const broke = this.debuffs.note(null, body, t)
+        this.onBerserkLine(body, t)
+        if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
+        if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
+        if (alert) this.considerAlert(body, null, broke)
+        return
       }
-      this.timers.onFadeLine(body, t)
-      this.timers.onLandLine(body, t)
-      const broke = this.debuffs.note(null, body, t)
-      this.onBerserkLine(body, t)
-      if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
-      if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
-      if (alert) this.considerAlert(body, null, broke)
-      return
+      if (ev.t) this.lastT = ev.t
+      if (ev.kind === "zone") this.berserk = null
+      this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
+      this.session.apply(ev)
+      this.progressionBook.note(ev)
+      this.noteFarm(this.farm, this.session, ev)
+      this.acceptingCharm = false
+      this.noteSpawn(this.spawns, this.session, ev, alert)
+      const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
+      this.feed(ev)
+      if (ev.kind === "loot") this.pushRecent(ev.raw)
+      if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
+    } finally {
+      this.book.claimLegacy = previousClaim
     }
-    if (ev.t) this.lastT = ev.t
-    if (ev.kind === "zone") this.berserk = null
-    this.acceptingCharm = alert && (ev.kind === "charmBreak" || (ev.kind === "worn" && Boolean(charmBreakFromWorn(ev.spell, ev.target))))
-    this.session.apply(ev)
-    this.progressionBook.note(ev)
-    this.noteFarm(this.farm, this.session, ev)
-    this.acceptingCharm = false
-    this.noteSpawn(this.spawns, this.session, ev, alert)
-    const broke = this.debuffs.note(interpretEvent(ev, this.links, this.session.buffRanks), ev.raw, this.lastT)
-    this.feed(ev)
-    if (ev.kind === "loot") this.pushRecent(ev.raw)
-    if (alert && ev.kind !== "charmBreak") this.considerAlert(stripStamp(trimmed), ev, broke)
   }
 
   private noteFarm(farm: FarmMeter, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
