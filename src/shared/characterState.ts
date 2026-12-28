@@ -84,7 +84,11 @@ export function cloneCharacter(state: CharacterState): CharacterState {
     epicDone,
     epicHoldOff,
     procRules: (state.procRules || []).map((rule) => ({ ...rule })),
-    observed: (state.observed || []).map((row) => ({ ...row, samples: [...(row.samples || [])] })),
+    observed: (state.observed || []).map((row) => ({
+      ...row,
+      samples: [...(row.samples || [])],
+      ids: Array.isArray(row.ids) ? [...row.ids] : undefined
+    })),
     exaltBuilds: cloneBuilds(state.exaltBuilds),
     exaltBuild: typeof state.exaltBuild === "string" && state.exaltBuild.trim() ? state.exaltBuild.trim() : null,
     exaltDismissed: [...(state.exaltDismissed || [])].filter((row) => typeof row === "string"),

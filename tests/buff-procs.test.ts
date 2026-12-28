@@ -260,6 +260,36 @@ describe("fade lines and same-name procs", () => {
     expect(learned).toMatchObject({ base: "Cannibalize III", rank: 4, seconds: 30 })
   })
 
+  it("keeps two fades of the same length when they happened at different times", () => {
+    const book = new DurationBook()
+    const timers = new BuffTimerBook(book, buildBuffProcIndex([puma], MANUAL_BUFF_PROCS), ["Spirit of the Puma"])
+    timers.onCast(splitRank("Spirit of the Puma VII"), 1_000)
+    timers.onWorn("Spirit of the Puma", "Vectron", 61_000)
+    timers.onCast(splitRank("Spirit of the Puma VII"), 120_000)
+    timers.onWorn("Spirit of the Puma", "Vectron", 180_000)
+    expect(book.get("Spirit of the Puma", 7)?.samples).toEqual([60, 60])
+  })
+
+  it("does not store the same fade twice when that fade is read again", () => {
+    const book = new DurationBook()
+    book.add("Spirit of Wolf", null, 60, "1000:61000:")
+    book.add("Spirit of Wolf", null, 60, "1000:61000:")
+    book.add("Spirit of Wolf", null, 60, "120000:180000:")
+    expect(book.get("Spirit of Wolf", null)?.samples).toEqual([60, 60])
+  })
+
+  it("lets a replay claim a saved sample that has no fade identity yet", () => {
+    const book = new DurationBook()
+    book.load([{ base: "Spirit of Wolf", rank: null, samples: [60, 61] }])
+    book.claimLegacy = true
+    book.add("Spirit of Wolf", null, 60, "1000:61000:")
+    book.add("Spirit of Wolf", null, 61, "2000:63000:")
+    book.claimLegacy = false
+    expect(book.get("Spirit of Wolf", null)?.samples).toEqual([60, 61])
+    book.add("Spirit of Wolf", null, 60, "3000:63000:")
+    expect(book.get("Spirit of Wolf", null)?.samples).toEqual([60, 61, 60])
+  })
+
   it("times a pet buff without learning an expiry", () => {
     const index = buildBuffProcIndex([], [])
     const book = new DurationBook()

@@ -238,7 +238,7 @@ export class DebuffTracker {
   constructor(
     private catalog: DebuffCatalog,
     private duration: (spell: DebuffSpell, rank: number | null) => DebuffDuration,
-    private learn: (name: string, rank: number | null, seconds: number) => void = () => undefined
+    private learn: (name: string, rank: number | null, seconds: number, id: string) => void = () => undefined
   ) {}
 
   /** A refreshed spell file. Timers that are running keep running. */
@@ -480,7 +480,7 @@ export class DebuffTracker {
     // A rank only adds time, so anything past the rank 0 length ran its course. Mez and root break too often to assume that.
     const full = (cc ? seconds : row.spell.seconds) * 0.95
     if (single && !mark.guessed && elapsed >= full && elapsed <= seconds * 2.2) {
-      this.learn(row.spell.name, row.rank, Math.round(elapsed))
+      this.learn(row.spell.name, row.rank, Math.round(elapsed), `${mark.start}:${t}:${row.targetKey}`)
     }
     return early ? notice("break", row, left) : null
   }

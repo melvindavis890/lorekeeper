@@ -317,8 +317,7 @@ describe("a pending retry is dropped", { timeout: 40000 }, () => {
     const count = await (async () => {
       const host = makeHost(log, { history: "40mb" })
       await host.start()
-      // A reload reads the saved timings and then the same lines again, so durations are not compared here.
-      const out = { n: tells(host).length, clean: { ...totals(host), durations: [] } }
+      const out = { n: tells(host).length, clean: totals(host) }
       host.close()
       return out
     })()
@@ -331,7 +330,7 @@ describe("a pending retry is dropped", { timeout: 40000 }, () => {
     expect(tells(host)).toHaveLength(count.n)
     expect(failed(host)).toBe(0)
     expect(host.snapshot().historyLoading).toBe(false)
-    expect({ ...totals(host), durations: [] }).toEqual(count.clean)
+    expect(totals(host)).toEqual(count.clean)
     // A zone line after that must not claim the lines before it.
     appendFileSync(log, [at(3700, "You have entered Lake of Ill Omen."), at(3701, "You gain experience! (1.000%)")].join(EOL) + EOL)
     await vi.waitFor(() => expect(host.snapshot().zone).toBe("Lake of Ill Omen"), { timeout: 5000, interval: 25 })
