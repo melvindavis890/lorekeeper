@@ -40,7 +40,8 @@ async function waitHistory(host: Host, timeoutMs = 20000) {
   while (Date.now() - t0 < timeoutMs) {
     const snap = host.snapshot()
     if (snap.historyLoading) sawLoading = true
-    if ((sawLoading && !snap.historyLoading) || snap.historyProgress === 100) return
+    // Progress reads 100 just before the older tells are added, so wait for loading to end too.
+    if (!snap.historyLoading && (sawLoading || snap.historyProgress === 100)) return
     await sleep(20)
   }
 }
