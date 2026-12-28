@@ -338,6 +338,11 @@ export class Host {
   private alertRing = new AlertRing<AlertPlay>(8)
   private updateApplying = false
   private alertsArmed = false
+  /**
+   * The first read of the bound log, until it succeeds. A failed one is picked up by the next poll,
+   * which still has to treat the lines as old, and still owes the older history before `historyFrom`.
+   */
+  private firstRead: { alert: boolean; historyFrom: number } | null = null
   private acceptingCharm = false
   private stopCharmAlerts: (() => void) | null = null
   private buffChoiceCache: string[] | null = null
@@ -1542,6 +1547,11 @@ export class Host {
     if (!this.readQueued || rank[kind] >= rank[this.readQueued]) this.readQueued = kind
   }
 
+  /** New lines alert once the bound log has loaded. A first read alerts only when it replaces a log that was already live. */
+  private get alertsLive(): boolean {
+    return this.alertsArmed && (!this.firstRead || this.firstRead.alert)
+  }
+
   private async readFile(reset: boolean, alertOnReset = false) {
     if (this.closed) return
     if (this.readBusy) {
@@ -1558,12 +1568,14 @@ export class Host {
       this.offset = 0
       this.pendingLine = Buffer.alloc(0)
       this.skippingLine = false
+      this.firstRead = { alert: alertOnReset && this.alertsArmed, historyFrom: 0 }
     }
     this.readBusy = true
     this.reading = reset
     this.readError = null
     if (this.reading) this.publish()
-    let historyFrom = 0
+    const first = this.firstRead
+    let done = false
     let delegated = false
     let aborted = false
     const gen = this.historyGen
@@ -1581,7 +1593,7 @@ export class Host {
         this.readBusy = false
         this.reading = false
         this.bindLog(true)
-        await this.readFile(true, this.alertsArmed)
+        await this.readFile(true, this.alertsLive)
         return
       }
       this.logKey = key
@@ -1593,14 +1605,14 @@ export class Host {
         this.readBusy = false
         this.reading = false
         this.bindLog(true)
-        await this.readFile(true, this.alertsArmed)
+        await this.readFile(true, this.alertsLive)
         return
       }
       if (start === 0 && this.pendingLine.length === 0 && st.size > this.maxRead) {
         const cut = st.size - this.maxRead
         const aligned = await alignLogCut(this.logPath, cut)
         start = aligned.start
-        historyFrom = start
+        if (first) first.historyFrom = start
         this.pendingLine = Buffer.alloc(0)
         // The old cut skipped the first tail line and the history scan dropped the
         // same partial line, so an XP line already on that boundary never counted.
@@ -1610,6 +1622,7 @@ export class Host {
       if (st.size <= start && this.pendingLine.length === 0) {
         this.offset = st.size
         this.wallAtLast = Date.now()
+        done = true
         return
       }
       const bytesToRead = Math.max(0, st.size - start) + this.pendingLine.length
@@ -1618,7 +1631,7 @@ export class Host {
         this.reading = showReading
         if (showReading) this.publish()
       }
-      const alerting = this.alertsArmed && (!reset || alertOnReset)
+      const alerting = this.alertsLive
       const fh = await open(this.logPath, "r")
       try {
         let pos = start
@@ -1641,6 +1654,8 @@ export class Host {
           const split = takeCompleteLines(this.pendingLine, buf.subarray(0, read.bytesRead), this.skippingLine)
           this.pendingLine = split.pending
           this.skippingLine = split.skipping
+          // Moves with the lines, so a retry after a failed block does not read the earlier ones again.
+          this.offset = pos
           for (const line of split.lines) {
             if (!this.reads.isCurrent(readGen) || this.closed) {
               aborted = true
@@ -1662,6 +1677,7 @@ export class Host {
         }
         if (aborted) return
         this.offset = pos
+        done = true
       } finally {
         await fh.close()
       }
@@ -1689,11 +1705,15 @@ export class Host {
       this.readBusy = false
       this.reading = false
       this.progress = 100
-      this.alertsArmed = true
+      if (done) {
+        this.alertsArmed = true
+        this.firstRead = null
+      }
       const queued = this.readQueued
       this.readQueued = null
+      const historyFrom = done && first ? first.historyFrom : 0
       const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
-      if (!willHistory) this.progressionBook.sealLeading()
+      if (!willHistory && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
@@ -2009,10 +2029,10 @@ export class Host {
         const st = statSync(this.logPath)
         const key = `${st.dev}:${st.ino}`
         if (this.logKey && key !== this.logKey) void this.readFile(false)
-        else if (st.size > this.offset) void this.readFile(false)
+        else if (this.firstRead || st.size > this.offset) void this.readFile(false)
         else if (st.size < this.offset) {
           this.bindLog(true)
-          void this.readFile(true, this.alertsArmed)
+          void this.readFile(true, this.alertsLive)
         } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish(true)
       }
     }, 1000)
@@ -2021,7 +2041,7 @@ export class Host {
 
   /** A timer runs out between log lines, so the poll watches it. */
   private warnDebuffs() {
-    if (!this.alertsArmed || !this.fileIsLive || this.readBusy) return
+    if (!this.alertsArmed || this.firstRead || !this.fileIsLive || this.readBusy) return
     for (const notice of this.debuffs.due(this.clock(), this.settings.buffWarnSec)) {
       this.considerAlert(`${notice.spell} on ${notice.target} is wearing off.`, null, notice)
     }
@@ -2033,7 +2053,7 @@ export class Host {
   }
 
   private warnSpawns() {
-    if (!this.alertsArmed || this.readBusy || this.historyLoading) return
+    if (!this.alertsArmed || this.firstRead || this.readBusy || this.historyLoading) return
     for (const notice of this.spawns.due(this.wallClock())) {
       this.considerAlert(`${notice.mob} can respawn soon.`, null, null, notice)
     }
