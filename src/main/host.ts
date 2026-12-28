@@ -1692,15 +1692,19 @@ export class Host {
       this.alertsArmed = true
       const queued = this.readQueued
       this.readQueued = null
-      const willHistory = !queued && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
-      if (!willHistory) this.progressionBook.sealLeading()
+      // Lines that arrived during this read queue a tail read. Older history still has to load.
+      const willHistory = (!queued || queued === "tail") && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
+      // Older history names the zone of the first lines, so a live read must not settle it while that loads.
+      if (!willHistory && !this.historyLoading) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
       else if (queued === "live") void this.readFile(true, true)
-      else if (queued === "tail") void this.readFile(false)
-      else if (willHistory) void this.runHistory(historyFrom, gen)
+      else {
+        if (willHistory) void this.runHistory(historyFrom, gen)
+        if (queued === "tail") void this.readFile(false)
+      }
     }
   }
 
