@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.10 - 2026-12-28
+
+- **Duplicate buff-duration samples**: Fixed duplicate buff-duration (and debuff-duration) samples being recorded on launch, log reload, or history setting changes by storing a fade identity per sample and claiming legacy saved samples during replay (PR #59).
+
 ## 1.1.9 - 2026-12-27
 
 - **Retry older history after a failed scan**: On a log over the 40 MB tail limit, a failed older-history scan (for example a file-busy error) is now retried until it succeeds, soon at first and then with longer waits up to about 30 seconds. A failed scan is discarded before it touches any totals so nothing is counted twice, and a failure while totals are being added is not retried. The "Older history could not be read" notice now stays up until the retry succeeds instead of being cleared by the next live read. Early progression lines stay unsettled until older history is in. A log switch, reload, replaced or shortened log, history setting change, or closing the app drops the retry (PR #57).
