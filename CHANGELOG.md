@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.9 - 2026-12-27
+
+- **Retry older history after a failed scan**: On a log over the 40 MB tail limit, a failed older-history scan (for example a file-busy error) is now retried until it succeeds, soon at first and then with longer waits up to about 30 seconds. A failed scan is discarded before it touches any totals so nothing is counted twice, and a failure while totals are being added is not retried. The "Older history could not be read" notice now stays up until the retry succeeds instead of being cleared by the next live read. Early progression lines stay unsettled until older history is in. A log switch, reload, replaced or shortened log, history setting change, or closing the app drops the retry (PR #57).
+
 ## 1.1.8 - 2026-12-27
 
 - **Hide pet tells**: Adds a **Hide pet tells** toggle on the Tells tab, on by default and saved with the rest of Chronicle's settings, plus one-click **Hide** on each conversation, a persisted case-insensitive hidden-sender list, and **Unhide** in the Tells window. Hidden pet tells and hidden senders stay out of the list, tell alerts, and unread counts; turning the toggle off or unhiding a sender restores those tells (PR #51).
