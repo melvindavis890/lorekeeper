@@ -90,6 +90,10 @@ function emptyTotals(): FarmTotals {
   return { kills: 0, xpPct: 0, aa: 0, motes: 0, fragments: 0, copper: 0, drops: 0, activeMs: 0 }
 }
 
+function addTotals(into: FarmTotals, from: FarmTotals) {
+  for (const key of Object.keys(into) as (keyof FarmTotals)[]) into[key] += from[key]
+}
+
 export function farmRates(totals: FarmTotals): FarmRates {
   const hours = totals.activeMs / 3_600_000
   const rate = (n: number) => (totals.activeMs >= FARM_MIN_ACTIVE_MS ? n / hours : null)
@@ -120,6 +124,10 @@ export class FarmMeter {
   private zones = new Map<string, FarmTotals>()
   private items = new Map<string, ItemTally>()
   private revision = 0
+  /** The zone of the first line counted. */
+  private firstZone = FARM_UNKNOWN_ZONE
+  /** A login, a break, or a reset began this count, so older lines are not part of it. */
+  private startedOver = false
   private readonly afkGapMs: number
 
   constructor(opts: { afkGapMs?: number } = {}) {
@@ -172,6 +180,44 @@ export class FarmMeter {
     this.startOver(this.lastT, this.state === "paused")
   }
 
+  /**
+   * Add the meter of the lines just before this one's first line. Only the end of a long log is read
+   * at first, and the rest is counted on its own and added here. The result is the same as one read.
+   */
+  absorb(older: FarmMeter) {
+    this.revision++
+    const place = older.zone
+    const unplaced = this.zones.get(FARM_UNKNOWN_ZONE)
+    if (unplaced && place !== FARM_UNKNOWN_ZONE) {
+      this.zones.delete(FARM_UNKNOWN_ZONE)
+      addTotals(this.zoneTotals(place), unplaced)
+    }
+    if (this.zone === FARM_UNKNOWN_ZONE) this.zone = place
+    if (this.startedOver || older.state === "waiting") return
+    if (this.state === "waiting") {
+      this.state = older.state
+      this.lastT = older.lastT
+      this.lastActive = older.lastActive
+    } else {
+      const gap = this.startedAt - older.lastActive
+      if (gap < 0 || gap >= PLAY_GAP_MS) return
+      if (gap <= this.afkGapMs) {
+        this.totals.activeMs += gap
+        this.zoneTotals(this.firstZone === FARM_UNKNOWN_ZONE ? place : this.firstZone).activeMs += gap
+      } else {
+        this.afkMs += gap
+      }
+    }
+    this.startedAt = older.startedAt
+    this.afkMs += older.afkMs
+    addTotals(this.totals, older.totals)
+    for (const [zone, row] of older.zones) addTotals(this.zoneTotals(zone), row)
+    for (const [key, row] of older.items) {
+      const item = this.items.get(key)
+      this.items.set(key, { ...row, count: row.count + (item?.count ?? 0), drops: row.drops + (item?.drops ?? 0) })
+    }
+  }
+
   view(): FarmView {
     const items = [...this.items.entries()].map(([key, row]) => this.itemRow(key, row))
     const order = (a: FarmItem, b: FarmItem) => b.count - a.count || b.drops - a.drops || a.name.localeCompare(b.name)
@@ -204,12 +250,14 @@ export class FarmMeter {
     this.startedAt = t
     this.pausedAt = paused ? t : 0
     this.state = paused ? "paused" : t ? "running" : "waiting"
+    this.startedOver = true
     this.revision++
   }
 
   private begin(t: number) {
     this.state = "running"
     this.startedAt = t
+    this.firstZone = this.zone
     this.revision++
   }
 
@@ -257,11 +305,11 @@ export class FarmMeter {
     }
   }
 
-  private zoneTotals(): FarmTotals {
-    let row = this.zones.get(this.zone)
+  private zoneTotals(zone = this.zone): FarmTotals {
+    let row = this.zones.get(zone)
     if (!row) {
       row = emptyTotals()
-      this.zones.set(this.zone, row)
+      this.zones.set(zone, row)
     }
     return row
   }
