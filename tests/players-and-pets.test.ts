@@ -150,6 +150,24 @@ describe("every player's pets", () => {
     expect(session.detail(1).damage).toBe(13)
   })
 
+  it("attributes Labn from the live crush, leader, and attack-tell sequence", () => {
+    const session = play([
+      stamp("Labn crushes froglok krup knight for 22 points of damage.", "12:00:01"),
+      stamp("Labn says, 'My leader is Rahh.'", "12:00:02"),
+      stamp("Labn told you, 'Attacking froglok krup knight Master.'", "12:00:03"),
+      stamp("You slash froglok krup knight for 40 points of damage.", "12:00:04"),
+      stamp("Labn crushes froglok krup knight for 18 points of damage.", "12:00:05")
+    ])
+    const fight = session.detail(1)
+    const you = fight.actors.find((row) => row.you)
+    expect(fight.damage).toBe(80)
+    expect(you).toMatchObject({ role: "player", damage: 80 })
+    expect(you?.pets.map((pet) => pet.name)).toEqual(["Labn"])
+    expect(you?.pets[0]).toMatchObject({ damage: 40, hits: 2 })
+    expect(fight.actors.some((row) => row.name === "Labn")).toBe(false)
+    expect(session.detail("session").actors.find((row) => row.you)?.pets.map((pet) => pet.name)).toEqual(["Labn"])
+  })
+
   it("rolls the SK/Necro/Shaman trio into your damage and Show pets without stale charms or other players", () => {
     const session = play([
       stamp("froglok jin shaman has been charmed.", "11:00:00"),

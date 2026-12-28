@@ -52,6 +52,24 @@ describe("older history", () => {
     expect(live.fightSummaries().some((fight) => fight.id < 0 && fight.damage >= 100)).toBe(true)
   })
 
+  it("carries older pet names across history merge so short pets stay out of later ownership checks", () => {
+    const older = new Session("Rahh", [])
+    older.useCompact()
+    older.ingest([
+      parseLine("[Mon Dec 14 10:00:00 2026] Labn says, 'My leader is Rahh.'")!,
+      parseLine("[Mon Dec 14 10:00:01 2026] Labn told you, 'Attacking a moss snake Master.'")!,
+      parseLine("[Mon Dec 14 10:00:02 2026] Labn crushes a moss snake for 22 points of damage.")!
+    ])
+    const live = new Session("Rahh", [])
+    live.ingest([
+      parseLine("[Mon Dec 14 12:00:01 2026] You crush a moss snake for 10 points of damage.")!
+    ])
+    expect(live.yourPetTellNames()).toEqual([])
+    live.absorbHistory(older.exportHistory())
+    expect(live.yourPetTellNames()).toEqual(["labn"])
+    expect(live.petRevision).toBeGreaterThan(0)
+  })
+
   it("drops events older than the selected window", () => {
     const session = new Session("Rahh", [])
     session.useCompact()
@@ -111,6 +129,37 @@ describe("older history", () => {
     expect(done.level).toBe(44)
     host.close()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("hides short pet tells that only older history identified", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "lk-history-pets-"))
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const older = [
+      stamp("Labn says, 'My leader is Rahh.'", "Mon Dec 14 10:00:00 2026"),
+      stamp("Labn told you, 'Attacking a moss snake Master.'", "Mon Dec 14 10:00:01 2026"),
+      stamp("Labn tells you, 'hello'", "Mon Dec 14 10:00:02 2026")
+    ].join("")
+    const tail = [
+      stamp("Joan tells you, 'rez please?'", "Mon Dec 14 12:00:00 2026"),
+      stamp("You crush a moss snake for 25 points of damage.", "Mon Dec 14 12:00:05 2026")
+    ].join("")
+    writeFileSync(log, older + tail)
+    const host = new Host({
+      userData: path.join(dir, "user"),
+      dataDir: path.resolve("data"),
+      logPath: log,
+      maxRead: tail.length,
+      network: false
+    })
+    try {
+      await host.start()
+      await host.whenIdle()
+      await host.whenHistoryIdle()
+      expect(host.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan"])
+    } finally {
+      host.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it("streams a 500MB log without keeping the raw lines", async () => {

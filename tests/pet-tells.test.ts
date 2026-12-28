@@ -7,6 +7,7 @@ import { evaluateAlerts, type AlertContext, type AlertRule } from "../src/shared
 import { parseLine } from "../src/shared/parse"
 import {
   looksLikeGeneratedPetName,
+  looksLikeAmbiguousPetReply,
   looksLikePetName,
   looksLikePetResponse,
   normalizeHiddenTellSenders,
@@ -137,8 +138,7 @@ const RESPONSES = [
   "Sitting down, Master.",
   "Standing up, Master.",
   "Not casting spells, Master.",
-  "I am unable to wake froglok krup knight, Master.",
-  "I beg forgiveness, Master. That is not a legal target."
+  "I am unable to wake froglok krup knight, Master."
 ]
 
 function bookFrom(lines: string[]): TellBook {
@@ -208,6 +208,17 @@ describe("pet tell matching", () => {
     expect(looksLikePetResponse("meet me at the bank, Master.")).toBe(false)
     expect(looksLikePetResponse("Following you")).toBe(false)
     expect(looksLikePetResponse("I am unable to wake froglok jin shaman, Master.")).toBe(true)
+    expect(looksLikePetResponse("That is not a legal target.")).toBe(false)
+    expect(looksLikeAmbiguousPetReply("That is not a legal target.")).toBe(true)
+    expect(looksLikeAmbiguousPetReply("I beg forgiveness, Master. That is not a legal target.")).toBe(true)
+  })
+
+  it("does not hide ambiguous pet-like lines from ordinary players", () => {
+    const prefs = { hidePetTells: true, hiddenTellSenders: [] as string[] }
+    expect(shouldHideTell({ partner: "Mira", from: "Mira", direction: "in", message: "That is not a legal target." }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Joan", from: "Joan", direction: "in", message: "I beg forgiveness, Master." }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Labn", from: "Labn", direction: "in", message: "That is not a legal target." }, { ...prefs, knownPets: ["Labn"] })).toBe(true)
+    expect(shouldHideTell({ partner: "Xabeker", from: "Xabeker", direction: "in", message: "That is not a legal target." }, prefs)).toBe(true)
   })
 
   it("hides short confirmed pets and their replies without hiding real players", () => {
@@ -371,21 +382,24 @@ describe("tell hide settings", () => {
     ]
     writeFileSync(log, `${lines.join("\n")}\n`)
     const host = new Host({ userData, dataDir: path.join(ROOT, "data"), logPath: log, network: false })
-    await host.start()
-    await host.whenIdle()
-    expect(host.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
     const crlfDir = mkdtempSync(path.join(os.tmpdir(), "chron-short-pets-crlf-"))
     const crlfLog = path.join(crlfDir, "eqlog_Rahh_freeport.txt")
     const crlfUser = path.join(crlfDir, "user")
     mkdirSync(crlfUser)
     writeFileSync(crlfLog, `${lines.join("\r\n")}\r\n`)
     const crlfHost = new Host({ userData: crlfUser, dataDir: path.join(ROOT, "data"), logPath: crlfLog, network: false })
-    await crlfHost.start()
-    await crlfHost.whenIdle()
-    expect(crlfHost.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
-    host.close()
-    crlfHost.close()
-    rmSync(dir, { recursive: true, force: true })
-    rmSync(crlfDir, { recursive: true, force: true })
+    try {
+      await host.start()
+      await host.whenIdle()
+      expect(host.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
+      await crlfHost.start()
+      await crlfHost.whenIdle()
+      expect(crlfHost.snapshot().tells.messages.map((row) => row.partner)).toEqual(["Joan", "Vectron"])
+    } finally {
+      host.close()
+      crlfHost.close()
+      rmSync(dir, { recursive: true, force: true })
+      rmSync(crlfDir, { recursive: true, force: true })
+    }
   })
 })

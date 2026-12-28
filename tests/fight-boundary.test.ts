@@ -85,6 +85,21 @@ describe("fight boundaries and DPS", () => {
     expect(fights[1]).toMatchObject({ damage: 800, label: "a froglok krup knight" })
   })
 
+  it("keeps one fight when two same-name mobs are up and only one dies", () => {
+    const session = play([
+      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:00"),
+      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:01"),
+      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:02"),
+      stamp("You have slain a froglok krup knight!", "12:00:03"),
+      stamp("a froglok krup knight slashes YOU for 18 points of damage.", "12:00:04"),
+      stamp("You slash a froglok krup knight for 350 points of damage.", "12:00:05"),
+      stamp("You have slain a froglok krup knight!", "12:00:08")
+    ])
+    const fights = session.fightSummaries()
+    expect(fights).toHaveLength(1)
+    expect(fights[0]).toMatchObject({ damage: 1150, label: "a froglok krup knight", kills: 2 })
+  })
+
   it("closes a fight whose only targets were skipped charmed names once the charm is over", () => {
     const session = play([
       stamp("a bat has been charmed.", "12:00:00"),

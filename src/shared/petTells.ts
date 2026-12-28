@@ -70,8 +70,12 @@ const PET_RESPONSE = [
   /^now holding,?\s*master\.+$/i,
   /^no longer holding,?\s*master\.+$/i,
   /^casting\b.+,?\s*master\.+$/i,
-  /^i am unable to wake\b.+,?\s*master\.+$/i,
-  /^i beg forgiveness,?\s*master\.+.+$/i,
+  /^i am unable to wake\b.+,?\s*master\.+$/i
+]
+
+/** Lines a player could also say. Hide them only from a known or generated pet name. */
+const PET_REPLY_AMBIGUOUS = [
+  /^i beg forgiveness,?\s*master\.?.*$/i,
   /^that is not a legal target\.?$/i
 ]
 
@@ -172,6 +176,12 @@ export function looksLikePetResponse(message: string): boolean {
   return PET_RESPONSE.some((pattern) => pattern.test(text))
 }
 
+export function looksLikeAmbiguousPetReply(message: string): boolean {
+  const text = message.trim()
+  if (!text) return false
+  return PET_REPLY_AMBIGUOUS.some((pattern) => pattern.test(text))
+}
+
 export function knownPetSet(names: readonly string[] | undefined): Set<string> {
   return new Set((names || []).map((name) => senderKey(name)).filter(Boolean))
 }
@@ -187,7 +197,9 @@ export function isPetTell(
 ): boolean {
   if (isKnownPetName(row.partner, knownPets) || isKnownPetName(row.from, knownPets)) return true
   if (looksLikePetName(row.partner) || looksLikePetName(row.from)) return true
-  return row.direction === "in" && looksLikePetResponse(row.message)
+  if (row.direction !== "in") return false
+  if (looksLikePetResponse(row.message)) return true
+  return looksLikeAmbiguousPetReply(row.message) && (looksLikePetName(row.from) || isKnownPetName(row.from, knownPets))
 }
 
 export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): boolean {
@@ -199,10 +211,11 @@ export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): b
 export function shouldHideTell(
   row: { partner: string; from: string; direction: "in" | "out"; message: string },
   prefs: TellHidePrefs,
-  hidden = hiddenTellSenderSet(prefs.hiddenTellSenders)
+  hidden = hiddenTellSenderSet(prefs.hiddenTellSenders),
+  knownPets = knownPetSet(prefs.knownPets)
 ): boolean {
   if (isHiddenTellSender(row.partner, hidden) || isHiddenTellSender(row.from, hidden)) return true
-  return prefs.hidePetTells && isPetTell(row, knownPetSet(prefs.knownPets))
+  return prefs.hidePetTells && isPetTell(row, knownPets)
 }
 
 /** Incoming tell wording used by alerts when a parsed event is missing. */

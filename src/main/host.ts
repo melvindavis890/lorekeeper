@@ -34,7 +34,7 @@ import { FarmMeter } from "../shared/farm"
 import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
 import { TellBook, tellPartnerKey, visibleTellView } from "../shared/tells"
-import { normalizeHiddenTellSenders, shouldHideTell, tellFromAlertBody } from "../shared/petTells"
+import { hiddenTellSenderSet, knownPetSet, normalizeHiddenTellSenders, shouldHideTell, tellFromAlertBody } from "../shared/petTells"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -2985,7 +2985,7 @@ export class Host {
         const told = tellFromAlertBody(body)
         return told ? { partner: told.from, from: told.from, direction: "in" as const, message: told.message } : null
       })()
-    const suppressTell = Boolean(spoken && shouldHideTell(spoken, hidePrefs))
+    const suppressTell = Boolean(spoken && shouldHideTell(spoken, hidePrefs, hiddenTellSenderSet(hidePrefs.hiddenTellSenders), knownPetSet(hidePrefs.knownPets)))
     const plays = evaluateAlerts(rules, {
       body,
       event: ev,

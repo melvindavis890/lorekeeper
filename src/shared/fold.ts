@@ -46,6 +46,10 @@ export interface HistorySlice {
   playSessionStart: number
   /** How the first play session in this pass began. */
   playOpenedBy: "start" | "login"
+  /** Pet ownership learned in this pass, so Tells can hide short names after older history merges. */
+  petOwners?: [string, string][]
+  pets?: string[]
+  toldYours?: string[]
 }
 
 /** A one-level death ding is not Reincarnation. A reset to 1–2, or a drop of 5+, is. */
@@ -314,6 +318,9 @@ interface TargetInfo {
   name: string
   playerDamage: number
   dead: boolean
+  deaths: number
+  lastDeathT: number
+  lastIncomingT: number
 }
 
 class Tally {
@@ -535,7 +542,10 @@ export class Session {
       lastEventT: this.lastEventT,
       playSessionId: this.playId,
       playSessionStart: this.playStart,
-      playOpenedBy: this.openedBy
+      playOpenedBy: this.openedBy,
+      petOwners: [...this.petOwners.entries()],
+      pets: [...this.pets],
+      toldYours: [...this.toldYours]
     }
   }
 
@@ -576,6 +586,28 @@ export class Session {
     }
     if (slice.levelMarks?.length) this.levelMarks = [...slice.levelMarks, ...this.levelMarks]
     if (slice.aaMarks?.length) this.aaMarks = [...slice.aaMarks, ...this.aaMarks]
+    this.absorbPetNames(slice)
+  }
+
+  /** Older history can be the only place a short pet announced itself. Keep those names for Tell hiding. */
+  private absorbPetNames(slice: HistorySlice) {
+    let changed = false
+    for (const [name, owner] of slice.petOwners || []) {
+      if (!name || this.petOwners.has(name)) continue
+      this.petOwners.set(name, owner)
+      changed = true
+    }
+    for (const name of slice.pets || []) {
+      if (!name || this.pets.has(name)) continue
+      this.pets.add(name)
+      changed = true
+    }
+    for (const name of slice.toldYours || []) {
+      if (!name || this.toldYours.has(name)) continue
+      this.toldYours.add(name)
+      changed = true
+    }
+    if (changed) this.petRevision += 1
   }
 
   /**
@@ -884,7 +916,11 @@ export class Session {
       const fight = this.fight
       if (fight) {
         const target = fight.targets.get(k)
-        if (target) target.dead = true
+        if (target) {
+          target.dead = true
+          target.deaths += 1
+          target.lastDeathT = ev.t
+        }
       }
       if (this.creditsKill(ev.killer)) {
         this.session.kills++
@@ -893,6 +929,8 @@ export class Session {
       if (this.isYou(ev.victim) || this.isYouTarget(ev.victim)) {
         this.closeFight()
         this.dropCharms()
+      } else if (this.charmed.has(k)) {
+        this.charmed.delete(k)
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
         this.pendingXp = null
@@ -1338,8 +1376,9 @@ export class Session {
     }
   }
 
-  private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
+  private ensureFight(t: number, target: string | null, fromFriendly: boolean, incomingFrom: string | null = null): Tally | null {
     if (this.fight && t - this.fight.end > QUIET_MS) this.closeFight()
+    if (this.fight && incomingFrom) this.noteIncomingTarget(this.fight, incomingFrom, t)
     // A dead pull ends the fight. The next swing starts a new one, even against the same name.
     if (this.fight && fromFriendly && this.allDead(this.fight)) this.closeFight()
     if (!fromFriendly) {
@@ -1361,6 +1400,17 @@ export class Session {
     if (fight.targets.size === 0) return false
     for (const t of fight.targets.values()) if (!t.dead) return false
     return true
+  }
+
+  /**
+   * Same-name adds share one target row. A death marks that row dead, but a later swing
+   * from the same name means another copy is still up, so the fight stays open.
+   */
+  private noteIncomingTarget(fight: Tally, source: string, t: number) {
+    const target = fight.targets.get(keyOf(source))
+    if (!target) return
+    target.lastIncomingT = t
+    if (target.dead && t >= target.lastDeathT) target.dead = false
   }
 
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
@@ -1400,7 +1450,7 @@ export class Session {
     }
     const stamped = { ...ev, ability }
     const opens = (friendly && !incoming) || (incoming && !friendly)
-    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens)
+    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens, incoming && !friendly ? ev.source : null)
     this.recordDamage(this.session, stamped, friendly)
     if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
@@ -1451,7 +1501,7 @@ export class Session {
       const tk = keyOf(ev.target)
       let target = tally.targets.get(tk)
       if (!target) {
-        target = { name: ev.target, playerDamage: 0, dead: false }
+        target = { name: ev.target, playerDamage: 0, dead: false, deaths: 0, lastDeathT: 0, lastIncomingT: 0 }
         tally.targets.set(tk, target)
       }
       target.playerDamage += ev.amount
@@ -2114,10 +2164,10 @@ export class Session {
     return base
   }
 
-  /** Session Show pets lists current pets. Expired charms stay in your totals for that fight only. */
+  /** Fight Show pets keeps charm rows. Session and Zone overall list only charms that are still up. */
   private listPet(pet: ActorRow, scope: "fight" | "session" | "zone"): boolean {
     if (!pet.charm) return true
-    if (scope !== "session") return true
+    if (scope === "fight") return true
     return this.charmed.has(keyOf(pet.name))
   }
 
