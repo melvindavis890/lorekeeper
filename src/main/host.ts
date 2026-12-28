@@ -106,6 +106,8 @@ import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldEx
 
 const MAX_READ = 40 * 1024 * 1024
 const STALE_HOURS = 6
+/** The longest wait between tries at an older-history scan that keeps failing. A poll is a second. */
+const HISTORY_RETRY_MAX_POLLS = 30
 
 /** Live-tail appends at or below this size stay off the reading banner. */
 export const LARGE_READ_BYTES = 512 * 1024
@@ -325,6 +327,10 @@ export class Host {
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
+  /** An older-history scan that failed, and how many polls to let pass before the next try. */
+  private historyRetry: { from: number; tries: number; wait: number } | null = null
+  /** Apart from `readError`, which every live read clears. This one stays until older history is in. */
+  private historyError: string | null = null
   private gear: InventoryLayout | null = null
   private inventoryText: string | null = null
   private inventoryBytes = 0
@@ -595,7 +601,7 @@ export class Host {
       keepScribed: this.settings.keepScribed,
       buffWarnSec: this.settings.buffWarnSec,
       coin: formatCoin(this.session.coinCopper),
-      alerts: [...this.alerts, ...(this.readError ? [this.readError] : []), ...this.session.alerts].slice(0, 8),
+      alerts: [...this.alerts, ...(this.readError ? [this.readError] : []), ...(this.historyError ? [this.historyError] : []), ...this.session.alerts].slice(0, 8),
       inventoryPath: this.inventoryPath,
       inventoryName: this.inventoryPath ? inventoryFileLabel(this.inventoryPath, this.character, this.server) : null,
       inventoryWhen: this.inventoryUpdated ? formatExportStamp(this.inventoryUpdated) : null,
@@ -1330,6 +1336,8 @@ export class Host {
     this.tailLoaded = false
     this.historyLoading = false
     this.historyProgress = 0
+    this.historyRetry = null
+    this.historyError = null
     this.finishHistory()
     this.offset = 0
     this.pendingLine = Buffer.alloc(0)
@@ -1755,7 +1763,7 @@ export class Host {
       // Lines that arrived during this read queue a tail read. Older history still has to load.
       const willHistory = (!queued || queued === "tail") && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
-      if (!willHistory && !this.historyLoading && !this.firstRead) this.progressionBook.sealLeading()
+      if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
       this.finishIdle()
       this.publish()
@@ -1768,11 +1776,24 @@ export class Host {
     }
   }
 
-  private async runHistory(tailStart: number, gen: number) {
+  /** The poll calls this. Tries again soon at first, then less often, because a scan reads the whole older log. */
+  private retryHistory() {
+    const retry = this.historyRetry
+    if (!retry || this.firstRead) return
+    if (retry.wait > 0) retry.wait--
+    else void this.runHistory(retry.from, this.historyGen, retry.tries)
+  }
+
+  private async runHistory(tailStart: number, gen: number, tries = 0) {
     if (this.closed || gen !== this.historyGen || !this.logPath || this.settings.history === "40mb") {
-      if (!this.closed && gen === this.historyGen) this.progressionBook.sealLeading()
+      if (!this.closed && gen === this.historyGen) {
+        this.historyRetry = null
+        this.historyError = null
+        this.progressionBook.sealLeading()
+      }
       return
     }
+    this.historyRetry = null
     this.historyLoading = true
     this.historyProgress = 0
     this.publish()
@@ -1794,6 +1815,7 @@ export class Host {
     this.historyTells = tells
     const farm = new FarmMeter()
     this.historyFarm = farm
+    let scanned = false
     let absorbed = false
     try {
       await scanLogPrefix({
@@ -1811,6 +1833,7 @@ export class Host {
         }
       })
       if (gen !== this.historyGen) return
+      scanned = true
       this.session.absorbHistory(session.exportHistory())
       this.spawns.absorb(spawns)
       this.spawns.reconcileCrawl(this.session.zone)
@@ -1826,13 +1849,17 @@ export class Host {
       this.settings.observed = this.book.all()
       this.saveSoon()
       this.historyProgress = 100
+      this.historyError = null
     } catch (err) {
       if (gen === this.historyGen) {
-        this.readError = err instanceof Error ? `Older history could not be read. ${err.message}` : "Older history could not be read."
+        // A failed scan only filled the books above, so it can run again. Once they are being added, it cannot.
+        if (!scanned) this.historyRetry = { from: tailStart, tries: tries + 1, wait: Math.min(HISTORY_RETRY_MAX_POLLS, 2 ** tries - 1) }
+        this.historyProgress = 0
+        this.historyError = err instanceof Error ? `Older history could not be read. ${err.message}` : "Older history could not be read."
       }
     } finally {
       this.historyProgression = releaseHistoryBook(this.historyProgression, older)
-      if (!absorbed && gen === this.historyGen) this.progressionBook.sealLeading()
+      if (!absorbed && !this.historyRetry && gen === this.historyGen) this.progressionBook.sealLeading()
       if (this.historySpawns === spawns) this.historySpawns = null
       if (this.historyDeaths === deaths) this.historyDeaths = null
       if (this.historyTells === tells) this.historyTells = null
@@ -2087,6 +2114,7 @@ export class Host {
           this.bindLog(true)
           void this.readFile(true, this.alertsLive)
         } else if (this.fileIsLive || this.spawns.ticking(this.wallClock())) this.publish(true)
+        this.retryHistory()
       }
     }, 1000)
     this.pollTimer.unref()
