@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.11 - 2026-12-28
+
+- **Charms, pets, fight timers, and short pet tells**: Charms now end on break, zone, login, death, charmed-mob death, or a 30-minute gap, so old charmed mobs no longer stick under Show pets or get skipped as fight targets. Zone overall hides expired charms too. Summoned pets like Labn, Lobekn, and Vonober are credited correctly. Heals and HoT ticks no longer stretch fight duration or attach after all targets die, and the next pull after a kill starts a fresh fight. Known limitation: two same-name mobs pulled together split into two fights. Short pet names and pet replies (wake-up, illegal-target) stay out of Tells, including from older history, with newer pet ownership winning (PR #61).
+
 ## 1.1.10 - 2026-12-28
 
 - **Duplicate buff-duration samples**: Fixed duplicate buff-duration (and debuff-duration) samples being recorded on launch, log reload, or history setting changes by storing a fade identity per sample and claiming legacy saved samples during replay (PR #59).
