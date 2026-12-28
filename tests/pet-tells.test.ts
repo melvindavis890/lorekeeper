@@ -209,14 +209,17 @@ describe("pet tell matching", () => {
     expect(looksLikePetResponse("Following you")).toBe(false)
     expect(looksLikePetResponse("I am unable to wake froglok jin shaman, Master.")).toBe(true)
     expect(looksLikePetResponse("That is not a legal target.")).toBe(false)
+    expect(looksLikePetResponse("I beg forgiveness, Master. That is not a legal target.")).toBe(true)
     expect(looksLikeAmbiguousPetReply("That is not a legal target.")).toBe(true)
-    expect(looksLikeAmbiguousPetReply("I beg forgiveness, Master. That is not a legal target.")).toBe(true)
+    expect(looksLikeAmbiguousPetReply("I beg forgiveness, Master.")).toBe(true)
+    expect(looksLikeAmbiguousPetReply("I beg forgiveness, Master. That is not a legal target.")).toBe(false)
   })
 
   it("does not hide ambiguous pet-like lines from ordinary players", () => {
     const prefs = { hidePetTells: true, hiddenTellSenders: [] as string[] }
     expect(shouldHideTell({ partner: "Mira", from: "Mira", direction: "in", message: "That is not a legal target." }, prefs)).toBe(false)
     expect(shouldHideTell({ partner: "Joan", from: "Joan", direction: "in", message: "I beg forgiveness, Master." }, prefs)).toBe(false)
+    expect(shouldHideTell({ partner: "Mira", from: "Mira", direction: "in", message: "I beg forgiveness, Master. That is not a legal target." }, prefs)).toBe(true)
     expect(shouldHideTell({ partner: "Labn", from: "Labn", direction: "in", message: "That is not a legal target." }, { ...prefs, knownPets: ["Labn"] })).toBe(true)
     expect(shouldHideTell({ partner: "Xabeker", from: "Xabeker", direction: "in", message: "That is not a legal target." }, prefs)).toBe(true)
   })

@@ -70,6 +70,29 @@ describe("older history", () => {
     expect(live.petRevision).toBeGreaterThan(0)
   })
 
+  it("lets newer pet ownership win when older history names the same pet", () => {
+    const older = new Session("Rahh", [])
+    older.useCompact()
+    older.ingest([
+      parseLine("[Mon Dec 14 10:00:00 2026] Labn says, 'My leader is Rahh.'")!,
+      parseLine("[Mon Dec 14 10:00:01 2026] Labn told you, 'Attacking a moss snake Master.'")!,
+      parseLine("[Mon Dec 14 10:00:02 2026] Labn crushes a moss snake for 22 points of damage.")!,
+      parseLine("[Mon Dec 14 10:00:03 2026] Lobekn says, 'My leader is Rahh.'")!
+    ])
+    const live = new Session("Rahh", [])
+    live.ingest([
+      parseLine("[Mon Dec 14 12:00:00 2026] Labn says, 'My leader is Vectron.'")!,
+      parseLine("[Mon Dec 14 12:00:01 2026] Labn crushes a moss snake for 18 points of damage.")!,
+      parseLine("[Mon Dec 14 12:00:02 2026] You crush a moss snake for 10 points of damage.")!
+    ])
+    live.absorbHistory(older.exportHistory())
+    expect(live.yourPetTellNames()).toEqual(["lobekn"])
+    const detail = live.detail("session")
+    const vectron = detail.actors.find((row) => row.name === "Vectron")
+    expect(vectron?.pets.map((pet) => pet.name)).toEqual(["Labn"])
+    expect(detail.actors.find((row) => row.you)?.pets.map((pet) => pet.name) || []).not.toContain("Labn")
+  })
+
   it("drops events older than the selected window", () => {
     const session = new Session("Rahh", [])
     session.useCompact()

@@ -70,12 +70,13 @@ const PET_RESPONSE = [
   /^now holding,?\s*master\.+$/i,
   /^no longer holding,?\s*master\.+$/i,
   /^casting\b.+,?\s*master\.+$/i,
-  /^i am unable to wake\b.+,?\s*master\.+$/i
+  /^i am unable to wake\b.+,?\s*master\.+$/i,
+  /^i beg forgiveness,?\s*master\.?\s*that is not a legal target\.?$/i
 ]
 
 /** Lines a player could also say. Hide them only from a known or generated pet name. */
 const PET_REPLY_AMBIGUOUS = [
-  /^i beg forgiveness,?\s*master\.?.*$/i,
+  /^i beg forgiveness,?\s*master\.?$/i,
   /^that is not a legal target\.?$/i
 ]
 
@@ -198,8 +199,7 @@ export function isPetTell(
   if (isKnownPetName(row.partner, knownPets) || isKnownPetName(row.from, knownPets)) return true
   if (looksLikePetName(row.partner) || looksLikePetName(row.from)) return true
   if (row.direction !== "in") return false
-  if (looksLikePetResponse(row.message)) return true
-  return looksLikeAmbiguousPetReply(row.message) && (looksLikePetName(row.from) || isKnownPetName(row.from, knownPets))
+  return looksLikePetResponse(row.message)
 }
 
 export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): boolean {
