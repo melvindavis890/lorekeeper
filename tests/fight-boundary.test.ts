@@ -95,15 +95,27 @@ describe("fight boundaries and DPS", () => {
       stamp("You have slain a froglok krup knight!", "12:00:04"),
       stamp("a froglok krup knight slashes Labn for 18 points of damage.", "12:00:08"),
       stamp("You slash a froglok krup knight for 500 points of damage.", "12:00:09"),
-      stamp("You healed You for 40 hit points by Light Healing.", "12:00:10"),
       stamp("You have slain a froglok krup knight!", "12:00:12")
     ])
     const fights = session.fightSummaries()
     expect(fights).toHaveLength(2)
     expect(fights[0]).toMatchObject({ damage: 1000, label: "a froglok krup knight" })
-    expect(session.detail(1).healing).toBe(0)
     expect(fights[1]).toMatchObject({ damage: 500, label: "a froglok krup knight" })
-    expect(session.detail(2).healing).toBe(40)
+  })
+
+  it("does not attach a heal that lands between a death and the next same-name pull", () => {
+    const session = play([
+      stamp("You slash a froglok krup knight for 1000 points of damage.", "12:00:00"),
+      stamp("You have slain a froglok krup knight!", "12:00:04"),
+      stamp("You healed You for 40 hit points by Light Healing.", "12:00:06"),
+      stamp("You slash a froglok krup knight for 500 points of damage.", "12:00:09"),
+      stamp("You have slain a froglok krup knight!", "12:00:12")
+    ])
+    const fights = session.fightSummaries()
+    expect(fights).toHaveLength(2)
+    expect(session.detail(1).healing).toBe(0)
+    expect(session.detail(2).healing).toBe(0)
+    expect(session.detail("session").healing).toBe(40)
   })
 
   it("does not let HoTs bridge the quiet gap into the next same-name pull", () => {
@@ -121,68 +133,32 @@ describe("fight boundaries and DPS", () => {
     expect(fights[1]).toMatchObject({ damage: 800, label: "a froglok krup knight" })
   })
 
-  it("keeps one fight when two same-name mobs are up and the survivor hits first", () => {
+  it("splits the fight when the first of two same-name mobs dies", () => {
     const session = play([
-      stamp("Labn says, 'My leader is Rahh.'", "12:00:00"),
-      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:01"),
-      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:02"),
-      stamp("a froglok krup knight slashes Labn for 16 points of damage.", "12:00:02"),
-      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:03"),
-      stamp("You have slain a froglok krup knight!", "12:00:04"),
-      stamp("a froglok krup knight slashes YOU for 18 points of damage.", "12:00:05"),
-      stamp("You slash a froglok krup knight for 350 points of damage.", "12:00:06"),
-      stamp("You have slain a froglok krup knight!", "12:00:08")
-    ])
-    const fights = session.fightSummaries()
-    expect(fights).toHaveLength(1)
-    expect(fights[0]).toMatchObject({ damage: 1150, label: "a froglok krup knight", kills: 2 })
-  })
-
-  it("keeps one fight when your side hits the surviving same-name mob first", () => {
-    const session = play([
-      stamp("Labn says, 'My leader is Rahh.'", "12:00:00"),
-      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:01"),
-      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:02"),
-      stamp("a froglok krup knight slashes Labn for 16 points of damage.", "12:00:02"),
+      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:00"),
+      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:01"),
+      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:02"),
       stamp("You have slain a froglok krup knight!", "12:00:03"),
-      stamp("You slash a froglok krup knight for 350 points of damage.", "12:00:04"),
-      stamp("You have slain a froglok krup knight!", "12:00:07")
-    ])
-    const fights = session.fightSummaries()
-    expect(fights).toHaveLength(1)
-    expect(fights[0]).toMatchObject({ damage: 750, label: "a froglok krup knight", kills: 2 })
-  })
-
-  it("keeps one fight when your side misses the surviving same-name mob first", () => {
-    const session = play([
-      stamp("Labn says, 'My leader is Rahh.'", "12:00:00"),
-      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:01"),
-      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:02"),
-      stamp("a froglok krup knight slashes Labn for 16 points of damage.", "12:00:02"),
-      stamp("You have slain a froglok krup knight!", "12:00:03"),
-      stamp("You try to slash a froglok krup knight, but a froglok krup knight dodges!", "12:00:04"),
+      stamp("a froglok krup knight slashes YOU for 18 points of damage.", "12:00:04"),
       stamp("You slash a froglok krup knight for 350 points of damage.", "12:00:05"),
       stamp("You have slain a froglok krup knight!", "12:00:08")
     ])
     const fights = session.fightSummaries()
-    expect(fights).toHaveLength(1)
-    expect(fights[0]).toMatchObject({ damage: 750, label: "a froglok krup knight", kills: 2 })
+    expect(fights).toHaveLength(2)
+    expect(fights[0]).toMatchObject({ damage: 800, label: "a froglok krup knight", kills: 1 })
+    expect(fights[1]).toMatchObject({ damage: 350, label: "a froglok krup knight", kills: 1 })
   })
 
-  it("keeps one fight when the surviving same-name mob only misses", () => {
+  it("does not start a fight from an enemy miss", () => {
     const session = play([
-      stamp("Labn says, 'My leader is Rahh.'", "12:00:00"),
-      stamp("You slash a froglok krup knight for 400 points of damage.", "12:00:01"),
-      stamp("a froglok krup knight slashes YOU for 20 points of damage.", "12:00:02"),
-      stamp("a froglok krup knight slashes Labn for 16 points of damage.", "12:00:02"),
-      stamp("You have slain a froglok krup knight!", "12:00:03"),
-      stamp("a froglok krup knight tries to slash YOU, but YOU dodge!", "12:00:04"),
-      stamp("You slash a froglok krup knight for 350 points of damage.", "12:00:05"),
-      stamp("You have slain a froglok krup knight!", "12:00:08")
+      stamp("a froglok krup knight tries to slash YOU, but YOU dodge!", "12:00:00"),
+      stamp("You slash a froglok krup knight for 500 points of damage.", "12:00:02"),
+      stamp("You have slain a froglok krup knight!", "12:00:04")
     ])
     const fights = session.fightSummaries()
     expect(fights).toHaveLength(1)
-    expect(fights[0]).toMatchObject({ damage: 750, label: "a froglok krup knight", kills: 2 })
+    expect(fights[0]).toMatchObject({ damage: 500, label: "a froglok krup knight" })
+    expect(session.openFightId()).toBe(1)
   })
 
   it("closes a fight whose only targets were skipped charmed names once the charm is over", () => {

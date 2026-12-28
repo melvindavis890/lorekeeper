@@ -318,17 +318,6 @@ interface TargetInfo {
   name: string
   playerDamage: number
   dead: boolean
-  /** Live engaged copies of this name. Same-name adds share one row. */
-  live: number
-  deaths: number
-  lastDeathT: number
-  /** Recent incoming swing window, used to count same-name copies hitting different friendlies. */
-  swingT: number
-  swingFriends: string[]
-}
-
-function freshTarget(name: string): TargetInfo {
-  return { name, playerDamage: 0, dead: false, live: 1, deaths: 0, lastDeathT: 0, swingT: 0, swingFriends: [] }
 }
 
 class Tally {
@@ -928,12 +917,7 @@ export class Session {
       const fight = this.fight
       if (fight) {
         const target = fight.targets.get(k)
-        if (target) {
-          if (target.live > 0) target.live -= 1
-          target.deaths += 1
-          target.lastDeathT = ev.t
-          target.dead = target.live <= 0
-        }
+        if (target) target.dead = true
       }
       if (this.creditsKill(ev.killer)) {
         this.session.kills++
@@ -1389,16 +1373,12 @@ export class Session {
     }
   }
 
-  private ensureFight(
-    t: number,
-    target: string | null,
-    fromFriendly: boolean,
-    incomingFrom: string | null = null,
-    incomingOn: string | null = null
-  ): Tally | null {
+  private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
     if (this.fight && t - this.fight.end > QUIET_MS) this.closeFight()
-    if (this.fight && incomingFrom) this.noteIncomingTarget(this.fight, incomingFrom, incomingOn, t)
-    // A dead pull ends the fight. The next swing starts a new one, even against the same name.
+    // Once every engaged target is dead, the next swing starts a new fight, even against the same name.
+    // The log has no mob ids, so two copies of one name share a row. If both are pulled together,
+    // the fight splits when the first copy dies. A split fight is a smaller error than a merged one,
+    // which stretches duration and drops DPS.
     if (this.fight && fromFriendly && this.allDead(this.fight)) this.closeFight()
     if (!fromFriendly) {
       if (this.fight && target && this.fight.targets.has(keyOf(target))) return this.fight
@@ -1417,41 +1397,8 @@ export class Session {
 
   private allDead(fight: Tally): boolean {
     if (fight.targets.size === 0) return false
-    for (const t of fight.targets.values()) if (t.live > 0) return false
+    for (const t of fight.targets.values()) if (!t.dead) return false
     return true
-  }
-
-  /**
-   * Same-name adds share one target row. Keep the fight open only while a live copy
-   * of that name is still engaged. A later hit from a fresh pull does not revive it.
-   */
-  private noteIncomingTarget(fight: Tally, source: string, friendly: string | null, t: number) {
-    const key = keyOf(source)
-    const target = fight.targets.get(key)
-    if (target && target.live > 0) {
-      if (friendly) this.noteSameNameSwing(target, friendly, t)
-      return
-    }
-    if (target && target.live <= 0 && !this.allDead(fight)) {
-      target.live = 1
-      target.dead = false
-      if (friendly) this.noteSameNameSwing(target, friendly, t)
-    }
-  }
-
-  /** Two copies of one name hitting different friendlies in a short window are both engaged. */
-  private noteSameNameSwing(target: TargetInfo, friendly: string, t: number) {
-    const key = keyOf(friendly)
-    if (!target.swingT || t - target.swingT > 2000) {
-      target.swingT = t
-      target.swingFriends = [key]
-      return
-    }
-    if (!target.swingFriends.includes(key)) target.swingFriends.push(key)
-    if (target.swingFriends.length > target.live) {
-      target.live = target.swingFriends.length
-      target.dead = false
-    }
   }
 
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
@@ -1491,13 +1438,7 @@ export class Session {
     }
     const stamped = { ...ev, ability }
     const opens = (friendly && !incoming) || (incoming && !friendly)
-    const fight = this.ensureFight(
-      ev.t,
-      incoming ? null : ev.target,
-      opens,
-      incoming && !friendly ? ev.source : null,
-      incoming && !friendly ? ev.target : null
-    )
+    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens)
     this.recordDamage(this.session, stamped, friendly)
     if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
@@ -1548,7 +1489,7 @@ export class Session {
       const tk = keyOf(ev.target)
       let target = tally.targets.get(tk)
       if (!target) {
-        target = freshTarget(ev.target)
+        target = { name: ev.target, playerDamage: 0, dead: false }
         tally.targets.set(tk, target)
       }
       target.playerDamage += ev.amount
@@ -1626,14 +1567,8 @@ export class Session {
     }
     const friendly = this.friendly(ev.source)
     const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
-    const opens = (friendly && !incoming) || (incoming && !friendly)
-    const fight = this.ensureFight(
-      ev.t,
-      incoming ? null : ev.target,
-      opens,
-      incoming && !friendly ? ev.source : null,
-      incoming && !friendly ? ev.target : null
-    )
+    // Enemy misses do not start a fight. A landed hit or a swing from your side does.
+    const fight = this.ensureFight(ev.t, ev.target, friendly)
     this.session.touch(ev.t)
     fight?.touch(ev.t)
     if (!this.compact) this.zoneTally.touch(ev.t)
