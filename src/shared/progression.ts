@@ -350,6 +350,8 @@ export class ProgressionBook {
   private lastDay = ""
   private firstT = 0
   private sessionStart = 0
+  /** A break or a login inside this pass began another session, so older lines are not part of it. */
+  private rolled = false
   private saw = false
   private startedLogin = false
   private flushed = false
@@ -386,6 +388,7 @@ export class ProgressionBook {
 
   /** Same 30 minute silence the fight session uses, unless this pass opened on a login line. */
   continuousWith(older: ProgressionBook): boolean {
+    if (this.rolled) return false
     const liveFirst = this.firstT
     const olderLast = older.lastT
     return olderLast > 0 && liveFirst > 0 && liveFirst >= olderLast && liveFirst - olderLast < PLAY_GAP_MS && !this.startedLogin
@@ -707,6 +710,7 @@ export class ProgressionBook {
     this.sessionLeading = blankTally()
     this.skillSession.clear()
     this.sessionStart = t
+    this.rolled = true
     this.dirty()
   }
 
