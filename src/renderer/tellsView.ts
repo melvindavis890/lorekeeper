@@ -52,7 +52,7 @@ function unreadLiveIncoming(view: TellView): TellMessage[] {
  * Live tells stay unread until Tells is opened, even if they arrive before the
  * first renderer snapshot or in the same publish that finishes older history.
  */
-export function noteTellLog(logPath: string | null, _view?: TellView, _reading = false, _historyLoading = false) {
+export function noteTellLog(logPath: string | null) {
   if (activeTellLog !== logPath) {
     openedThreadUnread = null
     readLiveKeys = new Set()
@@ -61,20 +61,20 @@ export function noteTellLog(logPath: string | null, _view?: TellView, _reading =
 }
 
 /** Incoming visible tells newer than the last time the Tells tab was open. */
-export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog, reading = false, historyLoading = false): number {
-  noteTellLog(logPath, view, reading, historyLoading)
+export function tellUnreadCount(view: TellView, viewing = false, logPath: string | null = activeTellLog): number {
+  noteTellLog(logPath)
   if (viewing) return 0
   return unreadLiveIncoming(view).length
 }
 
-export function markTellsRead(view: TellView, logPath: string | null = activeTellLog, reading = false, historyLoading = false) {
-  noteTellLog(logPath, view, reading, historyLoading)
+export function markTellsRead(view: TellView, logPath: string | null = activeTellLog) {
+  noteTellLog(logPath)
   for (const row of liveIncoming(view)) readLiveKeys.add(tellKey(row))
 }
 
 /** Remember conversation unread counts from before the Tells tab marks them read. */
-export function captureOpenedTellUnread(view: TellView, logPath: string | null = activeTellLog, reading = false, historyLoading = false) {
-  noteTellLog(logPath, view, reading, historyLoading)
+export function captureOpenedTellUnread(view: TellView, logPath: string | null = activeTellLog) {
+  noteTellLog(logPath)
   openedThreadUnread = threadUnreadMap(view)
 }
 
@@ -94,10 +94,6 @@ function threadUnreadMap(view: TellView): Map<string, number> {
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return counts
-}
-
-function tellReading(s: Snapshot): boolean {
-  return Boolean(s.reading)
 }
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("en-GB")
@@ -153,7 +149,7 @@ function syncTellLog() {
 }
 
 export function tellsView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
-  noteTellLog(s.logPath, s.tells, tellReading(s), Boolean(s.historyLoading))
+  noteTellLog(s.logPath)
   const key = [tellFingerprint(s.tells), partner ?? "", query, direction, hideStamp(s)].join("\n")
   if (viewNode && key === viewKey) {
     syncTellLog()

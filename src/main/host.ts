@@ -321,6 +321,7 @@ export class Host {
   private maxRead = MAX_READ
   private network = true
   private historyGen = 0
+  private tailLoaded = false
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
@@ -1320,6 +1321,7 @@ export class Host {
     this.server = parsed?.server || null
     this.itemNote = null
     this.historyGen++
+    this.tailLoaded = false
     this.historyLoading = false
     this.historyProgress = 0
     this.finishHistory()
@@ -1603,6 +1605,7 @@ export class Host {
     let aborted = false
     const gen = this.historyGen
     const readGen = this.reads.current
+    let loaded = false
     try {
       const st = statSync(this.logPath)
       if (!st.isFile()) {
@@ -1645,6 +1648,7 @@ export class Host {
       if (st.size <= start && this.pendingLine.length === 0) {
         this.offset = st.size
         this.wallAtLast = Date.now()
+        loaded = true
         return
       }
       const bytesToRead = Math.max(0, st.size - start) + this.pendingLine.length
@@ -1681,7 +1685,7 @@ export class Host {
               aborted = true
               break
             }
-            this.ingestLine(line, alerting, !reset)
+            this.ingestLine(line, alerting, !reset && this.tailLoaded)
             count++
             if (count % 5000 === 0) {
               this.progress = Math.round((pos / end) * 100)
@@ -1697,6 +1701,7 @@ export class Host {
         }
         if (aborted) return
         this.offset = pos
+        loaded = true
       } finally {
         await fh.close()
       }
@@ -1721,6 +1726,7 @@ export class Host {
         else if (queued === "tail") void this.readFile(false)
         return
       }
+      if (loaded) this.tailLoaded = true
       this.readBusy = false
       this.reading = false
       this.progress = 100

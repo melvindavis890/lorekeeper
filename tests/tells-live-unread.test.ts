@@ -46,7 +46,7 @@ async function waitHistory(host: Host, timeoutMs = 20000) {
 }
 
 function unreadOf(snap: Snapshot): number {
-  return tellUnreadCount(snap.tells, false, snap.logPath, snap.reading, snap.historyLoading)
+  return tellUnreadCount(snap.tells, false, snap.logPath)
 }
 
 function writeHistoryLog(dir: string, opts: { olderTells: number; tailTells: number; padTo: number }): string {
@@ -161,7 +161,7 @@ describe("live tell unread during history load", { timeout: 30000 }, () => {
         appendFileSync(log, "[Wed Dec 16 18:10:01 2026] You have entered West Commonlands.\n")
         await sleep(200)
         expect(unreadOf(host.snapshot())).toBe(1)
-        markTellsRead(done.tells, done.logPath, done.reading, done.historyLoading)
+        markTellsRead(done.tells, done.logPath)
         expect(unreadOf(host.snapshot())).toBe(0)
       })
     }
@@ -247,6 +247,59 @@ describe("live tell unread during history load", { timeout: 30000 }, () => {
       expect(host.snapshot().tells.messages.some((row) => row.message === "old 0")).toBe(true)
       expect(unreadOf(host.snapshot())).toBe(1)
       expect(result.unread).toBe(1)
+    })
+  })
+
+  it("keeps historical tells read after a failed first open and a later retry", { timeout: 15000 }, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "chron-tell-busy-"))
+    dirs.push(dir)
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    const lines = ["[Wed Dec 16 12:00:00 2026] You have entered East Commonlands."]
+    for (let i = 0; i < 12; i++) lines.push(`${stamp(i)} Mira tells you, 'old ${i}'`)
+    mkdirSync(log)
+    await withHost(log, 40 * 1024 * 1024, async (host) => {
+      const started = host.start()
+      await started
+      await host.whenIdle()
+      expect(host.snapshot().tells.messages).toHaveLength(0)
+      rmSync(log, { recursive: true, force: true })
+      writeFileSync(log, `${lines.join("\n")}\n`)
+      const t0 = Date.now()
+      while (host.snapshot().tells.messages.length < 12 && Date.now() - t0 < 5000) await sleep(50)
+      const loaded = host.snapshot()
+      expect(loaded.tells.messages).toHaveLength(12)
+      expect(loaded.tells.messages.every((row) => !row.live)).toBe(true)
+      expect(unreadOf(loaded)).toBe(0)
+      appendFileSync(log, "[Wed Dec 16 18:20:00 2026] Joan tells you, 'rez please?'\n")
+      const t1 = Date.now()
+      while (!host.snapshot().tells.messages.some((row) => row.partner === "Joan") && Date.now() - t1 < 5000) await sleep(50)
+      expect(host.snapshot().tells.messages.some((row) => row.partner === "Joan" && row.live)).toBe(true)
+      expect(unreadOf(host.snapshot())).toBe(1)
+    })
+  })
+
+  it("marks the first live tell in an initially empty log unread until Tells is opened", { timeout: 15000 }, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "chron-tell-empty-"))
+    dirs.push(dir)
+    const log = path.join(dir, "eqlog_Rahh_freeport.txt")
+    writeFileSync(log, "")
+    await withHost(log, 40 * 1024 * 1024, async (host) => {
+      await host.start()
+      await host.whenIdle()
+      expect(host.snapshot().tells.messages).toHaveLength(0)
+      expect(unreadOf(host.snapshot())).toBe(0)
+      appendFileSync(log, "[Wed Dec 16 18:21:00 2026] Joan tells you, 'first tell'\n")
+      const t0 = Date.now()
+      while (!host.snapshot().tells.messages.some((row) => row.partner === "Joan") && Date.now() - t0 < 5000) await sleep(50)
+      const first = host.snapshot()
+      expect(first.tells.messages.some((row) => row.partner === "Joan" && row.live)).toBe(true)
+      expect(unreadOf(first)).toBe(1)
+      appendFileSync(log, "[Wed Dec 16 18:21:01 2026] You have entered West Commonlands.\n")
+      const t1 = Date.now()
+      while (!/West Commonlands/.test(host.snapshot().zone || "") && Date.now() - t1 < 5000) await sleep(50)
+      expect(unreadOf(host.snapshot())).toBe(1)
+      markTellsRead(host.snapshot().tells, host.snapshot().logPath)
+      expect(unreadOf(host.snapshot())).toBe(0)
     })
   })
 })
