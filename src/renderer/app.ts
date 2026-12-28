@@ -65,7 +65,7 @@ import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
 import { craftView } from "./craftView"
 import { deathView } from "./deathView"
-import { tellsView } from "./tellsView"
+import { captureOpenedTellUnread, clearOpenedTellUnread, markTellsRead, tellUnreadCount, tellsView } from "./tellsView"
 import { upgradeView } from "./upgradeView"
 import { copyButton } from "./clipboard"
 import { feedbackView } from "./feedbackView"
@@ -259,6 +259,10 @@ api?.onSnapshot((payload) => {
   }
   snap = next
   if (noteAlertDraft(next)) {
+    if (tab === "tells") {
+      markTellsRead(next.tells, next.logPath)
+      clearOpenedTellUnread()
+    }
     tab = "alerts"
     pendingAlertReveal = true
   }
@@ -309,6 +313,10 @@ window.__setBreakdown = (scope: string) => {
 
 window.__queueAlertImport = (text: string) => {
   setAlertImportText(text)
+  if (tab === "tells" && snap) {
+    markTellsRead(snap.tells, snap.logPath)
+    clearOpenedTellUnread()
+  }
   tab = "alerts"
   return api?.command({ type: "preview-alert-import", text })
 }
@@ -320,6 +328,10 @@ window.__dismissAlertImport = () => {
 
 window.__queueSetupImport = (text: string) => {
   setSetupImportText(text)
+  if (tab === "tells" && snap) {
+    markTellsRead(snap.tells, snap.logPath)
+    clearOpenedTellUnread()
+  }
   tab = "settings"
   return api?.command({ type: "preview-setup-import", text })
 }
@@ -521,6 +533,7 @@ function paintShell(root: HTMLElement) {
   aside.className = sidebarClass()
   who.replaceWith(characterBlock())
   for (const node of aside.querySelectorAll<HTMLElement>(".side-nav .nav-btn")) markCurrent(node, node.id === `nav-${sectionOf(tab).id}`)
+  paintTellUnread(aside)
   pin.replaceWith(sidePin())
   paintStage(main)
 }
@@ -642,7 +655,19 @@ function sectionButton(section: Section, shortcutIndex: number): HTMLButtonEleme
   const button = iconButton(section.label, section.icon, () => openSection(section.id), `nav-${section.id}`)
   markCurrent(button, sectionOf(tab) === section)
   if (shortcutIndex >= 0 && shortcutIndex < 9) button.setAttribute("aria-keyshortcuts", `Control+${shortcutIndex + 1}`)
+  if (section.id === "tells") paintTellUnreadBadge(button)
   return button
+}
+
+function paintTellUnreadBadge(button: Element) {
+  button.querySelector("#nav-tells-unread")?.remove()
+  if (!snap) return
+  const unread = tellUnreadCount(snap.tells, tab === "tells", snap.logPath)
+  if (!unread) return
+  const badge = el("span", "tell-unread", String(unread))
+  badge.id = "nav-tells-unread"
+  badge.title = `${unread} unread ${unread === 1 ? "tell" : "tells"}`
+  button.append(badge)
 }
 
 function markCurrent(node: HTMLElement, current: boolean) {
@@ -787,7 +812,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     deaths: (row) => deathView(row, send),
     crafting: (row) => craftView(row),
     patches,
-    tells: (row) => tellsView(row, render),
+    tells: (row) => tellsView(row, send, render),
     alerts: (row) => mountAlerts(row, send, () => {
       if (tab === "alerts") render()
     }),
@@ -812,8 +837,21 @@ function placeholder(section: Section): HTMLElement {
 function showSection(id: string) {
   const view = resolveView(id)
   if (!view) return
+  if (snap && tab === "tells" && view !== "tells") {
+    markTellsRead(snap.tells, snap.logPath)
+    clearOpenedTellUnread()
+  }
+  if (snap && view === "tells" && tab !== "tells") {
+    captureOpenedTellUnread(snap.tells, snap.logPath)
+    markTellsRead(snap.tells, snap.logPath)
+  }
   tab = view
   render()
+}
+
+function paintTellUnread(aside: Element) {
+  const button = aside.querySelector("#nav-tells")
+  if (button) paintTellUnreadBadge(button)
 }
 
 /** The sidebar and its keys open a section on the sub-tab it was left on. */

@@ -33,7 +33,8 @@ import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type
 import { FarmMeter } from "../shared/farm"
 import { buildCrafting, emptyCraftView, recipeBook, type CraftView, type RecipeBook } from "../shared/crafting"
 import { DeathRecorder } from "../shared/deaths"
-import { TellBook } from "../shared/tells"
+import { TellBook, tellPartnerKey, visibleTellView } from "../shared/tells"
+import { normalizeHiddenTellSenders, shouldHideTell, tellFromAlertBody } from "../shared/petTells"
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
@@ -159,6 +160,8 @@ interface Persisted {
   overlayOpacity: number
   /** Which starter alerts these settings have been offered. 2 added the debuff rules. */
   starterSet: number
+  hidePetTells: boolean
+  hiddenTellSenders: string[]
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -318,6 +321,7 @@ export class Host {
   private maxRead = MAX_READ
   private network = true
   private historyGen = 0
+  private tailLoaded = false
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
@@ -351,6 +355,7 @@ export class Host {
   private farm = new FarmMeter()
   private deaths = new DeathRecorder("You")
   private tells = new TellBook()
+  private visibleTellsCache: { rev: string; view: ReturnType<TellBook["view"]> } | null = null
   private recipes: RecipeBook | null | undefined
   private craftCache: { items: InventoryItem[]; value: CraftView } | null = null
   private historyDeaths: DeathRecorder | null = null
@@ -457,7 +462,19 @@ export class Host {
   }
 
   get tellsRevision(): string {
-    return `${this.logGeneration}:${this.tells.revision}`
+    return `${this.logGeneration}:${this.tells.revision}:${this.settings.hidePetTells ? 1 : 0}:${this.settings.hiddenTellSenders.map((name) => tellPartnerKey(name)).join(",")}`
+  }
+
+  private tellHidePrefs() {
+    return { hidePetTells: this.settings.hidePetTells, hiddenTellSenders: this.settings.hiddenTellSenders }
+  }
+
+  private visibleTells() {
+    const rev = this.tellsRevision
+    if (this.visibleTellsCache?.rev === rev) return this.visibleTellsCache.view
+    const view = visibleTellView(this.tells.view(), this.tellHidePrefs())
+    this.visibleTellsCache = { rev, view }
+    return view
   }
 
   get lootRevision(): string {
@@ -661,7 +678,9 @@ export class Host {
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
       crafting: this.craftView(),
-      tells: this.tells.view()
+      tells: this.visibleTells(),
+      hidePetTells: this.settings.hidePetTells,
+      hiddenTellSenders: this.settings.hiddenTellSenders
     }
     this.catalogRev = this.stampCatalog(logs)
     this.lastSnap = snap
@@ -1030,6 +1049,23 @@ export class Host {
       case "select-death":
         this.deathPick = typeof cmd.id === "number" ? cmd.id : null
         break
+      case "set-hide-pet-tells":
+        this.settings.hidePetTells = cmd.on === true
+        break
+      case "hide-tell-sender": {
+        const name = String(cmd.name ?? "").trim()
+        const key = tellPartnerKey(name)
+        if (!key || this.settings.hiddenTellSenders.some((row) => tellPartnerKey(row) === key)) persist = false
+        else this.settings.hiddenTellSenders = [...this.settings.hiddenTellSenders, name]
+        break
+      }
+      case "unhide-tell-sender": {
+        const key = tellPartnerKey(String(cmd.name ?? ""))
+        const next = this.settings.hiddenTellSenders.filter((row) => tellPartnerKey(row) !== key)
+        if (next.length === this.settings.hiddenTellSenders.length) persist = false
+        else this.settings.hiddenTellSenders = next
+        break
+      }
       case "upgrade-view":
         this.editUpgrades({ view: this.settings.upgradeState.sets.some((set) => set.id === cmd.id) ? cmd.id : "worn" })
         break
@@ -1285,6 +1321,7 @@ export class Host {
     this.server = parsed?.server || null
     this.itemNote = null
     this.historyGen++
+    this.tailLoaded = false
     this.historyLoading = false
     this.historyProgress = 0
     this.finishHistory()
@@ -1568,6 +1605,7 @@ export class Host {
     let aborted = false
     const gen = this.historyGen
     const readGen = this.reads.current
+    let loaded = false
     try {
       const st = statSync(this.logPath)
       if (!st.isFile()) {
@@ -1610,6 +1648,7 @@ export class Host {
       if (st.size <= start && this.pendingLine.length === 0) {
         this.offset = st.size
         this.wallAtLast = Date.now()
+        loaded = true
         return
       }
       const bytesToRead = Math.max(0, st.size - start) + this.pendingLine.length
@@ -1646,7 +1685,7 @@ export class Host {
               aborted = true
               break
             }
-            this.ingestLine(line, alerting)
+            this.ingestLine(line, alerting, !reset && this.tailLoaded)
             count++
             if (count % 5000 === 0) {
               this.progress = Math.round((pos / end) * 100)
@@ -1662,6 +1701,7 @@ export class Host {
         }
         if (aborted) return
         this.offset = pos
+        loaded = true
       } finally {
         await fh.close()
       }
@@ -1686,6 +1726,7 @@ export class Host {
         else if (queued === "tail") void this.readFile(false)
         return
       }
+      if (loaded) this.tailLoaded = true
       this.readBusy = false
       this.reading = false
       this.progress = 100
@@ -1830,12 +1871,12 @@ export class Host {
     for (const fn of wait) fn()
   }
 
-  private ingestLine(line: string, alert = false) {
+  private ingestLine(line: string, alert = false, live = false) {
     const trimmed = line.replace(/\r$/, "")
     if (!trimmed) return
     const ev = parseLine(trimmed)
     this.deaths.note(ev, stripStamp(trimmed), ev?.t || stampTime(trimmed), this.session.zone ? zoneLabel(this.session.zone) : "")
-    this.tells.note(ev)
+    this.tells.note(ev, live)
     if (!ev) {
       const body = stripStamp(trimmed)
       const t = stampTime(trimmed) || this.lastT
@@ -2858,6 +2899,14 @@ export class Host {
       : debuff?.phase === "warn"
       ? this.settings.alertRules.filter((rule) => rule.trigger.type === "debuffWarn")
       : this.settings.alertRules
+    const hidePrefs = this.tellHidePrefs()
+    const spoken = ev?.kind === "tell"
+      ? { partner: ev.direction === "out" ? ev.to : ev.from, from: ev.from, direction: ev.direction, message: ev.message }
+      : (() => {
+        const told = tellFromAlertBody(body)
+        return told ? { partner: told.from, from: told.from, direction: "in" as const, message: told.message } : null
+      })()
+    const suppressTell = Boolean(spoken && shouldHideTell(spoken, hidePrefs))
     const plays = evaluateAlerts(rules, {
       body,
       event: ev,
@@ -2868,7 +2917,8 @@ export class Host {
       lastFired: this.alertCooldown,
       masterVolume: this.settings.alertVolume,
       debuff,
-      spawn
+      spawn,
+      suppressTell
     })
     if (!plays.length) return
     for (const play of plays) this.alertCooldown.set(play.ruleId, now)
@@ -3096,7 +3146,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     },
     overlayLocked: false,
     overlayOpacity: DEFAULT_OVERLAY_OPACITY,
-    starterSet: STARTER_SET
+    starterSet: STARTER_SET,
+    hidePetTells: true,
+    hiddenTellSenders: []
   }
   const loaded = readSettingsJson(file)
   const raw = loaded.raw as Partial<Persisted>
@@ -3132,7 +3184,9 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     overlayLook: sanitizeLook(raw.overlayLook ?? base.overlayLook),
     speech: sanitizeSpeech(raw.speech ?? base.speech),
     characters: readCharacters(raw.characters),
-    ...readOverlayWindowSettings(raw)
+    ...readOverlayWindowSettings(raw),
+    hidePetTells: raw.hidePetTells !== false,
+    hiddenTellSenders: normalizeHiddenTellSenders(raw.hiddenTellSenders)
   }
   adoptSavedCharacter(settings)
   if (loaded.reset) {

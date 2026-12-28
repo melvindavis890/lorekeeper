@@ -199,4 +199,16 @@ describe("tell tracker", () => {
     expect(live.view().messages.map((row) => row.message)).toEqual(["omw", "here"])
     expect(live.view().messages.map((row) => row.id)).toEqual([1, 2])
   })
+
+  it("keeps live tells marked across an older-history absorb", () => {
+    const live = new TellBook()
+    live.note(parseLine(stamp("Joan tells you, 'rez please?'", "18:00:12")), true)
+    const older = new TellBook()
+    older.note(parseLine(stamp("Mira tells you, 'omw'", "18:00:01")))
+    live.absorb(older)
+    expect(live.view().messages.map((row) => [row.partner, row.live === true])).toEqual([
+      ["Mira", false],
+      ["Joan", true]
+    ])
+  })
 })
