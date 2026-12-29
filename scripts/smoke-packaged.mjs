@@ -111,7 +111,17 @@ try {
     return list.length === 3 ? list : null
   }, 120_000)
   check("three windows", Boolean(open), `after ${((Date.now() - started) / 1000).toFixed(1)} s`)
-  const main = open?.find((page) => !page.url.includes("overlay.html"))
+  // A page is listed before it has a body, and a question asked while it is still loading fails.
+  const loaded = open && await until(async () => {
+    try {
+      for (const page of open) if (!await js(page, "document.readyState === 'complete' && Boolean(window.lorekeeper)")) return false
+      return true
+    } catch {
+      return false
+    }
+  })
+  check("the pages load", Boolean(loaded))
+  const main = loaded && open.find((page) => !page.url.includes("overlay.html"))
   if (main) {
     check("the log reaches the page", Boolean(await until(() => js(main, "document.body.textContent.includes('a rat')"))))
     const electron = (await js(main, "window.lorekeeper.system ?? null"))?.electron
