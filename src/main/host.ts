@@ -710,7 +710,14 @@ export class Host {
     return snap
   }
 
+  /** Run a command and build the page it leads to. The app itself uses `run`, because a snapshot is pushed anyway. */
   async command(cmd: Command): Promise<Snapshot> {
+    const changed = await this.run(cmd)
+    return (!changed || cmd.type === "snapshot") && this.lastSnap ? this.lastSnap : this.snapshot()
+  }
+
+  /** False when nothing on the page can have changed. */
+  async run(cmd: Command): Promise<boolean> {
     let changed = true
     let persist = true
     switch (cmd.type) {
@@ -1120,11 +1127,10 @@ export class Host {
         break
     }
     if (persist) this.saveSoon()
-    if (!changed) return this.lastSnap ?? this.snapshot()
+    if (!changed) return false
     this.forceFullMain = true
     this.publish(true)
-    if (cmd.type === "snapshot" && this.lastSnap) return this.lastSnap
-    return this.snapshot()
+    return true
   }
 
   private async refreshEpic(className: string) {

@@ -60,7 +60,7 @@ beforeAll(async () => {
     command: async (cmd) => {
       snapshot = await host.command(cmd as Command)
       publish(snapshot)
-      return snapshot
+      return { ok: true }
     },
     onSnapshot: (cb) => {
       publish = cb

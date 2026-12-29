@@ -65,7 +65,7 @@ beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
   HTMLMediaElement.prototype.play = async () => undefined
   window.lorekeeper = {
-    command: async () => null as unknown as Snapshot,
+    command: async () => ({ ok: true }),
     onSnapshot: (cb) => {
       deliver = cb as (payload: unknown) => void
     },

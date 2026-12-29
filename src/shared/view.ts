@@ -282,6 +282,11 @@ export interface Snapshot {
   hiddenTellSenders: string[]
 }
 
+/** What a window gets back from a command. */
+export interface CommandAck {
+  ok: boolean
+}
+
 export type Command =
   | { type: "snapshot" }
   | { type: "theme"; theme: "dark" | "light" }

@@ -9,7 +9,7 @@ import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overla
 import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
-import type { Command } from "../shared/view"
+import type { Command, CommandAck } from "../shared/view"
 import {
   DEFAULT_OVERLAY_BOUNDS,
   OVERLAY_MIN_HEIGHT,
@@ -35,6 +35,8 @@ const userData = arg("--user-data")
 if (userData) app.setPath("userData", resolveUserDataPath(userData))
 else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-alert-shots"))
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
+
+const ACK: CommandAck = { ok: true }
 
 let quitting = false
 let tray: Tray | null = null
@@ -150,7 +152,8 @@ app.whenReady().then(async () => {
     return host.lookupItem(name)
   })
   ipcMain.handle("open-feedback", (_event, url: unknown) => openExternalLink(url, allowedFeedbackUrl, (link) => shell.openExternal(link)))
-  ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
+  /** Commands answer with this. The page they lead to arrives on the "snapshot" channel like any other. */
+  const runCommand = async (cmd: Command): Promise<CommandAck> => {
     // The window asks for this at startup, and when it notices that it missed a message.
     if (cmd.type === "snapshot") feed.reset()
     if (cmd.type === "pick-log") {
@@ -159,70 +162,39 @@ app.whenReady().then(async () => {
         properties: ["openFile"],
         filters: [{ name: "Logs", extensions: ["txt"] }]
       })
-      if (picked.filePaths[0]) {
-        const snapshot = await host.command({ type: "select-log", path: picked.filePaths[0] })
-        send(true)
-        return snapshot
-      }
-      return host.snapshot()
-    }
-    if (cmd.type === "pick-dir") {
+      if (!picked.filePaths[0]) return ACK
+      await host.run({ type: "select-log", path: picked.filePaths[0] })
+    } else if (cmd.type === "pick-dir") {
       const picked = await dialog.showOpenDialog(main, {
         title: "Choose the Logs folder",
         properties: ["openDirectory"]
       })
-      if (picked.filePaths[0]) {
-        const snapshot = await host.command({ type: "set-log-dir", dir: picked.filePaths[0] })
-        send(true)
-        return snapshot
-      }
-      return host.snapshot()
-    }
-    if (cmd.type === "open-external") {
+      if (!picked.filePaths[0]) return ACK
+      await host.run({ type: "set-log-dir", dir: picked.filePaths[0] })
+    } else if (cmd.type === "open-external") {
       await openSafe(cmd.url)
-      return host.snapshot()
-    }
-    if (cmd.type === "open-logs") {
+      return ACK
+    } else if (cmd.type === "open-logs") {
       await shell.openPath(host.logFolder())
-      return host.snapshot()
-    }
-    if (cmd.type === "open-crash-notes") {
+      return ACK
+    } else if (cmd.type === "open-crash-notes") {
       const dir = crashLogDir(app.getPath("userData"))
       mkdirSync(dir, { recursive: true })
       await shell.openPath(dir)
-      return host.snapshot()
+      return ACK
+    } else {
+      if (cmd.type === "overlays") setOverlaysOpen(cmd.open)
+      await host.run(cmd)
+      if (cmd.type === "overlay-lock" || cmd.type === "overlay-opacity") applyOverlayChrome()
+      if (cmd.type === "reset-overlays") placeDefaultOverlays()
+      if (cmd.type === "overlay-lock" || cmd.type === "reset-overlays") paintTray()
     }
-    if (cmd.type === "overlays") setOverlaysOpen(cmd.open)
-    if (cmd.type === "overlay-lock") {
-      const snapshot = await host.command(cmd)
-      applyOverlayChrome()
-      paintTray()
-      send(true)
-      return snapshot
-    }
-    if (cmd.type === "overlay-opacity") {
-      const snapshot = await host.command(cmd)
-      applyOverlayChrome()
-      send(true)
-      return snapshot
-    }
-    if (cmd.type === "reset-overlays") {
-      const snapshot = await host.command(cmd)
-      placeDefaultOverlays()
-      paintTray()
-      send(true)
-      return snapshot
-    }
-    const snapshot = await host.command(cmd)
     send(true)
-    return snapshot
-  })
-  ipcMain.handle(ALERT_FROM_LINE_CHANNEL, async (_event, line: unknown) => {
-    const text = typeof line === "string" ? line : ""
-    const snapshot = await host.command({ type: "stage-alert", rule: stageLineAlert(text) })
-    send(true)
-    return snapshot
-  })
+    return ACK
+  }
+  ipcMain.handle("lorekeeper", (_event, cmd: Command) => runCommand(cmd))
+  ipcMain.handle(ALERT_FROM_LINE_CHANNEL, (_event, line: unknown) =>
+    runCommand({ type: "stage-alert", rule: stageLineAlert(typeof line === "string" ? line : "") }))
   void host.start().catch((err) => {
     console.error(err)
   })
@@ -268,13 +240,13 @@ app.whenReady().then(async () => {
     }
   }
   const resetOverlayPositions = () => {
-    void host.command({ type: "reset-overlays" }).then(() => {
+    void host.run({ type: "reset-overlays" }).then(() => {
       placeDefaultOverlays()
       paintTray()
     })
   }
   const setOverlayLocked = (locked: boolean) => {
-    void host.command({ type: "overlay-lock", locked }).then(() => {
+    void host.run({ type: "overlay-lock", locked }).then(() => {
       applyOverlayChrome()
       paintTray()
     })
@@ -421,7 +393,7 @@ function installTray(
           checked: host.overlays,
           click: (item) => {
             setOpen(Boolean(item.checked))
-            void host.command({ type: "overlays", open: Boolean(item.checked) })
+            void host.run({ type: "overlays", open: Boolean(item.checked) })
           }
         },
         {
@@ -431,7 +403,7 @@ function installTray(
           click: (item) => overlays.lock(Boolean(item.checked))
         },
         { label: "Reset overlay positions", click: () => overlays.reset() },
-        { label: "Check for updates", click: () => { void host.command({ type: "check-update" }) } },
+        { label: "Check for updates", click: () => { void host.run({ type: "check-update" }) } },
         { type: "separator" },
         { label: "Quit Chronicle", click: () => app.quit() }
       ])

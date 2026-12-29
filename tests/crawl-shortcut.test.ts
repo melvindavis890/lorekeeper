@@ -31,7 +31,7 @@ beforeAll(async () => {
       commands.push(cmd)
       snapshot = await host.command(cmd)
       publish(snapshot)
-      return snapshot
+      return { ok: true }
     },
     onSnapshot: (cb) => {
       publish = cb
