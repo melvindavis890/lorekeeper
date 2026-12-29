@@ -154,7 +154,9 @@ describe("live ticks keep the open tab current", () => {
       inner(host).ingestLine(`${at(sec)} You slash a rat for ${40 + sec++} points of damage.`, true)
       const payload = send(host)
       if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
-      return [payload.live.meter.lines.length > 0, payload.live.zoneDetail.lines.length > 0]
+      expect([payload.live.meter.lines.length, payload.live.zoneDetail.lines.length]).toEqual([0, 0])
+      const added = Boolean(payload.patch?.lines.add.length)
+      return [added && payload.detail === "fight", added && payload.detail === "zone"]
     }
     show("meter")
     expect(tick()).toEqual([false, false])

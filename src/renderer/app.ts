@@ -251,7 +251,8 @@ api?.onSnapshot((payload) => {
   if (!next) return
   // Paint keys cover live fields only, so new catalog sections always paint.
   // A selection can hold that paint back. The next live tick must not cancel it.
-  if (!isSnapshotWire(payload) || payload.catalog) paintFull = true
+  if (!isSnapshotWire(payload) || payload.catalog || payload.commanded) paintFull = true
+  if (decoded.lost) void api?.command({ type: "snapshot" })
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()

@@ -121,7 +121,13 @@ app.whenReady().then(async () => {
   }
   main.on("show", () => send(true))
   main.on("restore", () => send(true))
-  main.webContents.on("did-finish-load", () => send(true))
+  main.webContents.on("did-start-loading", () => {
+    detailNeed = null
+  })
+  main.webContents.on("did-finish-load", () => {
+    feed.reset()
+    send(true)
+  })
   ipcMain.on("main-drawing", (_event, drawing: unknown) => {
     const next = drawing !== false
     if (next === rendererDrawing) return
@@ -145,6 +151,8 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle("open-feedback", (_event, url: unknown) => openExternalLink(url, allowedFeedbackUrl, (link) => shell.openExternal(link)))
   ipcMain.handle("lorekeeper", async (_event, cmd: Command) => {
+    // The window asks for this at startup, and when it notices that it missed a message.
+    if (cmd.type === "snapshot") feed.reset()
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
         title: "Choose an EverQuest Legends log",
