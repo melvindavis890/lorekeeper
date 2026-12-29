@@ -44,7 +44,7 @@ describe("versions", () => {
   it("matches package.json", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string }
     expect(pkg.version).toBe(APP_VERSION)
-    expect(APP_VERSION).toBe("1.1.11")
+    expect(APP_VERSION).toBe("1.2.0")
     const pkgScripts = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: { "dist:win": string } }
     expect(pkgScripts.scripts["dist:win"]).toContain("--publish never")
   })
@@ -76,17 +76,17 @@ describe("update checks", () => {
     expect(friendlySiteError("notes.json is missing")).toBe("notes.json is missing")
     expect(interpretRelease(200, release("0.9.0")).status).toBe("current")
     expect(interpretRelease(200, release("1.0.0")).status).toBe("current")
-    const newer = interpretRelease(200, release("1.2.0"))
+    const newer = interpretRelease(200, release("1.3.0"))
     expect(newer.status).toBe("available")
-    expect(newer.release).toMatchObject({ version: "1.2.0", notes: "Notes for the release", setupUrl: null, setupShaUrl: null })
+    expect(newer.release).toMatchObject({ version: "1.3.0", notes: "Notes for the release", setupUrl: null, setupShaUrl: null })
     const withSetup = interpretRelease(200, JSON.stringify({
-      tag_name: "v1.2.0",
+      tag_name: "v1.3.0",
       body: "Notes",
       assets: [
-        { name: "Lorekeeper.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper.exe" },
-        { name: "Lorekeeper.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper.exe.sha256" },
-        { name: "Lorekeeper-Setup.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper-Setup.exe" },
-        { name: "Lorekeeper-Setup.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper-Setup.exe.sha256" }
+        { name: "Lorekeeper.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.3.0/Lorekeeper.exe" },
+        { name: "Lorekeeper.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.3.0/Lorekeeper.exe.sha256" },
+        { name: "Lorekeeper-Setup.exe", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.3.0/Lorekeeper-Setup.exe" },
+        { name: "Lorekeeper-Setup.exe.sha256", browser_download_url: "https://github.com/melvindavis890/lorekeeper/releases/download/v1.3.0/Lorekeeper-Setup.exe.sha256" }
       ]
     }))
     expect(withSetup.release?.setupUrl).toContain("Lorekeeper-Setup.exe")
