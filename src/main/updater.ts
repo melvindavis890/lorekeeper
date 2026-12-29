@@ -367,7 +367,7 @@ export function stageAndSwap(exe: string, bytes: Buffer, pid = process.pid, opts
   const fresh = path.join(dir, "Lorekeeper.exe.new")
   const script = path.join(dir, "lorekeeper-update.vbs")
   stageBytes(fresh, bytes)
-  writeText(script, windowsSwapScript(pid, exe, { fresh, scriptPath: script }))
+  writeScript(script, windowsSwapScript(pid, exe, { fresh, scriptPath: script }))
   launchHiddenHelper(script, opts.spawn, opts.systemRoot)
   return { dir, script, fresh }
 }
@@ -378,13 +378,17 @@ export function stageInstaller(exe: string, bytes: Buffer, pid = process.pid, op
   const setup = path.join(dir, "Lorekeeper-Setup.exe")
   const script = path.join(dir, "lorekeeper-update.vbs")
   stageBytes(setup, bytes)
-  writeText(script, windowsInstallScript(pid, setup, exe, { scriptPath: script }))
+  writeScript(script, windowsInstallScript(pid, setup, exe, { scriptPath: script }))
   launchHiddenHelper(script, opts.spawn, opts.systemRoot)
   return { dir, script, setup }
 }
 
-function writeText(dest: string, text: string) {
-  stageBytes(dest, Buffer.from(text, "utf8"))
+/**
+ * Windows Script Host reads a script as the system code page unless it opens with a UTF-16 mark.
+ * Without that, an accent in your Windows user name breaks every path in the script.
+ */
+export function writeScript(dest: string, text: string) {
+  stageBytes(dest, Buffer.from(`\ufeff${text}`, "utf16le"))
 }
 
 function safePid(pid: number): number {
@@ -409,7 +413,7 @@ function scriptTiming(options: UpdateScriptOptions) {
 }
 
 /** A path inside a VBScript string. Quotes are escaped. Newlines cannot break out of the line. */
-function vbsLiteral(value: string): string {
+export function vbsLiteral(value: string): string {
   return `"${value.replace(/[\r\n]/g, "").replace(/"/g, "\"\"")}"`
 }
 

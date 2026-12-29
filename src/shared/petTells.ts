@@ -164,7 +164,12 @@ export function looksLikeGeneratedPetName(name: string): boolean {
 export function looksLikePetName(name: string): boolean {
   const raw = name.trim()
   if (!raw) return false
-  if (looksLikeGeneratedPetName(raw)) return true
+  return looksLikeGeneratedPetName(raw) || isPetLabel(raw)
+}
+
+/** `Rahh's warder`, `Pendril's Animation`, and default summoned-pet labels. No player is called these. */
+function isPetLabel(name: string): boolean {
+  const raw = name.trim()
   if (possessivePetOwner(raw)) return true
   if (/^[A-Z][a-z]+['`]s animation$/i.test(raw)) return true
   return PET_LABELS.has(raw.toLowerCase())
@@ -197,9 +202,11 @@ export function isPetTell(
   knownPets: ReadonlySet<string> = new Set()
 ): boolean {
   if (isKnownPetName(row.partner, knownPets) || isKnownPetName(row.from, knownPets)) return true
-  if (looksLikePetName(row.partner) || looksLikePetName(row.from)) return true
+  if (isPetLabel(row.partner) || isPetLabel(row.from)) return true
   if (row.direction !== "in") return false
-  return looksLikePetResponse(row.message)
+  if (looksLikePetResponse(row.message)) return true
+  // Players are called Lebanon and Zenober too, so a pet-shaped name counts only with a pet-shaped line.
+  return looksLikeGeneratedPetName(row.from) && looksLikeAmbiguousPetReply(row.message)
 }
 
 export function isHiddenTellSender(name: string, hidden: ReadonlySet<string>): boolean {

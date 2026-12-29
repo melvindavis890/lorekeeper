@@ -28,7 +28,7 @@ beforeAll(async () => {
       commands.push(cmd)
       snapshot = await host.command(cmd)
       publish(snapshot)
-      return snapshot
+      return { ok: true }
     },
     onSnapshot: (cb) => {
       publish = cb
@@ -49,13 +49,13 @@ describe("Buffs overlay Dungeon Crawl toggle", () => {
     const button = () => document.getElementById("overlay-crawl") as HTMLButtonElement
     expect(button().textContent).toBe("Dungeon Crawl")
     button().click()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(commands.at(-1)).toEqual({ type: "spawn-crawl", on: true })
     expect(host.snapshot().spawns.crawl.on).toBe(true)
     expect(button().textContent).toBe("End crawl")
 
     button().click()
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(commands.at(-1)).toEqual({ type: "spawn-crawl", on: false })
     expect(host.snapshot().spawns.crawl.on).toBe(false)
     expect(button().textContent).toBe("Dungeon Crawl")

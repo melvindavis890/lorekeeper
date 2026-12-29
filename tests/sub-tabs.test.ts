@@ -52,7 +52,7 @@ beforeAll(async () => {
   window.lorekeeper = {
     command: async (cmd) => {
       sent.push(cmd)
-      return snapshot
+      return { ok: true }
     },
     onSnapshot: (cb) => {
       publish = cb

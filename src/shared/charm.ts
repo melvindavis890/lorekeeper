@@ -1,10 +1,12 @@
 /**
  * Charm and charm-break lines.
  *
- * UNVERIFIED. The sample logs in this repo have no charm or charm-break
- * lines, so the wording below is classic EverQuest, not a confirmed
- * EverQuest Legends line. Replace or extend CHARM_PATTERNS / CHARM_WORN_SPELLS
- * when a real log shows the actual text. Until then, treat every match as provisional.
+ * CONFIRMED on Legends for the bard charm: the log has no line when the charm lands.
+ * The mob announces it with `told you, 'Attacking <target> Master.'`, and it ends with
+ * `Your Solon's Bewitching Bravura spell has worn off of <mob>.` Session reads the tell.
+ *
+ * UNVERIFIED: every sentence in CHARM_PATTERNS is classic EverQuest wording that no
+ * Legends log has shown yet. Replace or extend them when one does.
  */
 
 export interface CharmPattern {
@@ -74,9 +76,9 @@ export const CHARM_PATTERNS: CharmPattern[] = [
  * Spell names on "Your <spell> spell has worn off".
  * The generic worn parser already consumes that sentence, so the folder
  * asks this list instead of taking the line away from buff timers.
- * UNVERIFIED until a Legends log names the charm spell.
+ * Solon's Bewitching Bravura is confirmed on Legends. The rest are classic names.
  */
-export const CHARM_WORN_SPELLS = ["charm", "beguile", "allure", "cajoling whispers"]
+export const CHARM_WORN_SPELLS = ["charm", "beguile", "allure", "cajoling whispers", "solon's bewitching bravura"]
 
 export interface CharmHit {
   kind: "charm" | "charmBreak"
@@ -125,7 +127,7 @@ export function matchCharm(body: string, patterns: readonly CharmPattern[] = CHA
 }
 
 export function charmSpellName(spell: string): boolean {
-  const key = spell.trim().toLowerCase()
+  const key = spell.trim().toLowerCase().replace(/[`’]/g, "'")
   if (!key) return false
   if (CHARM_WORN_SPELLS.some((name) => key === name || key.includes(name))) return true
   return /\bcharms?\b/i.test(spell)

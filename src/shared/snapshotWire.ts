@@ -1,4 +1,4 @@
-import type { Detail } from "./fold"
+import type { Detail, FightLine, TimelineMark } from "./fold"
 import type { Snapshot } from "./view"
 
 /** Catalog sections that barely change while a log is live. */
@@ -57,8 +57,25 @@ export type SnapshotLive = Omit<Snapshot, CatalogKey>
 /** The combat log Breakdown is showing. Null on every other tab. */
 export type DetailNeed = "fight" | "zone" | null
 
+/** New rows for a list the window already holds: forget `drop` from the front, then add `add`. */
+export interface TailPatch<T> {
+  /** Rows the window should hold before this patch. Any other count means it missed something. */
+  held: number
+  drop: number
+  add: T[]
+}
+
+export interface LogPatch {
+  /** logStart of the log these rows continue. */
+  of: string
+  lines: TailPatch<FightLine>
+  marks: TailPatch<TimelineMark>
+}
+
 export interface SnapshotWire {
   wire: 1
+  /** Follows a command, so the page repaints even when no catalog section changed. */
+  commanded?: true
   catalogRev: string
   /** Only the sections that changed. A full snapshot carries the rest. */
   catalog?: Partial<SnapshotCatalog>
@@ -72,6 +89,8 @@ export interface SnapshotWire {
   /** logStart of each combat log, sent even when its lines are left out. */
   meterStart: string
   zoneStart: string
+  /** Set when the log in `detail` only grew. Its own lines and marks are then left empty. */
+  patch?: LogPatch
 }
 
 export interface WireHold {
@@ -133,6 +152,29 @@ function holdLines(next: Detail, held: Detail | null, start: string): Detail {
   return { ...next, lines: held.lines, marks: held.marks }
 }
 
+/** The rows added since `before`, or null when `next` is not `before` grown at the end and trimmed at the front. */
+function tailPatch<T>(before: readonly T[], next: readonly T[]): TailPatch<T> | null {
+  if (!before.length) return { held: 0, drop: 0, add: next.slice() }
+  if (!next.length) return null
+  const drop = before[0] === next[0] ? 0 : before.indexOf(next[0])
+  const kept = before.length - drop
+  if (drop < 0 || kept > next.length || next[kept - 1] !== before[before.length - 1]) return null
+  return { held: before.length, drop, add: next.slice(kept) }
+}
+
+function applyPatch<T>(held: readonly T[], patch: TailPatch<T>): T[] | null {
+  if (held.length !== patch.held) return null
+  if (!patch.drop && !patch.add.length) return held as T[]
+  return held.slice(patch.drop).concat(patch.add)
+}
+
+function patchLines(next: Detail, held: Detail | null, patch: LogPatch): Detail | null {
+  if (!held || logStart(held) !== patch.of) return null
+  const lines = applyPatch(held.lines, patch.lines)
+  const marks = applyPatch(held.marks, patch.marks)
+  return lines && marks ? { ...next, lines, marks } : null
+}
+
 export function pickLive(snap: Snapshot, opts?: Partial<WireSendOpts>): SnapshotLive {
   const live = {} as SnapshotLive
   for (const key of Object.keys(snap) as (keyof Snapshot)[]) {
@@ -184,7 +226,7 @@ function emptyHold(): WireHold {
 export function decodeSnapshotWire(
   payload: unknown,
   held: Partial<WireHold> = {}
-): { snap: Snapshot | null; hold: WireHold } {
+): { snap: Snapshot | null; hold: WireHold; /** Rows went missing. Ask for a full snapshot. */ lost?: boolean } {
   const prev = { ...emptyHold(), ...held }
   if (!isSnapshotWire(payload)) {
     const snap = payload as Snapshot
@@ -208,11 +250,20 @@ export function decodeSnapshotWire(
   const tells = payload.live.tells ?? prev.tells
   const loot = payload.live.loot ?? prev.loot
   if (!tells || !loot) return { snap: null, hold: { ...prev, catalog, catalogRev: payload.catalogRev } }
-  const zoneDetail = payload.detail === "zone" ? payload.live.zoneDetail : holdLines(payload.live.zoneDetail, prev.zoneDetail, payload.zoneStart)
-  const meter = payload.detail === "fight" ? payload.live.meter : holdLines(payload.live.meter, prev.meter, payload.meterStart)
+  let lost = false
+  const log = (need: DetailNeed, next: Detail, before: Detail | null, start: string): Detail => {
+    if (payload.detail !== need) return holdLines(next, before, start)
+    if (!payload.patch) return next
+    const patched = patchLines(next, before, payload.patch)
+    lost ||= !patched
+    return patched ?? next
+  }
+  const zoneDetail = log("zone", payload.live.zoneDetail, prev.zoneDetail, payload.zoneStart)
+  const meter = log("fight", payload.live.meter, prev.meter, payload.meterStart)
   const live = { ...payload.live, tells, loot, zoneDetail, meter } as SnapshotLive
   return {
     snap: mergeSnapshot(catalog, live),
+    ...(lost ? { lost } : {}),
     hold: {
       catalog,
       catalogRev: payload.catalogRev,
@@ -240,23 +291,61 @@ export class SnapshotFeed {
   private loot = ""
   /** Catalog sections as last sent. Text, because some sections are edited in place. */
   private sections = new Map<CatalogKey, string>()
+  /** The combat logs the window holds, by the same rules decodeSnapshotWire follows. */
+  private logs: { zone: Detail | null; fight: Detail | null } = { zone: null, fight: null }
 
+  /** The window loaded again and holds nothing. The next send is a whole snapshot. */
+  reset() {
+    this.sections.clear()
+    this.logs = { zone: null, fight: null }
+  }
+
+  /** `force` follows a command or a window coming back. Every section is compared, whatever the stamp says. */
   next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false): Snapshot | SnapshotWire {
-    const commanded = source.takeFullMain()
-    const full = force || commanded || !this.sections.size
-    const catalog = full || source.catalogStamp !== this.stamp ? this.changed(snap) : undefined
-    const payload = encodeSnapshotWire(snap, source.catalogStamp, full, {
-      catalog,
-      includeTells: source.tellsRevision !== this.tells,
-      includeLoot: source.lootRevision !== this.loot,
-      detail,
-      tellsRev: source.tellsRevision,
-      lootRev: source.lootRevision
-    })
+    const commanded = source.takeFullMain() || force
+    const first = !this.sections.size
+    const catalog = commanded || first || source.catalogStamp !== this.stamp ? this.changed(snap) : undefined
+    const payload = first
+      ? { ...snap, zoneDetail: detail === "zone" ? snap.zoneDetail : leanDetail(snap.zoneDetail), meter: detail === "fight" ? snap.meter : leanDetail(snap.meter) }
+      : encodeSnapshotWire(snap, source.catalogStamp, false, {
+        catalog,
+        includeTells: commanded || source.tellsRevision !== this.tells,
+        includeLoot: commanded || source.lootRevision !== this.loot,
+        detail,
+        tellsRev: source.tellsRevision,
+        lootRev: source.lootRevision
+      })
+    if (isSnapshotWire(payload)) {
+      if (commanded) payload.commanded = true
+      this.patchLog(payload)
+    }
+    this.holdLog("zone", snap.zoneDetail, detail)
+    this.holdLog("fight", snap.meter, detail)
     this.stamp = source.catalogStamp
     this.tells = source.tellsRevision
     this.loot = source.lootRevision
     return payload
+  }
+
+  /** A long zone log is megabytes. Send only the rows added since the window last got it. */
+  private patchLog(payload: SnapshotWire) {
+    if (!payload.detail) return
+    const field = payload.detail === "zone" ? "zoneDetail" : "meter"
+    const before = this.logs[payload.detail]
+    const next = payload.live[field]
+    const of = before ? logStart(before) : ""
+    if (!before || !of) return
+    const lines = tailPatch(before.lines, next.lines)
+    const marks = tailPatch(before.marks, next.marks)
+    if (!lines || !marks) return
+    payload.patch = { of, lines, marks }
+    payload.live[field] = leanDetail(next)
+  }
+
+  private holdLog(which: "zone" | "fight", next: Detail, detail: DetailNeed) {
+    const held = this.logs[which]
+    if (detail === which) this.logs[which] = next
+    else if (held && logStart(held) !== logStart(next)) this.logs[which] = null
   }
 
   /** Looting moves the stamp through the quest and epic checks, but rarely changes what they show. */

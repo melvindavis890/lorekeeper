@@ -6,7 +6,7 @@ import { Host } from "../src/main/host"
 import { thinOverlaySnapshot, windowIsDrawing } from "../src/main/overlaySnapshot"
 import { IDLE_PUBLISH_MS, LIVE_PUBLISH_MS, LOG_SCAN_MS, WATCH_DEBOUNCE_MS, publishDelay } from "../src/main/publishPace"
 import { overlayPaintKey, pageIsHidden, snapshotPaintKey } from "../src/renderer/paintSkip"
-import { decodeSnapshotWire, encodeSnapshotWire, pickLive } from "../src/shared/snapshotWire"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, pickLive } from "../src/shared/snapshotWire"
 import { TellBook } from "../src/shared/tells"
 import { parseLine } from "../src/shared/parse"
 import type { Snapshot } from "../src/shared/view"
@@ -55,7 +55,7 @@ describe("snapshot wire and overlay payload", () => {
     const liveBytes = JSON.stringify(live).length
     expect(liveBytes).toBeLessThan(fullBytes / 2)
     expect(live).toMatchObject({ wire: 1 })
-    if ("live" in live) {
+    if (isSnapshotWire(live)) {
       expect(live.live.tells).toBeUndefined()
       expect(live.live.loot).toBeUndefined()
       expect(live.live.zoneDetail?.lines).toEqual([])
@@ -235,8 +235,8 @@ describe("zone detail payload", () => {
     const liveBytes = JSON.stringify(live).length
     const zoneOpenBytes = JSON.stringify(zoneOpen).length
     const zoneBytes = JSON.stringify(snap.zoneDetail).length
-    const leanZoneBytes = "live" in live ? JSON.stringify(live.live.zoneDetail).length : 0
-    const openZoneLines = "live" in zoneOpen ? zoneOpen.live.zoneDetail.lines.length : 0
+    const leanZoneBytes = isSnapshotWire(live) ? JSON.stringify(live.live.zoneDetail).length : 0
+    const openZoneLines = isSnapshotWire(zoneOpen) ? zoneOpen.live.zoneDetail.lines.length : 0
     console.log(JSON.stringify({ full, liveBytes, zoneOpenBytes, zoneBytes, leanZoneBytes, zoneLines: snap.zoneDetail.lines.length, openZoneLines }))
     expect(snap.zoneDetail.lines.length).toBeGreaterThan(1000)
     expect(zoneBytes).toBeGreaterThan(100_000)

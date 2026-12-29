@@ -76,7 +76,7 @@ describe("rule matching", () => {
       [charm],
       ctx({
         body: "Your charm spell has worn off.",
-        event: { t: 1, stamp: "", raw: "Your charm spell has worn off.", kind: "charmBreak", pet: "a wolf", spell: "Charm" }
+        event: { t: 1, stamp: "", raw: "Your charm spell has worn off.", kind: "charmBreak", name: null, pet: "a wolf", spell: "Charm" }
       })
     )
     expect(plays).toHaveLength(1)

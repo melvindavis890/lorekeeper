@@ -1,6 +1,6 @@
 import { stamp } from "./compare"
 import { normalizeFade } from "./buffprocs"
-import type { LogEvent } from "./parse"
+import { UNKNOWN_CASTER, type LogEvent } from "./parse"
 
 /**
  * The seconds before each of your deaths.
@@ -92,8 +92,8 @@ export class DeathRecorder {
     }
     if (ev.kind === "damage" && this.isMe(ev.target)) {
       const mine = this.isMe(ev.source)
-      // "You have taken 9 damage by Poison." names no one, and the parser files it under you.
-      const unknown = mine && ev.lane === "dot" && !/ from your /i.test(ev.raw)
+      // "You have taken 9 damage by Poison." names no one.
+      const unknown = ev.source === UNKNOWN_CASTER
       this.push({ t, kind: "damage", source: unknown || ev.lane === "environment" ? "" : mine ? "You" : ev.source, what: ev.ability, lane: ev.lane, amount: ev.amount, crit: ev.crit })
     } else if (ev.kind === "heal" && (this.isMe(ev.target) && (!SELF.test(ev.target) || this.isMe(ev.source)))) {
       this.push({ t, kind: "heal", source: this.isMe(ev.source) ? "You" : ev.source, what: ev.ability, amount: ev.amount, overheal: ev.overheal, crit: ev.crit })

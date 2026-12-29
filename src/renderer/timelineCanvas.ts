@@ -156,7 +156,7 @@ export function mountFightTimeline(marks: TimelineMark[], empty: string): HTMLEl
     const view = windowOf()
     const span = Math.max(1, view.end - view.start)
     const plotW = Math.max(1, rect.width - gutter - 12)
-    let best: TimelineMark | null = null
+    let best = null as TimelineMark | null
     let bestD = 14
     lanes.forEach((lane, i) => {
       const ly = padTop + i * rowH + rowH / 2

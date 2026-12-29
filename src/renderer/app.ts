@@ -22,7 +22,7 @@ import { slainNameCount } from "../shared/raids"
 import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../shared/text"
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
-import { DEFAULT_LOG_DIR, type Command, type Snapshot } from "../shared/view"
+import { DEFAULT_LOG_DIR, type Command, type CommandAck, type Snapshot } from "../shared/view"
 import { decodeSnapshotWire, isSnapshotWire, type DetailNeed, type WireHold } from "../shared/snapshotWire"
 import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
@@ -251,7 +251,12 @@ api?.onSnapshot((payload) => {
   if (!next) return
   // Paint keys cover live fields only, so new catalog sections always paint.
   // A selection can hold that paint back. The next live tick must not cancel it.
-  if (!isSnapshotWire(payload) || payload.catalog) paintFull = true
+  if (!isSnapshotWire(payload) || payload.catalog || payload.commanded) paintFull = true
+  if (decoded.lost) {
+    // Keep what is on screen instead of a log with no rows. The full snapshot asked for here repaints it all.
+    void api?.command({ type: "snapshot" })
+    return
+  }
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()
@@ -1554,7 +1559,7 @@ function epics(s: Snapshot): HTMLElement {
 }
 
 function epicFold(key: string, summary: string): HTMLElement {
-  const node = el("details", "fold")
+  const node = el("details", "fold") as HTMLDetailsElement
   node.open = openEpicFolds.has(key)
   node.addEventListener("toggle", () => {
     if (node.open) openEpicFolds.add(key)
@@ -2864,9 +2869,7 @@ function openItemTip(name: string, x: number, y: number) {
 }
 
 async function requestItemTip(name: string) {
-  const note = api?.lookupItem
-    ? await api.lookupItem(name)
-    : (await api?.command({ type: "lookup-item", name }))?.itemNote ?? null
+  const note = await api?.lookupItem?.(name)
   if (!note || hoverName !== name) return
   rememberNote(note)
   paintTip()
@@ -2935,12 +2938,12 @@ function paintTip() {
 declare global {
   interface Window {
     lorekeeper?: {
-      command: (message: Command) => Promise<Snapshot>
+      command: (message: Command) => Promise<CommandAck>
       onSnapshot: (cb: (snapshot: Snapshot) => void) => void
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       setMainDrawing?: (drawing: boolean) => void
       needDetail?: (need: DetailNeed) => void
-      createAlertFromLine?: (line: string) => Promise<Snapshot>
+      createAlertFromLine?: (line: string) => Promise<CommandAck>
       lookupItem?: (name: string) => Promise<ItemNote | null>
       openFeedback?: (url: string) => Promise<boolean>
       system?: SystemInfo
@@ -2953,8 +2956,8 @@ declare global {
     __hoverItem?: (name: string) => Promise<boolean>
     __hideTip?: () => void
     __summary?: () => unknown
-    __queueAlertImport?: (text: string) => Promise<Snapshot> | undefined
-    __dismissAlertImport?: () => Promise<Snapshot> | undefined
-    __queueSetupImport?: (text: string) => Promise<Snapshot> | undefined
+    __queueAlertImport?: (text: string) => Promise<CommandAck> | undefined
+    __dismissAlertImport?: () => Promise<CommandAck> | undefined
+    __queueSetupImport?: (text: string) => Promise<CommandAck> | undefined
   }
 }

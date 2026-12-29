@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { execFileSync } from "node:child_process"
 import { describe, expect, it } from "vitest"
 import { overlayStacking, payloadOk, schemaAccepts } from "../src/shared/dataSync"
 import type { SpellFile } from "../src/shared/loadout"
@@ -25,10 +26,19 @@ import {
   updateStagingDir,
   updateTarget,
   updateWaitOutcome,
+  vbsLiteral,
   windowsInstallScript,
   windowsSwapScript,
+  writeScript,
   type HiddenHelperSpawn
 } from "../src/main/updater"
+
+/** Windows Script Host needs the UTF-16 mark to read a path that is not plain ASCII. */
+function readScript(file: string): string {
+  const bytes = readFileSync(file)
+  expect([...bytes.subarray(0, 2)]).toEqual([0xff, 0xfe])
+  return bytes.subarray(2).toString("utf16le")
+}
 
 describe("versions", () => {
   it("matches package.json", () => {
@@ -271,7 +281,7 @@ describe("windows updater helper", () => {
       expect(existsSync(path.join(path.dirname(exe), "lorekeeper-update.bat"))).toBe(false)
       expect(existsSync(path.join(path.dirname(exe), "Lorekeeper-Setup.exe"))).toBe(false)
       expect(readFileSync(staged.setup || "").equals(Buffer.from("MZ-setup"))).toBe(true)
-      const text = readFileSync(staged.script, "utf8")
+      const text = readScript(staged.script)
       expect(text).toContain("pid = 7680")
       expect(text).toContain("/S")
       expect(text).toContain(staged.setup || "")
@@ -289,6 +299,23 @@ describe("windows updater helper", () => {
     }
   })
 
+  it("keeps an accented Windows user name intact in the script", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "lk-Zoë-名前-"))
+    try {
+      const exe = path.join(root, "Lorekeeper.exe")
+      const staged = stageInstaller(exe, Buffer.from("MZ"), 7, { tmp: root, spawn: fakeSpawn().spawn })
+      expect(readScript(staged.script)).toContain(vbsLiteral(exe))
+      if (process.platform !== "win32") return
+      const made = path.join(root, "made.txt")
+      const script = path.join(root, "try.vbs")
+      writeScript(script, `CreateObject("Scripting.FileSystemObject").CreateTextFile(${vbsLiteral(made)}).Close`)
+      execFileSync(path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "cscript.exe"), ["//B", "//Nologo", script], { timeout: 60_000 })
+      expect(existsSync(made)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it("stages a portable exe in temp and swaps it without a console helper", () => {
     const root = mkdtempSync(path.join(tmpdir(), "lk-port-"))
     try {
@@ -300,7 +327,7 @@ describe("windows updater helper", () => {
       expect(existsSync(path.join(path.dirname(exe), "Lorekeeper.exe.new"))).toBe(false)
       expect(existsSync(path.join(path.dirname(exe), "lorekeeper-update.bat"))).toBe(false)
       expect(readFileSync(staged.fresh || "").equals(Buffer.from("MZ-portable"))).toBe(true)
-      const text = readFileSync(staged.script, "utf8")
+      const text = readScript(staged.script)
       expect(text).toContain("pid = 4242")
       expect(text).toContain(staged.fresh || "")
       expect(text).toContain(`${exe}.old`)

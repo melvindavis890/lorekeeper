@@ -1,4 +1,3 @@
-import { normalizeItemName } from "./text"
 
 export interface InventoryItem {
   name: string

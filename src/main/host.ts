@@ -38,7 +38,7 @@ import { hiddenTellSenderSet, knownPetSet, normalizeHiddenTellSenders, shouldHid
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
-import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
+import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
@@ -92,7 +92,7 @@ import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSe
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
 import { writeCrash } from "./crashLog"
 import { ItemClient } from "./itemClient"
-import { readOverlayWindowSettings, readSettingsJson, writeTextAtomic } from "./settingsFile"
+import { backupSettings, readOverlayWindowSettings, readSettingsJson, writeTextAtomic } from "./settingsFile"
 import {
   clampOverlayOpacity,
   DEFAULT_OVERLAY_BOUNDS,
@@ -102,6 +102,8 @@ import {
   type OverlayPanel,
   type OverlayRect
 } from "../shared/overlayBounds"
+import { FIGHT_RULES, markOldEdits, moveOldEdits } from "../shared/oldFights"
+import { migrateStamps, STAMP_CLOCK } from "../shared/stampClock"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
@@ -164,6 +166,10 @@ interface Persisted {
   starterSet: number
   hidePetTells: boolean
   hiddenTellSenders: string[]
+  /** How the saved log times were worked out. Missing means they still need migrateStamps. */
+  stampClock: number
+  /** Which rules named the fights in fightEdits. Missing means they still need markOldEdits. */
+  fightRules: number
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -225,9 +231,14 @@ export class Host {
     return true
   }
 
-  /** The EverQuest Logs folder from Settings. */
-  logFolder(): string {
-    return this.settings.logDir
+  /** The EverQuest Logs folder from Settings, or null when it is not a folder. Opening a file would run it. */
+  logFolder(): string | null {
+    return isFolder(this.settings.logDir) ? this.settings.logDir : null
+  }
+
+  /** A log the character switcher offers. */
+  listsLog(file: string): boolean {
+    return file === this.logPath || listLogFiles(this.settings.logDir).some((log) => log.path === file)
   }
 
   /** Start parsing item notes off the main thread before the first hover. */
@@ -238,6 +249,9 @@ export class Host {
   }
   private settings: Persisted
   private settingsNotice: string | null = null
+  /** The file would not open at startup, so what is in memory is defaults and must not replace it. */
+  private settingsLocked = false
+  private settingsBackedUp = false
   private reincarnationNoticeDismissed = false
   private spells!: SpellFile
   private ranks!: RankIndex
@@ -258,7 +272,6 @@ export class Host {
   private skippingLine = false
   private logKey = ""
   private closed = false
-  private truncated = false
   private reading = false
   /** Serializes `readFile` / `queueRead`. Separate from the UI-visible `reading` flag. */
   private readBusy = false
@@ -414,6 +427,7 @@ export class Host {
     const loaded = loadSettings(path.join(opts.userData, "settings.json"))
     this.settings = loaded.settings
     this.settingsNotice = loaded.notice
+    this.settingsLocked = loaded.locked
     this.overlays = this.settings.overlays
     this.maxRead = opts.maxRead && opts.maxRead > 0 ? Math.floor(opts.maxRead) : MAX_READ
     this.network = opts.network !== false
@@ -703,7 +717,14 @@ export class Host {
     return snap
   }
 
+  /** Run a command and build the page it leads to. The app itself uses `run`, because a snapshot is pushed anyway. */
   async command(cmd: Command): Promise<Snapshot> {
+    const changed = await this.run(cmd)
+    return (!changed || cmd.type === "snapshot") && this.lastSnap ? this.lastSnap : this.snapshot()
+  }
+
+  /** False when nothing on the page can have changed. */
+  async run(cmd: Command): Promise<boolean> {
     let changed = true
     let persist = true
     switch (cmd.type) {
@@ -740,6 +761,7 @@ export class Host {
         if (cmd.on) await this.readFile(true)
         break
       case "set-log-dir":
+        if (!isFolder(cmd.dir)) return false
         this.settings.logDir = cmd.dir
         invalidateLogList()
         this.armDirWatch()
@@ -1113,11 +1135,10 @@ export class Host {
         break
     }
     if (persist) this.saveSoon()
-    if (!changed) return this.lastSnap ?? this.snapshot()
+    if (!changed) return false
     this.forceFullMain = true
     this.publish(true)
-    if (cmd.type === "snapshot" && this.lastSnap) return this.lastSnap
-    return this.snapshot()
+    return true
   }
 
   private async refreshEpic(className: string) {
@@ -1332,7 +1353,9 @@ export class Host {
     this.reads.bump()
     this.clearDerived()
     const parsed = next ? parseLogName(path.basename(next)) : null
+    const before = this.boundKey
     this.swapCharacter(parsed)
+    if (this.boundKey !== before) this.clearCharacterAlerts()
     this.character = parsed?.character || "You"
     this.server = parsed?.server || null
     this.itemNote = null
@@ -1347,12 +1370,12 @@ export class Host {
     this.pendingLine = Buffer.alloc(0)
     this.skippingLine = false
     this.logKey = ""
-    this.truncated = false
     this.lastT = 0
     this.book = new DurationBook()
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    if (this.settings.fightEdits.old?.length) this.session.traceOldFights()
     this.bindSessionLookups()
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
@@ -1513,8 +1536,11 @@ export class Host {
     try {
       const layout = await layoutInventoryAsync(text)
       if (this.closed || this.inventoryText !== text) return
-      this.gear = await annotateInventoryAsync(layout, this.guides)
+      const gear = await annotateInventoryAsync(layout, this.guides)
+      if (this.closed || this.inventoryText !== text) return
+      this.gear = gear
     } catch {
+      if (this.inventoryText !== text) return
       this.gear = null
     }
     this.inventoryRevision += 1
@@ -1555,6 +1581,9 @@ export class Host {
   private async reloadInventory() {
     const file = this.inventoryPath
     if (this.closed || !file || !existsSync(file)) return
+    // A character switch while this reads must not hand the old character's items to the new one.
+    const generation = this.logGeneration
+    const stale = () => this.closed || this.inventoryPath !== file || this.logGeneration !== generation
     let st: ReturnType<typeof statSync>
     try {
       st = statSync(file)
@@ -1568,6 +1597,7 @@ export class Host {
     } catch {
       return
     }
+    if (stale()) return
     const torn = text.length > 0 && !text.endsWith("\n") && !text.endsWith("\r")
     if (torn && st.size !== this.invTornSize) {
       this.invTornSize = st.size
@@ -1580,6 +1610,7 @@ export class Host {
     } catch {
       return
     }
+    if (stale()) return
     const incomplete = parsed.items.length === 0 && this.inventoryItems.length > 0 && !/\t[^\t]+\t/.test(text)
     const shrunk = this.inventoryItems.length >= 10 && parsed.items.length < this.inventoryItems.length / 2 && torn
     if (incomplete || shrunk) return
@@ -1589,6 +1620,7 @@ export class Host {
     this.inventoryUpdated = st.mtimeMs
     this.inventoryText = text
     await this.rebuildGearAsync()
+    if (stale()) return
     this.noteReady()
     this.publish()
   }
@@ -1769,6 +1801,7 @@ export class Host {
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
       if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
+      if (done && first) this.moveFightEdits(!willHistory)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
@@ -1805,6 +1838,7 @@ export class Host {
     session.setExaltCatalog(this.exaltCatalog)
     session.setSpellTypes(spellTypesFromJson(this.spells))
     session.useCompact()
+    if (this.session.tracingOldFights) session.traceOldFights()
     const book = new DurationBook()
     const timers = this.makeTimers(book)
     const casts = new Map<string, number>()
@@ -1839,6 +1873,7 @@ export class Host {
       if (gen !== this.historyGen) return
       scanned = true
       this.session.absorbHistory(session.exportHistory())
+      this.moveFightEdits(true)
       this.spawns.absorb(spawns)
       this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
@@ -1985,7 +2020,7 @@ export class Host {
 
   private noteFarm(farm: FarmMeter, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
     farm.note(ev, {
-      kill: ev.kind === "death" && session.creditsKill(ev.killer),
+      kill: ev.kind === "death" && session.creditsKill(ev.killer, ev.victim),
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
   }
@@ -1993,7 +2028,7 @@ export class Host {
   private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
     spawns.note(ev, {
       zone: session.zone,
-      credited: ev.kind === "death" && session.creditsKill(ev.killer),
+      credited: ev.kind === "death" && session.creditsKill(ev.killer, ev.victim),
       character: this.character,
       live
     })
@@ -2324,6 +2359,17 @@ export class Host {
     return value
   }
 
+  /** Point edits saved by an old version at the fights that replaced theirs. Runs once per part of the log. */
+  private moveFightEdits(whole: boolean) {
+    if (!this.session.tracingOldFights) return
+    const edits = moveOldEdits(this.settings.fightEdits, this.session.tracedFights(), this.fightSummaries())
+    if (edits !== this.settings.fightEdits) {
+      this.settings.fightEdits = readFightEdits(edits)
+      this.saveSoon()
+    }
+    if (whole) this.session.endOldFights()
+  }
+
   private fightRows() {
     const rev = this.session.revision
     const edits = this.settings.fightEdits
@@ -2343,7 +2389,7 @@ export class Host {
   private activeCombat(session: Detail, summaries: ReturnType<Session["fightSummaries"]>, hidden: ReturnType<typeof hiddenFights>): Detail {
     const gone = new Set(hidden.map((fight) => fight.id))
     const whole = gone.size ? this.rememberDetail(`without:${[...gone].join(",")}`, () => this.session.sessionWithout([...gone])) : session
-    const duration = summaries.filter((fight) => combatFight(fight) && !gone.has(fight.id)).reduce((sum, fight) => sum + fight.duration, 0)
+    const duration = summaries.filter((fight) => combatFight(fight) && !gone.has(fight.id)).reduce((sum, fight) => sum + fight.duration, this.session.droppedFightMs)
     return { ...whole, dps: duration > 0 ? whole.damage / (duration / 1000) : 0, duration, label: "Active combat" }
   }
 
@@ -2857,6 +2903,15 @@ export class Host {
     return this.itemClient.lookup(name)
   }
 
+  /** Notices and cooldowns belong to the character they were raised for. */
+  private clearCharacterAlerts() {
+    this.alerts = []
+    this.announced.clear()
+    this.notedKey = ""
+    this.epicNote = null
+    this.alertCooldown.clear()
+  }
+
   private swapCharacter(parsed: { character: string; server: string } | null) {
     if (!this.settings.characters) this.settings.characters = {}
     const nextKey = parsed ? characterKey(parsed.character, parsed.server) : ""
@@ -2949,18 +3004,21 @@ export class Host {
   }
 
   private writeSettings() {
-    if (!this.settingsDirty) return
+    if (!this.settingsDirty || this.settingsLocked) return
     const text = this.settingsText()
     if (text === this.lastSettingsText) {
       this.settingsDirty = false
       return
     }
+    const file = path.join(this.opts.userData, "settings.json")
     try {
-      writeTextAtomic(path.join(this.opts.userData, "settings.json"), text)
+      if (!this.settingsBackedUp) backupSettings(file)
+      this.settingsBackedUp = true
+      writeTextAtomic(file, text)
       this.lastSettingsText = text
       this.settingsDirty = false
     } catch {
-      // The directory can disappear when a test tears the host down.
+      // Still dirty, so the next change or the exit flush tries again.
     }
   }
 
@@ -3164,7 +3222,12 @@ function normalizeClass(input: string): string | null {
   return classByCode(input)?.name || CLASSES.find((c) => c.name.toLowerCase() === input.toLowerCase())?.name || null
 }
 
-const SETTINGS_NOTICE = "Your settings file could not be read, so Chronicle restored the defaults. The previous file was saved as settings.json.bak."
+const SETTINGS_NOTICE = {
+  ok: null,
+  reset: "Your settings file was damaged, so Chronicle restored the defaults. The damaged file was saved as settings.json.broken.",
+  restored: "Your settings file was damaged, so Chronicle went back to its last good copy, settings.json.bak. The damaged file was saved as settings.json.broken.",
+  locked: "Another program is holding your settings file, so Chronicle is running on defaults and will not save changes. Your file is untouched. Close Chronicle and open it again."
+}
 
 function finiteOrNull(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value
@@ -3178,7 +3241,24 @@ function clampWarn(value: unknown, fallback: number): number {
   return Math.min(120, Math.max(5, Math.round(n)))
 }
 
-function loadSettings(file: string): { settings: Persisted; notice: string | null } {
+function isFolder(dir: unknown): dir is string {
+  if (typeof dir !== "string" || !path.isAbsolute(dir)) return false
+  try {
+    return statSync(dir).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function savedAt(file: string): number {
+  try {
+    return statSync(file).mtimeMs
+  } catch {
+    return Date.now()
+  }
+}
+
+function loadSettings(file: string): { settings: Persisted; notice: string | null; locked: boolean } {
   const base: Persisted = {
     theme: "dark",
     logDir: DEFAULT_LOG_DIR,
@@ -3227,9 +3307,13 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     overlayOpacity: DEFAULT_OVERLAY_OPACITY,
     starterSet: STARTER_SET,
     hidePetTells: true,
-    hiddenTellSenders: []
+    hiddenTellSenders: [],
+    stampClock: STAMP_CLOCK,
+    fightRules: FIGHT_RULES
   }
   const loaded = readSettingsJson(file)
+  migrateStamps(loaded.raw, new Date(savedAt(file)).getTimezoneOffset())
+  markOldEdits(loaded.raw)
   const raw = loaded.raw as Partial<Persisted>
   const epicDone = raw.epicDone && typeof raw.epicDone === "object" && !Array.isArray(raw.epicDone) ? raw.epicDone : {}
   const settings: Persisted = {
@@ -3268,7 +3352,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     hiddenTellSenders: normalizeHiddenTellSenders(raw.hiddenTellSenders)
   }
   adoptSavedCharacter(settings)
-  if (loaded.reset) {
+  if (loaded.state === "reset" || loaded.state === "restored") {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       writeTextAtomic(file, JSON.stringify(settings, null, 2))
@@ -3276,7 +3360,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
       // Defaults stay in memory even if the reset cannot be written.
     }
   }
-  return { settings, notice: loaded.reset ? SETTINGS_NOTICE : null }
+  return { settings, notice: SETTINGS_NOTICE[loaded.state], locked: loaded.state === "locked" }
 }
 
 function savedRules(raw: Partial<Persisted>): AlertRule[] | null {
@@ -3382,14 +3466,6 @@ function bundledCatalog(dataDir: string, userData: string): CatalogBundle {
     procs: JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")) as unknown,
     epics: loadGuides(dataDir, userData),
     stacking: JSON.parse(readFileSync(path.join(dataDir, "stacking.json"), "utf8")) as unknown
-  }
-}
-
-function loadCatalog(dataDir: string): ProcCatalog {
-  try {
-    return procCatalogFromJson(JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")))
-  } catch {
-    return { rules: [], notProcs: [], links: [] }
   }
 }
 

@@ -85,6 +85,7 @@ describe("best buff on a stacking line", () => {
 function fight(partial: { duration: number; damage: number; healing: number; kills: number }) {
   return {
     id: 1,
+    key: "1|Combat",
     label: "Combat",
     zone: "Cabilis",
     kunark: true,

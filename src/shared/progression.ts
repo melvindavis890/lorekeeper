@@ -5,7 +5,7 @@ import { placeLabel, type InventoryItem } from "./inventory"
 import { wikiItemUrl, type InventoryLayout } from "./inventoryLayout"
 import type { LogEvent } from "./parse"
 import { normalizeItemName } from "./text"
-import { preferZone, zoneLabel } from "./zones"
+import { keepInstance, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
 /** Gaps longer than this are not active play. This is not an experience formula. */
 export const ACTIVE_GAP_MS = 120_000
@@ -344,6 +344,7 @@ export class ProgressionBook {
   private sessionLeading = blankTally()
   private seenZone = false
   private zone = ""
+  private place: ZoneHit | null = null
   private firstZone = ""
   private lastZone = ""
   private lastT = 0
@@ -407,10 +408,16 @@ export class ProgressionBook {
       else if (this.sessionStart !== ev.t) this.rollSession(ev.t)
       return
     }
-    if (ev.kind === "zone") this.setZone(zoneLabel(ev.zone))
+    if (ev.kind === "zone") {
+      this.place = ev.zone
+      this.setZone(zoneLabel(ev.zone))
+    }
     else if (ev.kind === "who" && this.isYou(ev.name)) {
       const hit = preferZone(ev.zone, ev.shortName)
-      if (hit) this.setZone(zoneLabel(hit))
+      if (hit) {
+        this.place = keepInstance(this.place, hit)
+        this.setZone(zoneLabel(this.place))
+      }
     }
     this.clock(ev.t, ev.stamp)
     this.record(ev)
@@ -447,6 +454,7 @@ export class ProgressionBook {
     }
     if (!this.seenZone && older.zone && !this.startedLogin) {
       this.zone = older.zone
+      this.place = older.place
       this.seenZone = true
       if (!this.firstZone) this.firstZone = older.zone
       this.lastZone = older.zone

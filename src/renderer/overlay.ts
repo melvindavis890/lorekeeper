@@ -1,6 +1,6 @@
 import { filterFightLines, type LineFilter } from "../shared/eventlog"
 import { BORDERLESS_NOTE, describeOverlay, type OverlayMode, type OverlayScope } from "../shared/overlayView"
-import type { Command, Snapshot } from "../shared/view"
+import type { Command, CommandAck, Snapshot } from "../shared/view"
 import { ALERT_FROM_LINE_EVENT } from "../shared/alertLine"
 import { formatSpawn } from "../shared/spawns"
 import { mountVirtualList } from "./vlist"
@@ -16,7 +16,7 @@ let lastPaintKey = ""
 
 const bridge = (window as Window & {
   lorekeeper?: {
-    command: (message: Command) => Promise<Snapshot>
+    command: (message: Command) => Promise<CommandAck>
     onSnapshot: (cb: (snapshot: OverlaySnap) => void) => void
   }
 }).lorekeeper

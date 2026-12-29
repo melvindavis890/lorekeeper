@@ -44,7 +44,7 @@ beforeAll(async () => {
   }
   HTMLCanvasElement.prototype.getContext = () => null
   window.lorekeeper = {
-    command: async () => snapshot,
+    command: async () => ({ ok: true }),
     onSnapshot: (cb) => {
       publish = cb
     }

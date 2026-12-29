@@ -95,17 +95,26 @@ const MONTHS: Record<string, number> = {
   Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11
 }
 
+let lastStamp = ""
+let lastTime = 0
+
 /**
  * EQ log stamps look like `Sun Dec 13 18:34:11 2026`. That clock is the player's
- * local time, not UTC. offsetMinutes uses the same sign as Date.getTimezoneOffset
- * (minutes to add to local time to reach UTC). The default is this machine's zone.
+ * local time, not UTC. It is placed by this machine's zone on that day, so a line from
+ * summer keeps its time in winter. offsetMinutes overrides that, with the same sign as
+ * Date.getTimezoneOffset (minutes to add to local time to reach UTC).
  */
-export function parseTimestamp(stamp: string, offsetMinutes = new Date().getTimezoneOffset()): number {
+export function parseTimestamp(stamp: string, offsetMinutes?: number): number {
+  // Several lines share each second, and a local time costs more to work out than a UTC one.
+  if (offsetMinutes === undefined && stamp === lastStamp) return lastTime
   const m = stamp.match(/^[A-Za-z]{3} ([A-Za-z]{3})\s+(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/)
   if (!m) return 0
   const month = MONTHS[m[1]]
   if (month === undefined) return 0
-  return Date.UTC(+m[6], month, +m[2], +m[3], +m[4], +m[5]) + offsetMinutes * 60 * 1000
+  if (offsetMinutes !== undefined) return Date.UTC(+m[6], month, +m[2], +m[3], +m[4], +m[5]) + offsetMinutes * 60 * 1000
+  lastStamp = stamp
+  lastTime = new Date(+m[6], month, +m[2], +m[3], +m[4], +m[5]).getTime()
+  return lastTime
 }
 
 export function formatDuration(ms: number): string {

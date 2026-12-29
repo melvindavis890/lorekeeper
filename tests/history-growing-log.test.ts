@@ -4,7 +4,8 @@ import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 /** Steps to run as one file is opened, by open number, before that open reads anything. */
-const during = vi.hoisted(() => ({ file: "", opens: 0, steps: {} as Record<number, () => Promise<void> | void> }))
+const during = vi.hoisted(() => ({ file: "", opens: 0, steps: {} as Record<number, () => Promise<void> | void>, late: 0, next: () => {} }))
+/** Set `during.late` to an open number to make the disk answer that open only after the one that follows it. */
 /** The first open finds the line at the cut. The second reads the tail, and the third scans the older history. */
 const TAIL_OPEN = 2
 const HISTORY_OPEN = 3
@@ -12,8 +13,14 @@ const HISTORY_OPEN = 3
 vi.mock("node:fs/promises", async (load) => {
   const real = await load<typeof import("node:fs/promises")>()
   const open = async (...args: Parameters<typeof real.open>) => {
+    // Count the call, not its result. The history scan and a queued tail read open the file back to back,
+    // and the disk may answer them in either order.
+    const nth = String(args[0]) === during.file ? ++during.opens : 0
+    const following = nth && nth === during.late ? new Promise<void>((resolve) => { during.next = resolve }) : null
     const fh = await real.open(...args)
-    if (String(args[0]) === during.file) await during.steps[++during.opens]?.()
+    if (nth && nth === during.late + 1) during.next()
+    await following
+    if (nth) await during.steps[nth]?.()
     return fh
   }
   return { ...real, open, default: { ...real, open } }
@@ -37,6 +44,7 @@ afterEach(() => {
   during.file = ""
   during.opens = 0
   during.steps = {}
+  during.late = 0
   for (const host of hosts) host.close()
   hosts = []
   rmSync(dir, { recursive: true, force: true })
@@ -162,19 +170,21 @@ describe("older history while the log grows", { timeout: 30000 }, () => {
     expect(tells(host)).toEqual([...Array.from({ length: ROUNDS }, (_, i) => `old ${i}`), "live"])
   })
 
-  it("shows the new lines before older history is in, and keeps its zone", async () => {
+  it.each([["first", 0], ["last", HISTORY_OPEN]])("shows the new lines before older history is in, and keeps its zone, when the history file opens %s", async (_order, late) => {
     const quiet = await quietTotals()
     const log = writeLog("eqlog_Rahh_freeport.txt", playLog())
     const host = makeHost(log)
     let held: string[] = []
     during.file = log
+    during.late = late
     during.steps[TAIL_OPEN] = () => {
       appendFileSync(log, LIVE)
       void inner(host).readFile(false)
     }
     during.steps[HISTORY_OPEN] = async () => {
-      await vi.waitFor(() => expect(tells(host).at(-1)).toBe("live"), { timeout: 5000, interval: 10 })
+      // The queued tail read started right after this one, and reads the new lines before history goes on.
       await host.whenIdle()
+      expect(tells(host).at(-1)).toBe("live")
       expect(host.snapshot().historyLoading).toBe(true)
       held = tells(host)
     }

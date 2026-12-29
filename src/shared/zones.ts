@@ -142,6 +142,19 @@ export function preferZone(longName: string | null, shortName: string | null): Z
 
 registerZoneNames("Oasis of Marr", "oasis", "marr")
 
+/**
+ * /who names only the base zone, so it cannot say you left the instance you are in.
+ * Keep the instance unless the line names a different place or an instance of its own.
+ */
+export function keepInstance(current: ZoneHit | null, next: ZoneHit): ZoneHit {
+  const instanced = (zone: ZoneHit) => Boolean(zone.scope || zone.difficulty || zone.tier)
+  if (!current || !instanced(current) || instanced(next)) return next
+  const a = keyOf(current.base)
+  const b = keyOf(next.base)
+  // An unknown zone keeps its instance number in /who: `New Sebilis Expedition 22`.
+  return a === b || b.replace(/ \d+$/, "") === a ? current : next
+}
+
 /** Split `Karnor's Castle 4 (Refined)` and `The Ruins of Sebilis - Solo 4 (Refined)`. */
 export function describeZone(raw: string): ZoneHit {
   let rest = raw.trim().replace(/\.$/, "")

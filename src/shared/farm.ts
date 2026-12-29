@@ -1,7 +1,7 @@
 import { PLAY_GAP_MS } from "./fold"
 import type { LogEvent } from "./parse"
 import { aaGained, currencyKey, currencyKind, currencyLabel } from "./progression"
-import { preferZone, zoneLabel } from "./zones"
+import { keepInstance, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
 /** A gap longer than this between log events is AFK time, not farming time. */
 export const FARM_AFK_GAP_MS = 5 * 60 * 1000
@@ -120,6 +120,7 @@ export class FarmMeter {
   private lastActive = 0
   private afkMs = 0
   private zone = FARM_UNKNOWN_ZONE
+  private place: ZoneHit | null = null
   private totals = emptyTotals()
   private zones = new Map<string, FarmTotals>()
   private items = new Map<string, ItemTally>()
@@ -140,10 +141,16 @@ export class FarmMeter {
 
   note(ev: LogEvent, credit: FarmCredit = { kill: false }) {
     const zoneBefore = this.zone
-    if (ev.kind === "zone") this.zone = zoneLabel(ev.zone) || FARM_UNKNOWN_ZONE
+    if (ev.kind === "zone") {
+      this.place = ev.zone
+      this.zone = zoneLabel(ev.zone) || FARM_UNKNOWN_ZONE
+    }
     else if (ev.kind === "who" && credit.self) {
       const hit = preferZone(ev.zone, ev.shortName)
-      if (hit) this.zone = zoneLabel(hit) || this.zone
+      if (hit) {
+        this.place = keepInstance(this.place, hit)
+        this.zone = zoneLabel(this.place) || this.zone
+      }
     }
     // A paused meter still follows the zone, and the cached farm view keys off this version.
     if (this.state === "paused" && this.zone !== zoneBefore) this.revision++

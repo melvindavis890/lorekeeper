@@ -1,4 +1,5 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
+import { OldFights, type OldFight } from "./oldFights"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import type { ExaltCatalog } from "./exaltations"
@@ -15,13 +16,17 @@ import {
 import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
-import { describeZone, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
+import { keepInstance, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
 export interface HistorySlice {
   fights: FightSummary[]
+  /** The same stretch as 1.1.11 drew it. Only while old edits still need matching. */
+  oldFights?: OldFight[]
   damage: number
   healing: number
   incoming: number
+  /** Combat time of the oldest fights, whose summaries were dropped at the cap. */
+  droppedMs?: number
   xpPct: number
   kills: number
   coinCopper: number
@@ -318,6 +323,8 @@ interface TargetInfo {
   name: string
   playerDamage: number
   dead: boolean
+  /** Last hit or swing by or at this name. A mob that left without a death line goes stale. */
+  last: number
 }
 
 class Tally {
@@ -363,6 +370,15 @@ const TICK_RUN_MS = 9000
 const PRUNED_ID = 10_000_000
 
 const QUIET_MS = 12000
+/** An engaged mob nobody has traded blows with for this long no longer holds the fight open. */
+/**
+ * A living target holds its fight open this long after its last swing. The log never says a mob fled,
+ * reset, or was left behind, so some limit is needed or one of those joins pulls for the rest of the
+ * session. A minute covers a mesmerized or ignored add. One left alone for longer starts a new fight.
+ */
+const TARGET_STALE_MS = 60_000
+/** Older fights than this keep only their damage and combat time. */
+const FIGHT_SUMMARY_CAP = 4000
 const PET_LOOKBACK_MS = 5000
 const MAX_RECENT = 40
 /** A new play session starts after this much silence between timestamped log lines. */
@@ -371,6 +387,15 @@ const LOOT_CAP = 5000
 
 function keyOf(name: string): string {
   return name.toLowerCase()
+}
+
+/** A charm and the mob it is on. Names are lowercase, and an empty target means none is known. */
+interface Charm {
+  target: string
+  /** It names its targets in tells, so an unannounced one is not taken on trust. */
+  told: boolean
+  /** Its last swing at the target. */
+  t: number
 }
 
 export class Session {
@@ -425,7 +450,13 @@ export class Session {
   charmBreaks: { t: number; name: string | null; raw: string }[] = []
   private links: BuffProcIndex
   /** NPCs currently charmed. Damage they deal counts for the owner. */
-  private charmed = new Set<string>()
+  private charmed = new Map<string, Charm>()
+  /** When you, a summoned pet, or another ally last traded blows with each mob. Charms do not count. */
+  private engaged = new Map<string, number>()
+  /** The last death line, so callers can ask about it after the charm that made the kill has ended. */
+  private lastDeath: { victim: string; killer: string; credited: boolean } | null = null
+  private oldFights: OldFights | null = null
+  private olderFights: OldFight[] = []
   /** Bumps when a pet is claimed or released, so tell hiding can refresh without scanning combat. */
   petRevision = 0
 
@@ -442,6 +473,10 @@ export class Session {
   private rules: Map<string, ProcRule>
   private compact = false
   private prefixFights: FightSummary[] = []
+  /** Combat time of summaries dropped at the cap. Their damage stays in the totals, so the clock must too. */
+  private droppedMs = 0
+  /** Compact passes keep no session actors, so a pet's hits wait here until something claims it. */
+  private unclaimed = new Map<string, number>()
   private extraDamage = 0
   private extraHealing = 0
   private extraIncoming = 0
@@ -516,9 +551,11 @@ export class Session {
     this.closeFight()
     return {
       fights: this.prefixFights.map((fight) => ({ ...fight })),
+      oldFights: this.tracedFights(),
       damage: this.extraDamage,
       healing: this.extraHealing,
       incoming: this.extraIncoming,
+      droppedMs: this.droppedMs,
       xpPct: this.session.xpPct,
       kills: this.session.kills,
       coinCopper: this.coinCopper,
@@ -552,9 +589,11 @@ export class Session {
     const base = this.prefixFights.length
     const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
     this.prefixFights = [...older, ...this.prefixFights]
+    if (slice.oldFights) this.olderFights = [...slice.oldFights, ...this.olderFights]
     this.extraDamage += slice.damage
     this.extraHealing += slice.healing
     this.extraIncoming += slice.incoming
+    this.droppedMs += slice.droppedMs ?? 0
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
@@ -780,9 +819,33 @@ export class Session {
     for (const ev of events) this.apply(ev)
   }
 
+  /** Also work out the fights as 1.1.11 drew them, to match edits saved back then. Call before any line. */
+  traceOldFights() {
+    this.oldFights = new OldFights((name) => this.friendly(name), (name) => this.isYouTarget(name), this.compact)
+  }
+
+  /** The old fights read so far, oldest first. Empty when they are not being traced. */
+  tracedFights(): OldFight[] {
+    return [...this.olderFights, ...(this.oldFights?.fights ?? [])]
+  }
+
+  get tracingOldFights(): boolean {
+    return this.oldFights !== null
+  }
+
+  endOldFights() {
+    this.oldFights = null
+    this.olderFights = []
+  }
+
   apply(ev: LogEvent) {
     this.bumpRevision()
     ev = interpretEvent(ev, this.links, this.buffRanks)
+    this.fold(ev)
+    this.oldFights?.note(ev)
+  }
+
+  private fold(ev: LogEvent) {
     this.touchClock(ev.t, ev.kind === "login")
     this.expirePendingExaltations(ev.t)
     if (ev.kind === "login") {
@@ -837,7 +900,7 @@ export class Session {
         if (ev.race) this.race = ev.race
         this.whoClasses = ev.classes
         const nextZone = preferZone(ev.zone, ev.shortName)
-        if (nextZone) this.zone = nextZone
+        if (nextZone) this.zone = keepInstance(this.zone, nextZone)
         if (ev.level) this.noteLevel(ev.t, ev.level, ev.classes)
       }
       return
@@ -852,7 +915,7 @@ export class Session {
       return
     }
     if (ev.kind === "pet") {
-      this.assignPet(ev.name, ev.owner, ev.via, ev.t)
+      this.assignPet(ev.name, ev.owner, ev.via, ev.t, ev.target)
       return
     }
     if (ev.kind === "proc-fire") return
@@ -919,15 +982,22 @@ export class Session {
         const target = fight.targets.get(k)
         if (target) target.dead = true
       }
-      if (this.creditsKill(ev.killer)) {
+      const credited = this.friendlyKill(ev.killer, k, ev.t)
+      this.lastDeath = { victim: ev.victim, killer: ev.killer, credited }
+      if (credited) {
         this.session.kills++
         if (fight) fight.kills++
       }
+      // Your charm sent at a mob with its own name: the one your side killed is the other one.
+      const other = this.charmed.get(k)?.target === k && this.killedByYourSide(ev.killer, k)
+      this.engaged.delete(k)
+      for (const charm of this.charmed.values()) if (charm.target === k) charm.target = ""
       if (this.isYou(ev.victim) || this.isYouTarget(ev.victim)) {
         this.closeFight()
         this.dropCharms()
-      } else if (this.charmed.has(k)) {
-        this.charmed.delete(k)
+      } else if (this.charmed.has(k) && !other) {
+        // It may be another mob like it, but a charm that lives tells you again at its next target.
+        this.releaseCharm(k)
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
         this.pendingXp = null
@@ -989,6 +1059,11 @@ export class Session {
   }
 
   /** The fight that is still open, if the last hit has not gone quiet. */
+  /** Combat time of fights too old to list. Add it to the listed fights before dividing whole-log damage. */
+  get droppedFightMs(): number {
+    return this.droppedMs
+  }
+
   openFightId(): number | null {
     if (!this.fight) return null
     return this.fight.id || null
@@ -1093,6 +1168,8 @@ export class Session {
     mark(this.session)
     mark(this.zoneTally)
     if (this.fight) mark(this.fight)
+    this.extraDamage += this.unclaimed.get(k) ?? 0
+    this.unclaimed.delete(k)
     for (let i = this.recentStart; i < this.recentEvents.length; i++) {
       const row = this.recentEvents[i]
       if (row.t < t - PET_LOOKBACK_MS || row.inFight) continue
@@ -1108,8 +1185,16 @@ export class Session {
   }
 
   /** A death line counts as your kill when you or your pet landed the killing blow. */
-  creditsKill(killer: string): boolean {
-    return this.isYou(killer) || this.isPetName(killer)
+  creditsKill(killer: string, victim: string): boolean {
+    const last = this.lastDeath
+    if (last && last.killer === killer && last.victim === victim) return last.credited
+    return this.friendlyKill(killer, keyOf(victim), this.lastEventT)
+  }
+
+  private friendlyKill(killer: string, victim: string, t: number): boolean {
+    if (this.isYou(killer)) return true
+    const charm = this.charmed.get(keyOf(killer))
+    return charm ? this.charmFights(charm, keyOf(killer), victim, t) : this.isPetName(killer)
   }
 
   /** Your pet, a charm, or your own warder. Other players' pets stay false so they do not count as your DPS. */
@@ -1153,8 +1238,23 @@ export class Session {
     return poss
   }
 
-  private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number) {
+  /**
+   * Summoned pets have one-word names. Anything else that calls you Master is a mob under a charm,
+   * and its name belongs to every other mob like it, so it must never be remembered as your pet.
+   */
+  private isCharmName(name: string): boolean {
     const k = keyOf(name)
+    if (this.warderRe.test(name) || this.playerPossessive(name)) return false
+    if (!looksLikePlayerName(name) || this.isExactNamedMob(name)) return true
+    return this.mobTargets.has(k) && this.petOwners.get(k) !== "You" && !this.pets.has(k)
+  }
+
+  private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number, target?: string) {
+    const k = keyOf(name)
+    if ((via === "tell" || this.isYou(owner || "")) && this.isCharmName(name)) {
+      this.holdCharm(k, t, target)
+      return
+    }
     if (via === "tell" || this.toldYours.has(k)) {
       this.toldYours.add(k)
       this.rememberPetOwner(name, "You")
@@ -1199,6 +1299,7 @@ export class Session {
     for (const [name, owner] of this.petOwners) if (owner === "You") names.add(name)
     for (const name of this.pets) names.add(name)
     for (const name of this.toldYours) names.add(name)
+    for (const name of this.charmed.keys()) names.add(name)
     return [...names]
   }
 
@@ -1232,7 +1333,7 @@ export class Session {
     return Boolean(named && named.name.toLowerCase() === name.trim().toLowerCase())
   }
 
-  private noteMobTarget(source: string, target: string) {
+  private noteMobTarget(friendly: boolean, target: string) {
     if (!target || this.isYouTarget(target)) return
     const tk = keyOf(target)
     if (this.confirmedPlayers.has(tk) && !this.looksLikeMob(target) && !this.isExactNamedMob(target)) return
@@ -1240,7 +1341,7 @@ export class Session {
       this.mobTargets.add(tk)
       return
     }
-    if (this.isYou(source) || this.isPetName(source)) this.mobTargets.add(tk)
+    if (friendly) this.mobTargets.add(tk)
   }
 
   private markSided(actor: Actor, source: string, target: string) {
@@ -1279,15 +1380,15 @@ export class Session {
   }
 
   /** While charmed, keep that NPC's hits on their own actor so a later break does not keep counting. */
-  private sourceKey(name: string): string {
+  private sourceKey(name: string, friendly = true): string {
     const k = keyOf(name)
-    if (this.charmed.has(k)) return `charm:${k}`
+    if (friendly && this.charmed.has(k)) return `charm:${k}`
     return k
   }
 
-  private classify(source: string, incomingHit: boolean): FightLine["who"] {
+  private classify(source: string, incomingHit: boolean, friendly = this.friendly(source)): FightLine["who"] {
     if (this.isYou(source)) return "you"
-    if (this.isPetName(source)) return "pet"
+    if (friendly) return "pet"
     if (incomingHit) return "incoming"
     return "other"
   }
@@ -1295,7 +1396,7 @@ export class Session {
   private beginCharm(name: string, t: number, raw: string, stamp: string) {
     const k = keyOf(name)
     if (!k || this.isYou(name)) return
-    this.charmed.add(k)
+    this.holdCharm(k, t)
     this.forgetTarget(name)
     const fight = this.compact ? null : this.ensureFight(t, null, true)
     fight?.touch(t)
@@ -1304,10 +1405,9 @@ export class Session {
 
   private endCharm(name: string | null, t: number, raw: string, stamp: string) {
     if (name) {
-      const k = keyOf(name)
-      this.charmed.delete(k)
+      this.releaseCharm(keyOf(name))
     } else {
-      this.charmed.clear()
+      this.dropCharms()
     }
     const row = { t, name, raw: fullLine({ stamp, raw }) }
     this.charmBreaks.push(row)
@@ -1318,7 +1418,86 @@ export class Session {
 
   /** Zone, login, death, and a long gap end charms. The same names can be enemy targets again. */
   private dropCharms() {
+    if (this.charmed.size) this.petRevision += 1
     this.charmed.clear()
+    this.engaged.clear()
+  }
+
+  /**
+   * Hits from here on count for you. Nothing earlier does: the same name was an enemy until now.
+   * The mob also stops being a target, unless another one like it is still being fought.
+   */
+  private holdCharm(k: string, t: number, told?: string) {
+    const aim = told ? keyOf(told) : ""
+    const charm = this.charmed.get(k)
+    if (charm) {
+      if (aim) Object.assign(charm, { target: aim, told: true, t })
+      return
+    }
+    this.charmed.set(k, { target: aim, told: Boolean(aim), t })
+    this.petRevision += 1
+    // The mob you were fighting is probably the one now charmed, so it soon stops holding the fight open.
+    // Sent at its own name, there is another one, and that one is still in the fight.
+    const target = aim === k ? undefined : this.fight?.targets.get(k)
+    if (target) target.last = Math.min(target.last, t - TARGET_STALE_MS + QUIET_MS)
+  }
+
+  /**
+   * Is this swing your charm's, or that of another mob with its name? The log has no mob ids. Your charm
+   * fights the target it told you about, or one your side is already fighting. A swing at anything else is
+   * the other mob's. A charm that never tells you its target keeps the one it hits first.
+   */
+  private charmFights(charm: Charm, k: string, target: string, t: number): boolean {
+    if (target === charm.target) {
+      charm.t = t
+      return true
+    }
+    // One of them hit the other, and your charm was not sent at its own kind.
+    if (target === k) return false
+    if (t - (this.engaged.get(target) ?? -Infinity) <= QUIET_MS) return true
+    if (charm.told || (charm.target && t - charm.t <= QUIET_MS)) return false
+    charm.target = target
+    charm.t = t
+    return true
+  }
+
+  /** Remember which mobs your side is really fighting, so a charm can be told apart from others like it. */
+  private noteEngaged(ev: { source: string; target: string; t: number }, friendly: boolean, incoming: boolean) {
+    if (friendly && !incoming && !this.charmed.has(keyOf(ev.source))) this.engaged.set(keyOf(ev.target), ev.t)
+    else if (incoming && !friendly && !this.charmed.has(keyOf(ev.target))) this.engaged.set(keyOf(ev.source), ev.t)
+  }
+
+  private releaseCharm(k: string) {
+    if (this.charmed.delete(k)) this.petRevision += 1
+  }
+
+  /** A death under your charm's name is another mob like it when your side made the kill. */
+  private killedByYourSide(killer: string, victimKey: string): boolean {
+    const k = keyOf(killer)
+    return k !== victimKey && (this.friendly(killer) || this.knownPlayers.has(k))
+  }
+
+  /** You, your summoned pets, and other players or their pets. A charmed mob does not attack these. */
+  private isAlly(name: string): boolean {
+    const k = keyOf(name)
+    if (this.isYouTarget(name) || this.knownPlayers.has(k)) return true
+    if (this.charmed.has(k)) return false
+    if (this.isPetName(name) || this.playerPossessive(name)) return true
+    return looksLikePlayerName(name) && !this.isExactNamedMob(name) && !this.mobTargets.has(k)
+  }
+
+  /** Your side made this swing. A mob with your charm's name that hits an ally is another one like it. */
+  private friendlySwing(source: string, target: string, t: number): boolean {
+    if (this.isYou(source)) return true
+    const charm = this.charmed.get(keyOf(source))
+    if (charm) return !this.isAlly(target) && this.charmFights(charm, keyOf(source), keyOf(target), t)
+    return this.isPetName(source)
+  }
+
+  /** This swing landed on your side. You do not hit your own charm, so that is another mob like it. */
+  private incomingSwing(target: string, friendly: boolean): boolean {
+    if (this.isYouTarget(target)) return true
+    return this.isPetName(target) && !(friendly && this.charmed.has(keyOf(target)))
   }
 
   private forgetTarget(name: string) {
@@ -1350,8 +1529,7 @@ export class Session {
 
   private closeFight() {
     if (this.compact && this.fight) {
-      this.prefixFights.push(this.summarize(this.fight, this.prefixFights.length + 1))
-      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
+      this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1))
       const idx = this.fights.lastIndexOf(this.fight)
       if (idx >= 0) this.fights.splice(idx, 1)
     }
@@ -1368,22 +1546,29 @@ export class Session {
       this.fights.shift()
       const summary = this.summarize(old, -(PRUNED_ID + old.id))
       this.prunedMs += summary.duration
-      this.prefixFights.push(summary)
-      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
+      this.keepSummary(summary)
     }
   }
 
-  private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
+  private keepSummary(summary: FightSummary) {
+    this.prefixFights.push(summary)
+    if (this.prefixFights.length <= FIGHT_SUMMARY_CAP) return
+    for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
+      if (combatFight(row)) this.droppedMs += row.duration
+    }
+  }
+
+  private ensureFight(t: number, target: string | null, fromFriendly: boolean, foe = target): Tally | null {
     if (this.fight && t - this.fight.end > QUIET_MS) this.closeFight()
     // Once every engaged target is dead, the next swing starts a new fight, even against the same name.
     // The log has no mob ids, so two copies of one name share a row. If both are pulled together,
     // the fight splits when the first copy dies. A split fight is a smaller error than a merged one,
     // which stretches duration and drops DPS.
-    if (this.fight && fromFriendly && this.allDead(this.fight)) this.closeFight()
     if (!fromFriendly) {
-      if (this.fight && target && this.fight.targets.has(keyOf(target))) return this.fight
+      if (this.fight && target && this.fight.targets.has(keyOf(target)) && !this.allDead(this.fight, t)) return this.fight
       return null
     }
+    if (this.fight && this.allDead(this.fight, t) && !this.finishingPet(this.fight, foe, t)) this.closeFight()
     if (!this.fight) {
       this.fight = new Tally()
       this.fight.start = t
@@ -1395,10 +1580,40 @@ export class Session {
     return this.fight
   }
 
-  private allDead(fight: Tally): boolean {
-    if (fight.targets.size === 0) return false
-    for (const t of fight.targets.values()) if (!t.dead) return false
-    return true
+  /**
+   * Nothing real is left to fight. A mob's pet vanishes with its owner and gets no death line,
+   * and a player or their pet is never a pull, so neither can hold a fight open.
+   */
+  private allDead(fight: Tally, t: number): boolean {
+    let real = 0
+    for (const target of fight.targets.values()) {
+      if (this.passiveTarget(target.name)) continue
+      real++
+      if (!target.dead && t - target.last <= TARGET_STALE_MS) return false
+    }
+    return real > 0
+  }
+
+  private passiveTarget(name: string): boolean {
+    return /\spet$/i.test(name) || this.isYouTarget(name) || this.knownPlayers.has(keyOf(name)) || this.isPlayerPet(name)
+  }
+
+  private isPlayerPet(name: string): boolean {
+    return this.petOwners.has(keyOf(name)) || this.playerPossessive(name) !== null
+  }
+
+  /** The owner died first and its pet is still fighting your side. That is the same fight, whoever swings. */
+  private finishingPet(fight: Tally, name: string | null, t: number): boolean {
+    const target = name && /\spet$/i.test(name) ? fight.targets.get(keyOf(name)) : undefined
+    return Boolean(target && !target.dead && t - target.last <= TARGET_STALE_MS)
+  }
+
+  /** A swing by or at an engaged mob shows it is still in the fight. */
+  private keepEngaged(fight: Tally | null, ...ends: { name: string; t: number }[]) {
+    for (const end of ends) {
+      const target = fight?.targets.get(keyOf(end.name))
+      if (target) target.last = end.t
+    }
   }
 
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
@@ -1423,9 +1638,9 @@ export class Session {
   private addDamage(ev: Extract<LogEvent, { kind: "damage" }>) {
     this.observeName(ev.source)
     const self = this.isYou(ev.source) && this.isYouTarget(ev.target)
-    if (!self) this.noteMobTarget(ev.source, ev.target)
-    const friendly = this.friendly(ev.source)
-    const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target, ev.t)
+    if (!self) this.noteMobTarget(friendly, ev.target)
+    const incoming = this.incomingSwing(ev.target, friendly)
     if (self) {
       this.session.touch(ev.t)
       this.noteRecent(ev.t, ev, false)
@@ -1438,7 +1653,8 @@ export class Session {
     }
     const stamped = { ...ev, ability }
     const opens = (friendly && !incoming) || (incoming && !friendly)
-    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens)
+    this.noteEngaged(ev, friendly, incoming)
+    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens, incoming ? ev.source : ev.target)
     this.recordDamage(this.session, stamped, friendly)
     if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
@@ -1446,11 +1662,12 @@ export class Session {
     if (fight) {
       this.recordDamage(fight, stamped, friendly)
       if (incoming && !friendly) this.recordIncoming(fight, stamped)
+      if (!friendly) this.keepEngaged(fight, { name: ev.source, t: ev.t })
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
     this.noteRecent(ev.t, stamped, Boolean(fight))
     if (!this.compact) {
-      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly) }
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
       if (fight) this.pushLine(fight, line)
@@ -1462,11 +1679,15 @@ export class Session {
     if (this.compact && tally === this.session) {
       tally.touch(ev.t)
       if (friendly) this.extraDamage += ev.amount
+      else if (looksLikePlayerName(ev.source)) {
+        const k = keyOf(ev.source)
+        this.unclaimed.set(k, (this.unclaimed.get(k) ?? 0) + ev.amount)
+      }
       return
     }
     tally.touch(ev.t)
-    const pet = this.isPetName(ev.source)
-    const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+    const pet = friendly && !this.isYou(ev.source)
+    const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
     this.markSided(actor, ev.source, ev.target)
     actor.damage += ev.amount
     actor.hits++
@@ -1485,13 +1706,14 @@ export class Session {
       ab.shield += ev.amount
       tally.shield += ev.amount
     }
-    if (friendly && !this.charmed.has(keyOf(ev.target))) {
+    if (friendly) {
       const tk = keyOf(ev.target)
       let target = tally.targets.get(tk)
       if (!target) {
-        target = { name: ev.target, playerDamage: 0, dead: false }
+        target = { name: ev.target, playerDamage: 0, dead: false, last: ev.t }
         tally.targets.set(tk, target)
       }
+      target.last = ev.t
       target.playerDamage += ev.amount
     }
     if (friendly && !this.compact) {
@@ -1520,7 +1742,7 @@ export class Session {
   private addHeal(ev: Extract<LogEvent, { kind: "heal" }>) {
     this.observeName(ev.source)
     const friendly = this.friendly(ev.source)
-    const open = this.fight && !this.allDead(this.fight) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
+    const open = this.fight && !this.allDead(this.fight, ev.t) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
     const fight = open && (friendly || this.trackAlongside(ev.source)) ? open : null
     this.recordHeal(this.session, ev, friendly)
     if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
@@ -1557,26 +1779,35 @@ export class Session {
     ab.max = Math.max(ab.max, ev.amount)
   }
 
+  /** The open fight, when this mob's swing at your side belongs in it. */
+  private fightFor(source: string, t: number): Tally | null {
+    const fight = this.fight
+    if (!fight || t - fight.end > QUIET_MS || this.allDead(fight, t)) return null
+    return fight.targets.has(keyOf(source)) || fight.incoming.has(keyOf(source)) ? fight : null
+  }
+
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
     this.observeName(ev.source)
-    this.noteMobTarget(ev.source, ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target, ev.t)
+    this.noteMobTarget(friendly, ev.target)
     let ability = titleAbility(ev.ability)
     if (this.isYou(ev.source)) {
       if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
       else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
     }
-    const friendly = this.friendly(ev.source)
-    const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
+    const incoming = this.incomingSwing(ev.target, friendly)
+    this.noteEngaged(ev, friendly, incoming)
     // Enemy misses do not start a fight. A landed hit or a swing from your side does.
-    const fight = this.ensureFight(ev.t, ev.target, friendly)
+    const fight = incoming && !friendly ? this.fightFor(ev.source, ev.t) : this.ensureFight(ev.t, ev.target, friendly)
+    this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })
     this.session.touch(ev.t)
     fight?.touch(ev.t)
     if (!this.compact) this.zoneTally.touch(ev.t)
     const apply = (tally: Tally | null) => {
       if (!tally) return
       if (this.compact && tally === this.session) return
-      const pet = this.isPetName(ev.source)
-      const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+      const pet = friendly && !this.isYou(ev.source)
+      const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
       this.markSided(actor, ev.source, ev.target)
       actor.misses++
       const ab = this.ability(actor, ability, "melee")
@@ -1589,7 +1820,7 @@ export class Session {
     if (!this.compact) apply(this.zoneTally)
     apply(fight)
     if (!this.compact) {
-      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly) }
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
       if (fight) this.pushLine(fight, line)
@@ -2253,7 +2484,10 @@ function joinTallies(list: readonly Tally[], lean: boolean): Tally {
     }
     for (const [key, target] of tally.targets) {
       const have = out.targets.get(key)
-      if (have) have.playerDamage += target.playerDamage
+      if (have) {
+        have.playerDamage += target.playerDamage
+        have.last = Math.max(have.last, target.last)
+      }
       else out.targets.set(key, { ...target })
     }
     for (const [sec, damage] of tally.timeline) out.timeline.set(sec, (out.timeline.get(sec) || 0) + damage)

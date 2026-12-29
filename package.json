@@ -7,9 +7,11 @@
   "license": "MIT",
   "main": "dist/main/main.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/renderer/app.ts --bundle --outfile=dist/renderer/app.js --platform=browser --target=es2022 && esbuild src/renderer/overlay.ts --bundle --outfile=dist/renderer/overlay.js --platform=browser --target=es2022 && node scripts/copy-static.mjs",
+    "build": "tsc -p tsconfig.json && esbuild src/main/preload.ts --bundle --outfile=dist/main/preload.js --platform=node --format=cjs --external:electron --target=es2022 && esbuild src/renderer/app.ts --bundle --outfile=dist/renderer/app.js --platform=browser --target=es2022 && esbuild src/renderer/overlay.ts --bundle --outfile=dist/renderer/overlay.js --platform=browser --target=es2022 && node scripts/copy-static.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json && tsc -p tsconfig.tests.json",
     "test": "vitest run",
     "scrape:epics": "tsc -p tsconfig.json && node scripts/scrape-epics.mjs",
+    "smoke": "electron scripts/smoke.cjs",
     "bench": "node --expose-gc scripts/bench.mjs",
     "soak": "SOAK=1 vitest run tests/soak.test.ts",
     "start": "npm run build && electron .",

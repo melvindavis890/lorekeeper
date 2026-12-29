@@ -156,6 +156,8 @@ function tellRule(): AlertRule {
     action: "both",
     sound: "chime",
     speech: "Tell from {from}. {message}",
+    voice: "",
+    rate: 1,
     volume: 80,
     cooldownSec: 0
   }
@@ -188,6 +190,13 @@ describe("pet tell matching", () => {
     for (const name of PLAYERS) {
       expect(looksLikeGeneratedPetName(name), name).toBe(false)
       expect(shouldHideTell({ partner: name, from: name, direction: "in", message: "rez please?" }, prefs), name).toBe(false)
+    }
+    // These parse as generated pet names, but a player can have them. Only a pet line hides them.
+    for (const name of ["Lebanon", "Zenober", "Janeker", "Vonober"]) {
+      expect(looksLikeGeneratedPetName(name), name).toBe(true)
+      expect(shouldHideTell({ partner: name, from: name, direction: "in", message: "rez please?" }, prefs), name).toBe(false)
+      expect(shouldHideTell({ partner: name, from: "You", direction: "out", message: "omw" }, prefs), name).toBe(false)
+      expect(shouldHideTell({ partner: name, from: name, direction: "in", message: "Following you, Master." }, prefs), name).toBe(true)
     }
     expect(looksLikePetName("Mira")).toBe(false)
     expect(looksLikePetName("a guard")).toBe(false)
