@@ -77,10 +77,22 @@ describe("the settings backup", () => {
     expect(readFileSync(`${file}.broken`, "utf8")).toBe("{ half a fi")
   })
 
+  it("keeps a damaged file through the saves that follow", async () => {
+    writeFileSync(file, "{ my only cop")
+    const host = new Host({ userData: dir, dataDir, network: false })
+    expect(host.snapshot().settingsNotice).toMatch(/settings\.json\.broken/)
+    await host.command({ type: "theme", theme: "light" })
+    host.flushSettings()
+    host.close()
+    expect(saved().theme).toBe("light")
+    expect(readFileSync(`${file}.broken`, "utf8")).toBe("{ my only cop")
+  })
+
   it("starts from defaults only when there is no good copy", () => {
     writeFileSync(file, "[]")
     expect(readSettingsJson(file).state).toBe("reset")
-    expect(readFileSync(`${file}.bak`, "utf8")).toBe("[]")
+    expect(readFileSync(`${file}.broken`, "utf8")).toBe("[]")
+    expect(existsSync(`${file}.bak`)).toBe(false)
     rmSync(file)
     expect(readSettingsJson(file)).toEqual({ raw: {}, state: "ok" })
     expect(existsSync(file)).toBe(false)

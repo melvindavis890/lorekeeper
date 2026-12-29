@@ -3206,7 +3206,7 @@ function normalizeClass(input: string): string | null {
 
 const SETTINGS_NOTICE = {
   ok: null,
-  reset: "Your settings file was damaged, so Chronicle restored the defaults. The damaged file was saved as settings.json.bak.",
+  reset: "Your settings file was damaged, so Chronicle restored the defaults. The damaged file was saved as settings.json.broken.",
   restored: "Your settings file was damaged, so Chronicle went back to its last good copy, settings.json.bak. The damaged file was saved as settings.json.broken.",
   locked: "Another program is holding your settings file, so Chronicle is running on defaults and will not save changes. Your file is untouched. Close Chronicle and open it again."
 }

@@ -88,8 +88,8 @@ function parseSettings(text: string): Record<string, unknown> | null {
 
 /**
  * Read settings.json. Only a file that opens and is not valid JSON counts as broken. The last good copy
- * then takes over, and the broken file is kept as settings.json.broken. With no good copy the caller
- * starts from defaults, and the broken file becomes settings.json.bak.
+ * then takes over. With no good copy the caller starts from defaults. Either way the broken file is kept
+ * as settings.json.broken, never as the backup, because the next save replaces that.
  */
 export function readSettingsJson(file: string, read: (file: string) => string = (path) => readFileSync(path, "utf8")): SettingsRead {
   let text: string
@@ -107,7 +107,7 @@ export function readSettingsJson(file: string, read: (file: string) => string = 
     // No earlier copy to go back to.
   }
   try {
-    copyFileSync(file, saved ? `${file}.broken` : `${file}.bak`)
+    copyFileSync(file, `${file}.broken`)
   } catch {
     // Keeping the broken file is best-effort.
   }
