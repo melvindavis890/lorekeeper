@@ -92,7 +92,7 @@ import { applySetup, decodeRules, decodeSetup, encodeRule, encodeRules, encodeSe
 import { RELEASES_URL, interpretRelease, outcomeFromFailure, shouldCheckForUpdate, type ReleaseInfo, type UpdateOutcome, type UpdateStatus } from "../shared/update"
 import { writeCrash } from "./crashLog"
 import { ItemClient } from "./itemClient"
-import { readOverlayWindowSettings, readSettingsJson, writeTextAtomic } from "./settingsFile"
+import { backupSettings, readOverlayWindowSettings, readSettingsJson, writeTextAtomic } from "./settingsFile"
 import {
   clampOverlayOpacity,
   DEFAULT_OVERLAY_BOUNDS,
@@ -238,6 +238,9 @@ export class Host {
   }
   private settings: Persisted
   private settingsNotice: string | null = null
+  /** The file would not open at startup, so what is in memory is defaults and must not replace it. */
+  private settingsLocked = false
+  private settingsBackedUp = false
   private reincarnationNoticeDismissed = false
   private spells!: SpellFile
   private ranks!: RankIndex
@@ -414,6 +417,7 @@ export class Host {
     const loaded = loadSettings(path.join(opts.userData, "settings.json"))
     this.settings = loaded.settings
     this.settingsNotice = loaded.notice
+    this.settingsLocked = loaded.locked
     this.overlays = this.settings.overlays
     this.maxRead = opts.maxRead && opts.maxRead > 0 ? Math.floor(opts.maxRead) : MAX_READ
     this.network = opts.network !== false
@@ -2949,18 +2953,21 @@ export class Host {
   }
 
   private writeSettings() {
-    if (!this.settingsDirty) return
+    if (!this.settingsDirty || this.settingsLocked) return
     const text = this.settingsText()
     if (text === this.lastSettingsText) {
       this.settingsDirty = false
       return
     }
+    const file = path.join(this.opts.userData, "settings.json")
     try {
-      writeTextAtomic(path.join(this.opts.userData, "settings.json"), text)
+      if (!this.settingsBackedUp) backupSettings(file)
+      this.settingsBackedUp = true
+      writeTextAtomic(file, text)
       this.lastSettingsText = text
       this.settingsDirty = false
     } catch {
-      // The directory can disappear when a test tears the host down.
+      // Still dirty, so the next change or the exit flush tries again.
     }
   }
 
@@ -3164,7 +3171,12 @@ function normalizeClass(input: string): string | null {
   return classByCode(input)?.name || CLASSES.find((c) => c.name.toLowerCase() === input.toLowerCase())?.name || null
 }
 
-const SETTINGS_NOTICE = "Your settings file could not be read, so Chronicle restored the defaults. The previous file was saved as settings.json.bak."
+const SETTINGS_NOTICE = {
+  ok: null,
+  reset: "Your settings file was damaged, so Chronicle restored the defaults. The damaged file was saved as settings.json.bak.",
+  restored: "Your settings file was damaged, so Chronicle went back to its last good copy, settings.json.bak. The damaged file was saved as settings.json.broken.",
+  locked: "Another program is holding your settings file, so Chronicle is running on defaults and will not save changes. Your file is untouched. Close Chronicle and open it again."
+}
 
 function finiteOrNull(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value
@@ -3178,7 +3190,7 @@ function clampWarn(value: unknown, fallback: number): number {
   return Math.min(120, Math.max(5, Math.round(n)))
 }
 
-function loadSettings(file: string): { settings: Persisted; notice: string | null } {
+function loadSettings(file: string): { settings: Persisted; notice: string | null; locked: boolean } {
   const base: Persisted = {
     theme: "dark",
     logDir: DEFAULT_LOG_DIR,
@@ -3268,7 +3280,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     hiddenTellSenders: normalizeHiddenTellSenders(raw.hiddenTellSenders)
   }
   adoptSavedCharacter(settings)
-  if (loaded.reset) {
+  if (loaded.state === "reset" || loaded.state === "restored") {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       writeTextAtomic(file, JSON.stringify(settings, null, 2))
@@ -3276,7 +3288,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
       // Defaults stay in memory even if the reset cannot be written.
     }
   }
-  return { settings, notice: loaded.reset ? SETTINGS_NOTICE : null }
+  return { settings, notice: SETTINGS_NOTICE[loaded.state], locked: loaded.state === "locked" }
 }
 
 function savedRules(raw: Partial<Persisted>): AlertRule[] | null {
