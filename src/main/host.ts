@@ -264,7 +264,6 @@ export class Host {
   private skippingLine = false
   private logKey = ""
   private closed = false
-  private truncated = false
   private reading = false
   /** Serializes `readFile` / `queueRead`. Separate from the UI-visible `reading` flag. */
   private readBusy = false
@@ -1362,7 +1361,6 @@ export class Host {
     this.pendingLine = Buffer.alloc(0)
     this.skippingLine = false
     this.logKey = ""
-    this.truncated = false
     this.lastT = 0
     this.book = new DurationBook()
     this.book.load(this.settings.observed)
@@ -3433,14 +3431,6 @@ function bundledCatalog(dataDir: string, userData: string): CatalogBundle {
     procs: JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")) as unknown,
     epics: loadGuides(dataDir, userData),
     stacking: JSON.parse(readFileSync(path.join(dataDir, "stacking.json"), "utf8")) as unknown
-  }
-}
-
-function loadCatalog(dataDir: string): ProcCatalog {
-  try {
-    return procCatalogFromJson(JSON.parse(readFileSync(path.join(dataDir, "procs.json"), "utf8")))
-  } catch {
-    return { rules: [], notProcs: [], links: [] }
   }
 }
 

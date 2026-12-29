@@ -4,6 +4,9 @@ import { APP_VERSION } from "../shared/version"
 
 const AGENT = `Chronicle/${APP_VERSION} (unofficial fan log tracker; low-frequency check)`
 
+/** Wiki and patch pages are far smaller. A page past this is not one of them. */
+const TEXT_LIMIT = 32 * 1024 * 1024
+
 export interface HttpResult {
   status: number
   body: string
@@ -71,8 +74,14 @@ export function getText(url: string, timeoutMs = 20000, redirects = 4): Promise<
         return
       }
       const chunks: Buffer[] = []
-      res.on("data", (chunk) => chunks.push(chunk as Buffer))
+      let size = 0
+      res.on("data", (chunk: Buffer) => {
+        size += chunk.length
+        if (size > TEXT_LIMIT) req.destroy(new Error("The page was too large."))
+        else chunks.push(chunk)
+      })
       res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
+      res.on("error", reject)
     })
     req.setTimeout(timeoutMs, () => req.destroy(new Error("The request timed out.")))
     req.on("error", reject)
