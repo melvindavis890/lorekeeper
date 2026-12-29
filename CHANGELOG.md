@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-- **Charmed mobs**: A bard charm is now recognised from the mob's "Attacking … Master" tell and ends when Solon's Bewitching Bravura wears off, you zone, log in, or die. Other mobs with the same name are enemies again, and nothing they did before the charm counts as yours.
-- **Fights that ran together**: A mob's pet, another player, or a mob nobody has touched for 12 seconds no longer holds a fight open into the next pull.
+- **Charmed mobs**: A bard charm is now recognised from the mob's "Attacking … Master" tell and ends when Solon's Bewitching Bravura wears off, you zone, log in, or die. Other mobs with the same name are enemies again, and nothing they did before the charm counts as yours. While the charm lasts, only swings at the target it named or at a mob your side is fighting count for you, so another mob with its name no longer adds its damage or kills.
+- **Fights that ran together**: A mob's pet, another player, or a mob nobody has touched for a minute no longer holds a fight open into the next pull.
+- **Deleted and combined fights carry over**: Fights you deleted or combined in an earlier version stay that way when they now split into several.
 - **Combat lines**: Plain misses and swings tagged (Flurry) or (Riposte), "frenzies on" hits, and enemy misses are counted. A damage-over-time tick that names no caster is no longer credited to you.
 - **Totals**: Damage your pet did before its first command is kept in older history, session DPS stays right past 4,000 fights, and /who no longer drops the instance from the zone name.
-- **Settings are safe from a busy file**: A settings file held by another program is never replaced with defaults. The previous settings are kept as settings.json.bak, and a damaged file falls back to them.
+- **Settings are safe from a busy file**: A settings file held by another program is never replaced with defaults. The previous settings are kept as settings.json.bak, and a damaged file falls back to them. The damaged file is kept as settings.json.broken.
 - **Switching characters**: Inventory, notices, and alert cooldowns no longer carry over from the last character.
 - **Clock changes**: Older log lines keep their time across daylight saving, so deleted and combined fights stay that way. Saved ones are moved once.
 - **Hide pet tells**: Players whose names look like pet names, such as Lebanon, are no longer hidden.
