@@ -4,6 +4,8 @@ import type { FightSummary } from "./fold"
 export interface FightEdits {
   hidden: string[]
   merged: { n: number; keys: string[] }[]
+  /** Keys above that were saved by 1.1.11 or older and have not been matched to today's fights yet. See oldFights.ts. */
+  old?: string[]
 }
 
 /** One row in the fight list: a fight, or several combined. */
@@ -14,7 +16,7 @@ export interface FightRow extends FightSummary {
 
 /** Combined rows sit far above any real fight id. */
 export const MERGED_ID = 1_000_000_000
-const HIDDEN_CAP = 2000
+const HIDDEN_CAP = 4000
 const MERGED_CAP = 300
 const KEY = /^\d+\|/
 
@@ -32,7 +34,10 @@ export function readFightEdits(value: unknown): FightEdits {
     for (const key of mine) taken.add(key)
     merged.push({ n: row.n, keys: mine })
   }
-  return { hidden: keys(raw.hidden).slice(-HIDDEN_CAP), merged: merged.slice(-MERGED_CAP) }
+  const edits: FightEdits = { hidden: keys(raw.hidden).slice(-HIDDEN_CAP), merged: merged.slice(-MERGED_CAP) }
+  const live = new Set([...edits.hidden, ...edits.merged.flatMap((group) => group.keys)])
+  const old = keys(raw.old).filter((key) => live.has(key))
+  return old.length ? { ...edits, old } : edits
 }
 
 /** The list you see: deleted fights gone, combined fights in the place of their newest part. */
@@ -71,21 +76,21 @@ export function mergeFights(edits: FightEdits, rows: readonly FightRow[], fights
   const picked = new Set(keys)
   const n = edits.merged.reduce((max, group) => Math.max(max, group.n), 0) + 1
   return readFightEdits({
-    hidden: edits.hidden,
+    ...edits,
     merged: [...edits.merged.filter((group) => !group.keys.some((key) => picked.has(key))), { n, keys }]
   })
 }
 
 export function splitFight(edits: FightEdits, id: number): FightEdits {
-  return { hidden: edits.hidden, merged: edits.merged.filter((group) => MERGED_ID + group.n !== id) }
+  return readFightEdits({ ...edits, merged: edits.merged.filter((group) => MERGED_ID + group.n !== id) })
 }
 
 export function deleteFights(edits: FightEdits, rows: readonly FightRow[], fights: readonly FightSummary[]): FightEdits {
-  return readFightEdits({ hidden: [...edits.hidden, ...keysOf(rows, fights)], merged: edits.merged })
+  return readFightEdits({ ...edits, hidden: [...edits.hidden, ...keysOf(rows, fights)] })
 }
 
 export function restoreFights(edits: FightEdits): FightEdits {
-  return { hidden: [], merged: edits.merged }
+  return readFightEdits({ ...edits, hidden: [] })
 }
 
 function keysOf(rows: readonly FightRow[], fights: readonly FightSummary[]): string[] {

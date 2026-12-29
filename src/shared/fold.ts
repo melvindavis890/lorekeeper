@@ -1,4 +1,5 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
+import { OldFights, type OldFight } from "./oldFights"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
 import type { ExaltCatalog } from "./exaltations"
@@ -19,6 +20,8 @@ import { keepInstance, namedMatch, preferZone, zoneLabel, type ZoneHit } from ".
 
 export interface HistorySlice {
   fights: FightSummary[]
+  /** The same stretch as 1.1.11 drew it. Only while old edits still need matching. */
+  oldFights?: OldFight[]
   damage: number
   healing: number
   incoming: number
@@ -452,6 +455,8 @@ export class Session {
   private engaged = new Map<string, number>()
   /** The last death line, so callers can ask about it after the charm that made the kill has ended. */
   private lastDeath: { victim: string; killer: string; credited: boolean } | null = null
+  private oldFights: OldFights | null = null
+  private olderFights: OldFight[] = []
   /** Bumps when a pet is claimed or released, so tell hiding can refresh without scanning combat. */
   petRevision = 0
 
@@ -546,6 +551,7 @@ export class Session {
     this.closeFight()
     return {
       fights: this.prefixFights.map((fight) => ({ ...fight })),
+      oldFights: this.tracedFights(),
       damage: this.extraDamage,
       healing: this.extraHealing,
       incoming: this.extraIncoming,
@@ -583,6 +589,7 @@ export class Session {
     const base = this.prefixFights.length
     const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
     this.prefixFights = [...older, ...this.prefixFights]
+    if (slice.oldFights) this.olderFights = [...slice.oldFights, ...this.olderFights]
     this.extraDamage += slice.damage
     this.extraHealing += slice.healing
     this.extraIncoming += slice.incoming
@@ -812,9 +819,33 @@ export class Session {
     for (const ev of events) this.apply(ev)
   }
 
+  /** Also work out the fights as 1.1.11 drew them, to match edits saved back then. Call before any line. */
+  traceOldFights() {
+    this.oldFights = new OldFights((name) => this.friendly(name), (name) => this.isYouTarget(name), this.compact)
+  }
+
+  /** The old fights read so far, oldest first. Empty when they are not being traced. */
+  tracedFights(): OldFight[] {
+    return [...this.olderFights, ...(this.oldFights?.fights ?? [])]
+  }
+
+  get tracingOldFights(): boolean {
+    return this.oldFights !== null
+  }
+
+  endOldFights() {
+    this.oldFights = null
+    this.olderFights = []
+  }
+
   apply(ev: LogEvent) {
     this.bumpRevision()
     ev = interpretEvent(ev, this.links, this.buffRanks)
+    this.fold(ev)
+    this.oldFights?.note(ev)
+  }
+
+  private fold(ev: LogEvent) {
     this.touchClock(ev.t, ev.kind === "login")
     this.expirePendingExaltations(ev.t)
     if (ev.kind === "login") {

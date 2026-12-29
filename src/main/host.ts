@@ -38,7 +38,7 @@ import { hiddenTellSenderSet, knownPetSet, normalizeHiddenTellSenders, shouldHid
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
-import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
+import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
@@ -102,6 +102,7 @@ import {
   type OverlayPanel,
   type OverlayRect
 } from "../shared/overlayBounds"
+import { FIGHT_RULES, markOldEdits, moveOldEdits } from "../shared/oldFights"
 import { migrateStamps, STAMP_CLOCK } from "../shared/stampClock"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
@@ -167,6 +168,8 @@ interface Persisted {
   hiddenTellSenders: string[]
   /** How the saved log times were worked out. Missing means they still need migrateStamps. */
   stampClock: number
+  /** Which rules named the fights in fightEdits. Missing means they still need markOldEdits. */
+  fightRules: number
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -1372,6 +1375,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    if (this.settings.fightEdits.old?.length) this.session.traceOldFights()
     this.bindSessionLookups()
     this.reincarnationNoticeDismissed = false
     this.progressionBook = new ProgressionBook(this.character)
@@ -1797,6 +1801,7 @@ export class Host {
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
       if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
+      if (done && first) this.moveFightEdits(!willHistory)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
@@ -1833,6 +1838,7 @@ export class Host {
     session.setExaltCatalog(this.exaltCatalog)
     session.setSpellTypes(spellTypesFromJson(this.spells))
     session.useCompact()
+    if (this.session.tracingOldFights) session.traceOldFights()
     const book = new DurationBook()
     const timers = this.makeTimers(book)
     const casts = new Map<string, number>()
@@ -1867,6 +1873,7 @@ export class Host {
       if (gen !== this.historyGen) return
       scanned = true
       this.session.absorbHistory(session.exportHistory())
+      this.moveFightEdits(true)
       this.spawns.absorb(spawns)
       this.spawns.reconcileCrawl(this.session.zone)
       this.deaths.absorb(deaths)
@@ -2350,6 +2357,17 @@ export class Host {
     const value = this.session.fightSummaries()
     this.summaryCache = { rev, value }
     return value
+  }
+
+  /** Point edits saved by an old version at the fights that replaced theirs. Runs once per part of the log. */
+  private moveFightEdits(whole: boolean) {
+    if (!this.session.tracingOldFights) return
+    const edits = moveOldEdits(this.settings.fightEdits, this.session.tracedFights(), this.fightSummaries())
+    if (edits !== this.settings.fightEdits) {
+      this.settings.fightEdits = readFightEdits(edits)
+      this.saveSoon()
+    }
+    if (whole) this.session.endOldFights()
   }
 
   private fightRows() {
@@ -3290,10 +3308,12 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     starterSet: STARTER_SET,
     hidePetTells: true,
     hiddenTellSenders: [],
-    stampClock: STAMP_CLOCK
+    stampClock: STAMP_CLOCK,
+    fightRules: FIGHT_RULES
   }
   const loaded = readSettingsJson(file)
   migrateStamps(loaded.raw, new Date(savedAt(file)).getTimezoneOffset())
+  markOldEdits(loaded.raw)
   const raw = loaded.raw as Partial<Persisted>
   const epicDone = raw.epicDone && typeof raw.epicDone === "object" && !Array.isArray(raw.epicDone) ? raw.epicDone : {}
   const settings: Persisted = {
