@@ -318,6 +318,8 @@ interface TargetInfo {
   name: string
   playerDamage: number
   dead: boolean
+  /** Last hit or swing by or at this name. A mob that left without a death line goes stale. */
+  last: number
 }
 
 class Tally {
@@ -363,6 +365,8 @@ const TICK_RUN_MS = 9000
 const PRUNED_ID = 10_000_000
 
 const QUIET_MS = 12000
+/** An engaged mob nobody has traded blows with for this long no longer holds the fight open. */
+const TARGET_STALE_MS = 12000
 const PET_LOOKBACK_MS = 5000
 const MAX_RECENT = 40
 /** A new play session starts after this much silence between timestamped log lines. */
@@ -1321,6 +1325,7 @@ export class Session {
     this.charmed.clear()
   }
 
+
   private forgetTarget(name: string) {
     const k = keyOf(name)
     for (const tally of [this.session, this.zoneTally, this.fight]) tally?.targets.delete(k)
@@ -1379,11 +1384,11 @@ export class Session {
     // The log has no mob ids, so two copies of one name share a row. If both are pulled together,
     // the fight splits when the first copy dies. A split fight is a smaller error than a merged one,
     // which stretches duration and drops DPS.
-    if (this.fight && fromFriendly && this.allDead(this.fight)) this.closeFight()
     if (!fromFriendly) {
-      if (this.fight && target && this.fight.targets.has(keyOf(target))) return this.fight
+      if (this.fight && target && this.fight.targets.has(keyOf(target)) && !this.allDead(this.fight, t)) return this.fight
       return null
     }
+    if (this.fight && this.allDead(this.fight, t) && !this.finishingPet(this.fight, target, t)) this.closeFight()
     if (!this.fight) {
       this.fight = new Tally()
       this.fight.start = t
@@ -1395,10 +1400,40 @@ export class Session {
     return this.fight
   }
 
-  private allDead(fight: Tally): boolean {
-    if (fight.targets.size === 0) return false
-    for (const t of fight.targets.values()) if (!t.dead) return false
-    return true
+  /**
+   * Nothing real is left to fight. A mob's pet vanishes with its owner and gets no death line,
+   * and a player or their pet is never a pull, so neither can hold a fight open.
+   */
+  private allDead(fight: Tally, t: number): boolean {
+    let real = 0
+    for (const target of fight.targets.values()) {
+      if (this.passiveTarget(target.name)) continue
+      real++
+      if (!target.dead && t - target.last <= TARGET_STALE_MS) return false
+    }
+    return real > 0
+  }
+
+  private passiveTarget(name: string): boolean {
+    return /\spet$/i.test(name) || this.isYouTarget(name) || this.knownPlayers.has(keyOf(name)) || this.isPlayerPet(name)
+  }
+
+  private isPlayerPet(name: string): boolean {
+    return this.petOwners.has(keyOf(name)) || this.playerPossessive(name) !== null
+  }
+
+  /** The owner died first and you are still on its pet. That is the same fight. */
+  private finishingPet(fight: Tally, name: string | null, t: number): boolean {
+    const target = name && /\spet$/i.test(name) ? fight.targets.get(keyOf(name)) : undefined
+    return Boolean(target && !target.dead && t - target.last <= TARGET_STALE_MS)
+  }
+
+  /** A swing by or at an engaged mob shows it is still in the fight. */
+  private keepEngaged(fight: Tally | null, ...ends: { name: string; t: number }[]) {
+    for (const end of ends) {
+      const target = fight?.targets.get(keyOf(end.name))
+      if (target) target.last = end.t
+    }
   }
 
   private actor(map: Map<string, Actor>, name: string, pet: boolean, key = keyOf(name)): Actor {
@@ -1423,8 +1458,8 @@ export class Session {
   private addDamage(ev: Extract<LogEvent, { kind: "damage" }>) {
     this.observeName(ev.source)
     const self = this.isYou(ev.source) && this.isYouTarget(ev.target)
-    if (!self) this.noteMobTarget(ev.source, ev.target)
     const friendly = this.friendly(ev.source)
+    if (!self) this.noteMobTarget(ev.source, ev.target)
     const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
     if (self) {
       this.session.touch(ev.t)
@@ -1446,6 +1481,7 @@ export class Session {
     if (fight) {
       this.recordDamage(fight, stamped, friendly)
       if (incoming && !friendly) this.recordIncoming(fight, stamped)
+      if (!friendly) this.keepEngaged(fight, { name: ev.source, t: ev.t })
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
     this.noteRecent(ev.t, stamped, Boolean(fight))
@@ -1485,13 +1521,14 @@ export class Session {
       ab.shield += ev.amount
       tally.shield += ev.amount
     }
-    if (friendly && !this.charmed.has(keyOf(ev.target))) {
+    if (friendly) {
       const tk = keyOf(ev.target)
       let target = tally.targets.get(tk)
       if (!target) {
-        target = { name: ev.target, playerDamage: 0, dead: false }
+        target = { name: ev.target, playerDamage: 0, dead: false, last: ev.t }
         tally.targets.set(tk, target)
       }
+      target.last = ev.t
       target.playerDamage += ev.amount
     }
     if (friendly && !this.compact) {
@@ -1520,7 +1557,7 @@ export class Session {
   private addHeal(ev: Extract<LogEvent, { kind: "heal" }>) {
     this.observeName(ev.source)
     const friendly = this.friendly(ev.source)
-    const open = this.fight && !this.allDead(this.fight) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
+    const open = this.fight && !this.allDead(this.fight, ev.t) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
     const fight = open && (friendly || this.trackAlongside(ev.source)) ? open : null
     this.recordHeal(this.session, ev, friendly)
     if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
@@ -1559,16 +1596,17 @@ export class Session {
 
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
     this.observeName(ev.source)
+    const friendly = this.friendly(ev.source)
     this.noteMobTarget(ev.source, ev.target)
     let ability = titleAbility(ev.ability)
     if (this.isYou(ev.source)) {
       if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
       else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
     }
-    const friendly = this.friendly(ev.source)
     const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
     // Enemy misses do not start a fight. A landed hit or a swing from your side does.
     const fight = this.ensureFight(ev.t, ev.target, friendly)
+    this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })
     this.session.touch(ev.t)
     fight?.touch(ev.t)
     if (!this.compact) this.zoneTally.touch(ev.t)
@@ -2253,7 +2291,10 @@ function joinTallies(list: readonly Tally[], lean: boolean): Tally {
     }
     for (const [key, target] of tally.targets) {
       const have = out.targets.get(key)
-      if (have) have.playerDamage += target.playerDamage
+      if (have) {
+        have.playerDamage += target.playerDamage
+        have.last = Math.max(have.last, target.last)
+      }
       else out.targets.set(key, { ...target })
     }
     for (const [sec, damage] of tally.timeline) out.timeline.set(sec, (out.timeline.get(sec) || 0) + damage)
