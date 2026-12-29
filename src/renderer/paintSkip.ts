@@ -127,6 +127,8 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
       return JSON.stringify(snap.farm)
     case "compare":
       return JSON.stringify(snap.compare)
+    case "bows":
+      return JSON.stringify(snap.bows)
     case "spawns":
       return JSON.stringify(snap.spawns)
     case "upgrades":

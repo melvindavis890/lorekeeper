@@ -268,6 +268,8 @@ export interface Snapshot {
   /** How many fights you deleted from this log's list. */
   hiddenFights: number
   compare: CompareState
+  /** The same for Combat > Bows, with its own picks and only the parses you shot arrows in. */
+  bows: CompareState
   spawns: SpawnView
   upgrades: UpgradeView
   /** Procs your gear and exaltations carry, from the inventory export. */
@@ -363,6 +365,7 @@ export type Command =
   | { type: "delete-fights"; ids: number[] }
   | { type: "restore-fights" }
   | { type: "set-compare"; a: string | null; b: string | null }
+  | { type: "set-bows"; a: string | null; b: string | null }
   | { type: "spawn-clear"; id: string }
   | { type: "spawn-track"; zone: string; mob: string; on: boolean }
   /** Null goes back to the learned or wiki time. */

@@ -112,6 +112,7 @@ const SHAPES: Shapes = {
   "delete-fights": { ids: listOf(num) },
   "restore-fights": {},
   "set-compare": { a: orNull(text), b: orNull(text) },
+  "set-bows": { a: orNull(text), b: orNull(text) },
   "spawn-clear": { id: text },
   "spawn-track": { zone: text, mob: text, on: flag },
   "spawn-time": { zone: text, mob: text, sec: orNull(num) },

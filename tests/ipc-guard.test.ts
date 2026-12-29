@@ -42,6 +42,7 @@ describe("what a command may look like", () => {
     expect(readCommand({ type: "select-fight", id: "live" })).toEqual({ type: "select-fight", id: "live" })
     expect(readCommand({ type: "spawn-options", warnSec: 30 })).toEqual({ type: "spawn-options", warnSec: 30 })
     expect(readCommand({ type: "set-compare", a: null, b: "x" })).toEqual({ type: "set-compare", a: null, b: "x" })
+    expect(readCommand({ type: "set-bows", a: null, b: "x" })).toEqual({ type: "set-bows", a: null, b: "x" })
   })
 
   it("refuses unknown types, missing fields, and wrong shapes", () => {

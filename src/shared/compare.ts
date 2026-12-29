@@ -1,3 +1,4 @@
+import { bowStats, type BowStats } from "./archery"
 import type { DamageLanes, Detail } from "./fold"
 import { formatDuration } from "./text"
 
@@ -5,6 +6,8 @@ export interface CompareOption {
   id: string
   label: string
   group: "whole" | "play" | "fight"
+  /** Arrows shot in it, misses included. Only the Bows list has it. */
+  arrows?: number
 }
 
 export interface ParseStats {
@@ -25,6 +28,7 @@ export interface ParseStats {
   spellResists: number
   resistRate: number | null
   coverage: Detail["coverage"]
+  bow: BowStats | null
   procs: { name: string; owner: string; fires: number; ppm: number; damage: number }[]
 }
 
@@ -57,6 +61,7 @@ export function parseStats(id: string, label: string, detail: Detail): ParseStat
     spellResists: detail.spellResists,
     resistRate: attempts > 0 ? detail.spellResists / attempts : null,
     coverage: { ...coverage },
+    bow: bowStats(detail.bow, coverage.duration),
     procs: detail.procs
       .filter((proc) => proc.fires > 0)
       .map((proc) => ({ name: proc.name, owner: proc.ownerKind === "you" ? "" : proc.owner, fires: proc.fires, ppm: minutes > 0 ? proc.fires / minutes : 0, damage: proc.damage }))
@@ -72,7 +77,7 @@ export interface CompareRow {
   delta: string
   /** Whether the change from A to B helps you. */
   tone: "better" | "worse" | "same"
-  section: "totals" | "damage" | "procs" | "resists"
+  section: "totals" | "damage" | "procs" | "resists" | "bow" | "bowProcs"
 }
 
 /** Every row reads as "B against A". */
@@ -107,8 +112,40 @@ export function compareRows(a: ParseStats, b: ParseStats): CompareRow[] {
   return rows
 }
 
+/** The bow part of two parses, B against A. A side with no arrows shows a dash. */
+export function bowRows(a: BowStats | null, b: BowStats | null): CompareRow[] {
+  const rows: CompareRow[] = []
+  const add = (label: string, read: (bow: BowStats) => number | null, show: (n: number) => string, good: 1 | -1 | 0 = 1, pct = true, section: CompareRow["section"] = "bow") => {
+    const x = a && read(a)
+    const y = b && read(b)
+    rows.push({ section, label, a: x == null ? "—" : show(x), b: y == null ? "—" : show(y), ...change(x, y, show, good, pct) })
+  }
+  add("Bow DPS", (bow) => bow.dps, oneDecimal)
+  add("DPS from arrows", (bow) => bow.arrowDps, oneDecimal)
+  add("DPS from bow procs", (bow) => bow.procDps, oneDecimal)
+  add("Average arrow", (bow) => (bow.hits ? bow.average : null), oneDecimal)
+  add("Average arrow, doubling removed", (bow) => (bow.hits ? bow.baseAverage : null), oneDecimal)
+  add("Biggest arrow", (bow) => (bow.hits ? bow.max : null), whole)
+  add("Arrows per minute", (bow) => bow.perMinute, oneDecimal)
+  add("Bow procs per minute", (bow) => bow.ppm, twoDecimals)
+  add("Arrows that hit", (bow) => bow.hits, whole, 0)
+  add("Hit rate", (bow) => bow.hitRate, percent, 1, false)
+  add("Doubled arrows", (bow) => (bow.hits ? bow.doubledShare : null), percent, 0, false)
+  add("Crits", (bow) => (bow.hits ? bow.crits / bow.hits : null), percent, 1, false)
+  add("Seconds with two arrows (estimate)", (bow) => bow.pairs, whole, 0)
+  add("Seconds with three or more (estimate)", (bow) => bow.triples, whole, 0)
+  const names = new Set([...(a?.procs ?? []), ...(b?.procs ?? [])].map((proc) => proc.name))
+  for (const name of [...names].slice(0, 12)) {
+    const proc = (bow: BowStats) => bow.procs.find((row) => row.name === name)
+    add(`${name} per minute`, (bow) => (bow.procFires ? ((proc(bow)?.fires ?? 0) / bow.procFires) * bow.ppm : 0), twoDecimals, 1, true, "bowProcs")
+    add(`${name} damage`, (bow) => proc(bow)?.damage ?? 0, whole, 0, true, "bowProcs")
+  }
+  return rows
+}
+
 const LANES: [keyof DamageLanes, string][] = [
   ["melee", "Melee"],
+  ["archery", "Archery"],
   ["spells", "Spell"],
   ["procs", "Proc"],
   ["shields", "Damage shield"],

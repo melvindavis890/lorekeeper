@@ -24,7 +24,7 @@ describe("section registry", () => {
   it("groups the old tabs into sub-tabs", () => {
     const layout = Object.fromEntries(SECTIONS.filter((section) => section.subs).map((section) => [section.label, section.subs?.map((sub) => sub.label)]))
     expect(layout).toEqual({
-      Combat: ["Meter", "Breakdown", "Procs", "Compare", "Deaths"],
+      Combat: ["Meter", "Breakdown", "Procs", "Compare", "Bows", "Deaths"],
       Progress: ["Leveling", "XP & AA", "Motes", "Tradeskills"],
       Farm: ["Rates", "Drops"],
       Gear: ["Inventory", "Worn & looted", "Upgrades +11", "Exaltations", "Crafting"],
@@ -63,6 +63,7 @@ describe("old section ids", () => {
     ["breakdown", "combat", "breakdown"],
     ["procs", "combat", "procs"],
     ["compare", "combat", "compare"],
+    ["bows", "combat", "bows"],
     ["deaths", "combat", "deaths"],
     ["leveling", "progress", "leveling"],
     ["progress", "progress", "xp"],

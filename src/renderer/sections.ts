@@ -34,6 +34,7 @@ export const SECTIONS: Section[] = [
       { id: "breakdown", label: "Breakdown" },
       { id: "procs", label: "Procs" },
       { id: "compare", label: "Compare" },
+      { id: "bows", label: "Bows" },
       { id: "deaths", label: "Deaths" }
     ]
   },
