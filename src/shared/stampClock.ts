@@ -1,5 +1,5 @@
 /**
- * Saves from before 1.1.12 hold log times worked out with the clock offset of the day the log was read,
+ * Saves with no `stampClock` hold log times worked out with the clock offset of the day the log was read,
  * not the day the line was written. After a daylight-saving change every older line moved by an hour,
  * so a saved fight key stopped matching its fight. Log times now use the offset of their own day, and
  * this moves the saved ones to match, once.
