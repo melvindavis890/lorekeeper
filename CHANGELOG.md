@@ -14,7 +14,7 @@
 - **Lighter Breakdown**: Zone overall receives only new lines instead of the whole log on every update, and commands no longer send the page twice.
 - **Security**: Windows run sandboxed with a content policy, commands from the windows are checked, and the log folder must be a real folder chosen in the picker.
 - **Updates with accented Windows names**: The update helper works when your Windows user name has characters outside plain English.
-- **Electron 45**: Lorekeeper moves from Electron 33, which no longer gets fixes, to 45.8.2 with current Chromium security fixes. The log and folder pickers open in your log folder instead of Downloads. The download is larger, about 115 MB instead of 75 MB.
+- **Electron 45**: Lorekeeper moves from Electron 33, which no longer gets fixes, to 45.8.2 with current Chromium security fixes. The log and folder pickers open in your log folder instead of Downloads. The download is larger, about 106 MB instead of 76 MB.
 
 ## 1.1.11 - 2026-12-28
 
