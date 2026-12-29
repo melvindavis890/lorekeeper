@@ -1,22 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-29
 
-- **Archery**: A fight with arrows in it now has an Archery card under Combat > Breakdown: arrow damage, hits and misses, average arrow, arrows that shared a second (an estimate of double and triple attacks, which the log does not tag), and bow procs by name with procs per minute. Combat > Bows puts two parses side by side, so two bows shot at a target dummy can be compared. It keeps its own picks, apart from Compare, and lists fights where every arrow missed. Arrows have their own row in the damage split instead of counting as melee.
-- **Doubled arrows**: The share of arrows doubled by Innate Called Shot is read from the log's (Double Bow Shot) tag. The log never says whether a target was moving or rooted, and the page says so.
-- **Charmed mobs**: A bard charm is now recognised from the mob's "Attacking … Master" tell and ends when Solon's Bewitching Bravura wears off, you zone, log in, or die. Other mobs with the same name are enemies again, and nothing they did before the charm counts as yours. While the charm lasts, only swings at the target it named or at a mob your side is fighting count for you, so another mob with its name no longer adds its damage or kills.
+- **Archery tracker for Rangers**: Every fight with arrows in it now has an Archery card under Combat > Breakdown. It shows arrow damage, hits and misses, your average arrow, and bow procs by name with procs per minute. Arrows have their own row in the damage split instead of counting as melee.
+- **Compare two bows**: The new Combat > Bows tab puts two parses side by side. Shoot a target dummy with each bow, then compare DPS, procs per minute, and average arrow. It lists fights where every arrow missed too, and its picks are separate from Compare.
+- **Arrows in one second (estimate)**: This counts arrows that land in the same second, as an estimate of double and triple attacks. The game's log does not mark those for bows, so it cannot be exact.
+- **Doubled arrows**: See how many of your arrows were doubled by Innate Called Shot. The log never says whether a target was moving or rooted, and the page says so.
+- **Security upgrade, bigger download**: Chronicle now runs on Electron 45, with current security fixes. The old version, Electron 33, no longer gets them. The download is about 106 MB instead of 76 MB. The log and folder pickers still open in your log folder.
+- **Safer by design**: Chronicle's windows are more locked down, and the log folder must be a real folder you chose in the picker.
+- **Charmed mobs**: Bard charms are recognised, and end when the charm wears off, you zone, log in, or die. After that, other mobs with the same name are enemies again, and nothing they did before the charm counts as yours. While the charm lasts, another mob with the same name no longer adds its damage or kills to yours.
 - **Fights that ran together**: A mob's pet, another player, or a mob nobody has touched for a minute no longer holds a fight open into the next pull.
-- **Deleted and combined fights carry over**: Fights you deleted or combined in an earlier version stay that way when they now split into several.
-- **Combat lines**: Plain misses and swings tagged (Flurry) or (Riposte), "frenzies on" hits, and enemy misses are counted. A damage-over-time tick that names no caster is no longer credited to you.
-- **Totals**: Damage your pet did before its first command is kept in older history, session DPS stays right past 4,000 fights, and /who no longer drops the instance from the zone name.
-- **Settings are safe from a busy file**: A settings file held by another program is never replaced with defaults. The previous settings are kept as settings.json.bak, and a damaged file falls back to them. The damaged file is kept as settings.json.broken.
+- **Deleted and combined fights carry over**: Fights you deleted or combined in an earlier version stay that way, even where they now split into several. They also stay that way when the clocks change.
+- **More of the log is counted**: Plain misses, enemy misses, "frenzies on" hits, and swings tagged (Flurry) or (Riposte) now count. A damage-over-time tick that names no caster is no longer credited to you.
+- **Totals**: Damage your pet did before its first command stays in older history, session DPS stays right past 4,000 fights, and /who no longer drops the instance from the zone name.
+- **Your settings are safer**: Chronicle no longer resets your settings when another program is using the file. It keeps a backup, and goes back to it if the file is ever damaged.
 - **Switching characters**: Inventory, notices, and alert cooldowns no longer carry over from the last character.
-- **Clock changes**: Older log lines keep their time across daylight saving, so deleted and combined fights stay that way. Saved ones are moved once.
 - **Hide pet tells**: Players whose names look like pet names, such as Lebanon, are no longer hidden.
-- **Lighter Breakdown**: Zone overall receives only new lines instead of the whole log on every update, and commands no longer send the page twice.
-- **Security**: Windows run sandboxed with a content policy, commands from the windows are checked, and the log folder must be a real folder chosen in the picker.
-- **Updates with accented Windows names**: The update helper works when your Windows user name has characters outside plain English.
-- **Electron 45**: Lorekeeper moves from Electron 33, which no longer gets fixes, to 45.8.2 with current Chromium security fixes. The log and folder pickers open in your log folder instead of Downloads. The download is larger, about 106 MB instead of 76 MB.
+- **Lighter on long sessions**: Zone overall under Breakdown loads only new lines instead of the whole log on every update.
+- **Updates with accented Windows names**: Updating works when your Windows user name has characters outside plain English.
 
 ## 1.1.11 - 2026-12-28
 
