@@ -368,7 +368,12 @@ const PRUNED_ID = 10_000_000
 
 const QUIET_MS = 12000
 /** An engaged mob nobody has traded blows with for this long no longer holds the fight open. */
-const TARGET_STALE_MS = 12000
+/**
+ * A living target holds its fight open this long after its last swing. The log never says a mob fled,
+ * reset, or was left behind, so some limit is needed or one of those joins pulls for the rest of the
+ * session. A minute covers a mesmerized or ignored add. One left alone for longer starts a new fight.
+ */
+const TARGET_STALE_MS = 60_000
 /** Older fights than this keep only their damage and combat time. */
 const FIGHT_SUMMARY_CAP = 4000
 const PET_LOOKBACK_MS = 5000
@@ -1460,7 +1465,7 @@ export class Session {
     }
   }
 
-  private ensureFight(t: number, target: string | null, fromFriendly: boolean): Tally | null {
+  private ensureFight(t: number, target: string | null, fromFriendly: boolean, foe = target): Tally | null {
     if (this.fight && t - this.fight.end > QUIET_MS) this.closeFight()
     // Once every engaged target is dead, the next swing starts a new fight, even against the same name.
     // The log has no mob ids, so two copies of one name share a row. If both are pulled together,
@@ -1470,7 +1475,7 @@ export class Session {
       if (this.fight && target && this.fight.targets.has(keyOf(target)) && !this.allDead(this.fight, t)) return this.fight
       return null
     }
-    if (this.fight && this.allDead(this.fight, t) && !this.finishingPet(this.fight, target, t)) this.closeFight()
+    if (this.fight && this.allDead(this.fight, t) && !this.finishingPet(this.fight, foe, t)) this.closeFight()
     if (!this.fight) {
       this.fight = new Tally()
       this.fight.start = t
@@ -1504,7 +1509,7 @@ export class Session {
     return this.petOwners.has(keyOf(name)) || this.playerPossessive(name) !== null
   }
 
-  /** The owner died first and you are still on its pet. That is the same fight. */
+  /** The owner died first and its pet is still fighting your side. That is the same fight, whoever swings. */
   private finishingPet(fight: Tally, name: string | null, t: number): boolean {
     const target = name && /\spet$/i.test(name) ? fight.targets.get(keyOf(name)) : undefined
     return Boolean(target && !target.dead && t - target.last <= TARGET_STALE_MS)
@@ -1555,7 +1560,7 @@ export class Session {
     }
     const stamped = { ...ev, ability }
     const opens = (friendly && !incoming) || (incoming && !friendly)
-    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens)
+    const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens, incoming ? ev.source : ev.target)
     this.recordDamage(this.session, stamped, friendly)
     if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
