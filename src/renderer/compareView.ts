@@ -12,15 +12,38 @@ const GROUPS: [CompareOption["group"], string][] = [["whole", "Whole log"], ["pl
 const SECTIONS: [CompareRow["section"], string][] = [["totals", "Totals"], ["damage", "Damage by source"], ["procs", "Procs"], ["resists", "Resists"]]
 
 export function compareView(s: Snapshot, send: Send, redraw: () => void): HTMLElement {
+  const { options, sideA, sideB } = s.compare
+  const wrap = el("div", "stack compare")
+  wrap.append(comparePicker(s, send, redraw, "Compare", "Two parses side by side", options, true))
+  if (!sideA || !sideB) {
+    wrap.append(el("p", "muted", options.length > 1
+      ? "Pick a parse for each side. To add several fights together first, use Select fights under Combat > Meter, then Combine."
+      : "No fights in this log yet."))
+    return wrap
+  }
+  for (const stats of [sideA, sideB]) {
+    const gap = coverageNote(stats, stats === sideA ? "A" : "B")
+    if (gap) wrap.append(el("p", "faint", gap))
+  }
+  const rows = compareRows(sideA, sideB)
+  for (const [id, title] of SECTIONS) {
+    const mine = rows.filter((row) => row.section === id)
+    if (mine.length) wrap.append(compareTable(title, mine))
+  }
+  wrap.append(el("p", "faint", "Changes read as side B against side A. Proc damage is taken out of the spell row. The resist rate counts your damage spells and procs only, because a slow or a mez that lands leaves no damage line."))
+  return wrap
+}
+
+/** The card that picks both sides. Compare and Bows share it, so a pick and its label carry over. */
+export function comparePicker(s: Snapshot, send: Send, redraw: () => void, kicker: string, title: string, options: CompareOption[], discord = false): HTMLElement {
   if (namesFor !== (s.logPath || "")) {
     namesFor = s.logPath || ""
     names.a = ""
     names.b = ""
   }
-  const { a, b, options, sideA, sideB } = s.compare
-  const wrap = el("div", "stack compare")
+  const { a, b, sideA, sideB } = s.compare
   const card = el("section", "card")
-  card.append(el("p", "kicker", "Compare"), el("h2", "", "Two parses side by side"))
+  card.append(el("p", "kicker", kicker), el("h2", "", title))
   const sides = el("div", "compare-sides")
   sides.append(
     side("a", "Side A", a, options, (next) => send({ type: "set-compare", a: next, b })),
@@ -40,26 +63,9 @@ export function compareView(s: Snapshot, send: Send, redraw: () => void): HTMLEl
     redraw()
   })
   tools.append(swap)
-  if (sideA && sideB) tools.append(copyButton("copy-compare", "Copy for Discord", () => discordCompare(sideA, sideB, names.a.trim(), names.b.trim())))
+  if (discord && sideA && sideB) tools.append(copyButton("copy-compare", "Copy for Discord", () => discordCompare(sideA, sideB, names.a.trim(), names.b.trim())))
   card.append(tools)
-  wrap.append(card)
-  if (!sideA || !sideB) {
-    wrap.append(el("p", "muted", options.length > 1
-      ? "Pick a parse for each side. To add several fights together first, use Select fights under Combat > Meter, then Combine."
-      : "No fights in this log yet."))
-    return wrap
-  }
-  for (const stats of [sideA, sideB]) {
-    const gap = coverageNote(stats, stats === sideA ? "A" : "B")
-    if (gap) wrap.append(el("p", "faint", gap))
-  }
-  const rows = compareRows(sideA, sideB)
-  for (const [id, title] of SECTIONS) {
-    const mine = rows.filter((row) => row.section === id)
-    if (mine.length) wrap.append(table(title, mine))
-  }
-  wrap.append(el("p", "faint", "Changes read as side B against side A. Proc damage is taken out of the spell row. The resist rate counts your damage spells and procs only, because a slow or a mez that lands leaves no damage line."))
-  return wrap
+  return card
 }
 
 export function coverageNote(stats: ParseStats, side: string): string {
@@ -106,7 +112,7 @@ function option(value: string, text: string, selected: boolean): HTMLOptionEleme
   return node
 }
 
-function table(title: string, rows: CompareRow[]): HTMLElement {
+export function compareTable(title: string, rows: CompareRow[]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", title))
   const scroll = el("div", "table-scroll")

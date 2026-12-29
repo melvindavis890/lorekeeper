@@ -37,6 +37,7 @@ function thinDetail(detail: Detail, keepLines: boolean): Detail {
     abilities: [],
     targets: [],
     procs: [],
+    bow: null,
     timeline: [],
     recent: [],
     lines: keepLines ? (detail.lines.length > OVERLAY_LINE_CAP ? detail.lines.slice(-OVERLAY_LINE_CAP) : detail.lines) : []

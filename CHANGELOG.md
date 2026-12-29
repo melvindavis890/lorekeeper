@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Archery**: A fight with arrows in it now has an Archery card under Combat > Breakdown: arrow damage, hits and misses, average arrow, arrows that shared a second, and bow procs by name with procs per minute. Combat > Bows puts two parses side by side, so two bows shot at a target dummy can be compared. Arrows have their own row in the damage split instead of counting as melee.
+- **Doubled arrows**: The share of arrows doubled by Innate Called Shot is read from the log's (Double Bow Shot) tag. The log never says whether a target was moving or rooted, and the page says so.
 - **Charmed mobs**: A bard charm is now recognised from the mob's "Attacking … Master" tell and ends when Solon's Bewitching Bravura wears off, you zone, log in, or die. Other mobs with the same name are enemies again, and nothing they did before the charm counts as yours. While the charm lasts, only swings at the target it named or at a mob your side is fighting count for you, so another mob with its name no longer adds its damage or kills.
 - **Fights that ran together**: A mob's pet, another player, or a mob nobody has touched for a minute no longer holds a fight open into the next pull.
 - **Deleted and combined fights carry over**: Fights you deleted or combined in an earlier version stay that way when they now split into several.

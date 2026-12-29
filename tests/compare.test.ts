@@ -38,7 +38,7 @@ async function open(dir = mkdtempSync(path.join(os.tmpdir(), "chron-compare-")),
 describe("a parse", () => {
   it("splits damage by source, and takes procs out of the spell row", () => {
     const stats = parseStats("x", "x", play().detail(1))
-    expect(stats.lanes).toEqual({ melee: 235, spells: 90, procs: 75, shields: 0, other: 0 })
+    expect(stats.lanes).toEqual({ melee: 235, archery: 0, spells: 90, procs: 75, shields: 0, other: 0 })
     expect(stats.damage).toBe(400)
     expect(stats.procFires).toBe(2)
     expect(stats.ppm).toBeCloseTo(4)

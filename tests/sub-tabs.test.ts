@@ -84,6 +84,7 @@ const VIEWS: [section: string, sub: string, marker: string][] = [
   ["combat", "breakdown", "Your abilities"],
   ["combat", "procs", "The whole log has"],
   ["combat", "compare", "Two parses side by side"],
+  ["combat", "bows", "Two bows side by side"],
   ["combat", "deaths", "Death recap"],
   ["progress", "leveling", "Recommended loadout"],
   ["progress", "xp", "All loaded"],
@@ -197,7 +198,7 @@ describe("sub-tabs", () => {
     expect(go("ArrowLeft")).toEqual(["sub-deaths", "sub-deaths"])
     expect(go("Home")).toEqual(["sub-meter", "sub-meter"])
     expect(plainFocus).toEqual([])
-    expect([...bar().children].map((node) => (node as HTMLElement).tabIndex)).toEqual([0, -1, -1, -1, -1])
+    expect([...bar().children].map((node) => (node as HTMLElement).tabIndex)).toEqual([0, -1, -1, -1, -1, -1])
   })
 })
 
@@ -207,6 +208,7 @@ describe("jumps to the old tabs", () => {
     ["breakdown", "combat", "breakdown"],
     ["procs", "combat", "procs"],
     ["compare", "combat", "compare"],
+    ["bows", "combat", "bows"],
     ["deaths", "combat", "deaths"],
     ["leveling", "progress", "leveling"],
     ["progress", "progress", "xp"],

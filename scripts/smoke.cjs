@@ -82,7 +82,7 @@ app.whenReady().then(async () => {
   for (const bad of [{ type: "set-log-dir", dir }, { type: "select-log", path: process.execPath }, { type: "theme", theme: 5 }, { type: "nope" }, null, "snapshot"]) {
     check(`refuses ${JSON.stringify(bad)?.slice(0, 40)}`, (await send(bad)).ok === false)
   }
-  const tabs = ["meter", "breakdown", "compare", "drops", "tells", "spawns", "deaths", "epics", "inventory", "alerts", "patches", "settings"]
+  const tabs = ["meter", "breakdown", "compare", "bows", "drops", "tells", "spawns", "deaths", "epics", "inventory", "alerts", "patches", "settings"]
   for (const tab of tabs) await js(`window.__showTab(${JSON.stringify(tab)})`)
   await js("window.__showTab('breakdown'); window.__setBreakdown('zone')")
   check("Breakdown lists the lines", await until(() => js("document.getElementById('main').textContent.includes('for 40 points')")))

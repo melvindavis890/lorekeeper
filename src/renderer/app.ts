@@ -59,6 +59,7 @@ import { editorScrollTop, mountAlerts, mountShareSetup, noteAlertDraft, playPend
 import { exaltationView, questView, raceView, raidLockLine, raidWeekHeader, weekKeeps } from "./plannerViews"
 import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
+import { bowCard, bowView } from "./bowView"
 import { compareView } from "./compareView"
 import { spawnView } from "./spawnView"
 import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
@@ -812,6 +813,7 @@ function sectionBody(s: Snapshot): HTMLElement {
     worn: (row) => progressionView(row, "gear", render),
     rates: (row) => farmView(row, send),
     compare: (row) => compareView(row, send, render),
+    bows: (row) => bowView(row, send, render),
     spawns: (row) => spawnView(row, send, render),
     upgrades: (row) => upgradeView(row, send),
     deaths: (row) => deathView(row, send),
@@ -1064,6 +1066,8 @@ function breakdown(s: Snapshot): HTMLElement {
   const targets = tableCard("Targets", ["Name", "Your damage"], detail.targets.map((t) => [t.named ? `${t.name} · ${t.named}` : t.name, formatNumber(t.damage)]))
   const incoming = tableCard("Incoming", ["Source", "Damage"], detail.incomingActors.map((a) => [a.name, formatNumber(a.damage)]))
   wrap.append(grid)
+  const bow = bowCard(detail)
+  if (bow) wrap.append(bow)
   const lower = el("div", "grid-2")
   lower.append(targets, incoming)
   wrap.append(lower, eventLog(detail))

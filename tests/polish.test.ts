@@ -90,6 +90,7 @@ function fight(partial: { duration: number; damage: number; healing: number; kil
     zone: "Cabilis",
     kunark: true,
     named: null,
+    arrows: 0,
     namedNote: null,
     start: 0,
     end: partial.duration,

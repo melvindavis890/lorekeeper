@@ -1,4 +1,5 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
+import { ARROW, BowWatch, addBow, copyBow, emptyBow, takeBow, type BowTally } from "./archery"
 import { OldFights, type OldFight } from "./oldFights"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
@@ -162,6 +163,8 @@ export interface FightSummary {
   healing: number
   incoming: number
   kills: number
+  /** Your arrows that hit, while the fight still has its lines. Zero once only totals are kept. */
+  arrows: number
 }
 
 /** How many recent hits each proc row keeps for its detail list. */
@@ -245,6 +248,7 @@ export interface LootRow {
 /** Your damage and your pets', split by where it came from. */
 export interface DamageLanes {
   melee: number
+  archery: number
   /** Spells and DoTs you cast. Procs are taken out. */
   spells: number
   procs: number
@@ -284,6 +288,8 @@ export interface Detail {
   spellResists: number
   /** Your damage spells one by one, procs included. */
   spells: SpellTries[]
+  /** Your arrows and the procs that came with them. Null when you shot none. */
+  bow: BowTally | null
   /** Fights in this view, and how many still have their lines. Older ones keep totals only. */
   coverage: { fights: number; detailed: number; duration: number }
 }
@@ -350,6 +356,7 @@ class Tally {
   marks: TimelineMark[] = []
   lines: FightLine[] = []
   shield = 0
+  bow: BowTally | null = null
 
   touch(t: number) {
     if (!this.start) this.start = t
@@ -484,6 +491,7 @@ export class Session {
   private spellTypes = new Map<string, SpellHint>()
   private lastYouCast: { t: number; spell: string } | null = null
   private pendingExalt: PendingExalt[] = []
+  private bowWatch = new BowWatch()
 
   private youKey: string
   private warderRe: RegExp
@@ -1551,7 +1559,7 @@ export class Session {
   }
 
   private keepSummary(summary: FightSummary) {
-    this.prefixFights.push(summary)
+    this.prefixFights.push({ ...summary, arrows: 0 })
     if (this.prefixFights.length <= FIGHT_SUMMARY_CAP) return
     for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
       if (combatFight(row)) this.droppedMs += row.duration
@@ -1665,6 +1673,10 @@ export class Session {
       if (!friendly) this.keepEngaged(fight, { name: ev.source, t: ev.t })
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
+    if (!this.compact && this.isYou(ev.source)) {
+      if (ev.lane === "melee") this.noteSwing(ev.t, ev.target, ability, ev, fight)
+      else if (ev.lane === "spell") this.noteBowProc(ev.t, ev.target, ev.ability, ev.amount, false, fight)
+    }
     this.noteRecent(ev.t, stamped, Boolean(fight))
     if (!this.compact) {
       const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly, friendly) }
@@ -1820,6 +1832,7 @@ export class Session {
     if (!this.compact) apply(this.zoneTally)
     apply(fight)
     if (!this.compact) {
+      if (this.isYou(ev.source)) this.noteSwing(ev.t, ev.target, ability, null, fight)
       const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
@@ -1834,6 +1847,7 @@ export class Session {
     fight?.touch(ev.t)
     if (!this.compact) this.zoneTally.touch(ev.t)
     if (yours) this.considerProcResist(ev, fight)
+    if (yours && !this.compact) this.noteBowProc(ev.t, ev.source, ev.spell, 0, true, fight)
     const apply = (tally: Tally | null) => {
       if (!tally || !yours || this.compact) return
       const actor = this.actor(tally.actors, "You", false)
@@ -1867,6 +1881,30 @@ export class Session {
     lines.push(line)
     // Dropping one row at a time shifts the whole array. Trim in chunks.
     if (lines.length >= cap + 256) lines.splice(0, lines.length - cap)
+  }
+
+  private bowTallies(fight: Tally | null): Tally[] {
+    return fight ? [this.session, this.zoneTally, fight] : [this.session, this.zoneTally]
+  }
+
+  /** Your own swing: an arrow, or a melee swing that could have set off the same second's proc. */
+  private noteSwing(t: number, target: string, ability: string, hit: { amount: number; crit: boolean; tags: string[] } | null, fight: Tally | null) {
+    if (ability === ARROW) this.bowWatch.arrow(t, target, hit, fight, this.bowTallies(fight))
+    else this.bowWatch.swing(t)
+  }
+
+  /**
+   * A spell line of yours that nothing else is known to set off. A spell you have cast by hand never counts:
+   * its hits can land long after the cast line, or without one, so the log cannot tell them from a proc.
+   */
+  private noteBowProc(t: number, target: string, spell: string, damage: number, resisted: boolean, fight: Tally | null) {
+    const base = spellBase(spell)
+    if (this.casts.has(spellKey(base))) return
+    if (linkForProc(this.links, base)) return
+    const rule = this.ruleFor(base)
+    if (rule && rule.sourceType !== "weapon" && rule.sourceType !== "item" && rule.sourceType !== "unclassified") return
+    if (this.notProcs.has(spellKey(base)) && !rule) return
+    this.bowWatch.proc(t, target, base, damage, resisted, this.bowTallies(fight))
   }
 
   private considerProc(ev: Extract<LogEvent, { kind: "damage" }>, fight: Tally | null) {
@@ -2209,7 +2247,8 @@ export class Session {
       damage,
       healing: this.playerHealing(tally),
       incoming: this.incomingDamage(tally),
-      kills: tally.kills
+      kills: tally.kills,
+      arrows: tally.bow?.hits ?? 0
     }
   }
 
@@ -2262,6 +2301,7 @@ export class Session {
       lanes: this.lanesOf(tally),
       procFires: tally.procFires,
       ...this.spellAttempts(tally),
+      bow: tally.bow ? copyBow(tally.bow) : null,
       coverage: scope === "session"
         ? { fights: this.fights.length + this.prefixFights.length, detailed: this.fightId, duration: fightMs }
         : { fights: 1, detailed: 1, duration: fightMs }
@@ -2269,13 +2309,13 @@ export class Session {
   }
 
   private lanesOf(tally: Tally): DamageLanes {
-    const lanes: DamageLanes = { melee: 0, spells: 0, procs: tally.procDamage, shields: 0, other: 0 }
+    const lanes: DamageLanes = { melee: 0, archery: 0, spells: 0, procs: tally.procDamage, shields: 0, other: 0 }
     for (const actor of tally.actors.values()) {
       if (!this.yours(actor)) continue
-      for (const ability of actor.abilities.values()) {
+      for (const [name, ability] of actor.abilities) {
         const rest = ability.damage - ability.shield
         lanes.shields += ability.shield
-        if (ability.lane === "melee") lanes.melee += rest
+        if (ability.lane === "melee") lanes[name === ARROW ? "archery" : "melee"] += rest
         else if (ability.lane === "spell" || ability.lane === "dot") lanes.spells += rest
         else lanes.other += rest
       }
@@ -2451,11 +2491,12 @@ function detailFromSummary(fight: FightSummary): Detail {
     shield: 0,
     marks: [],
     lines: [],
-    lanes: { melee: 0, spells: 0, procs: 0, shields: 0, other: 0 },
+    lanes: { melee: 0, archery: 0, spells: 0, procs: 0, shields: 0, other: 0 },
     procFires: 0,
     spellLands: 0,
     spellResists: 0,
     spells: [],
+    bow: null,
     coverage: { fights: 1, detailed: 0, duration: 0 }
   }
 }
@@ -2475,6 +2516,7 @@ function joinTallies(list: readonly Tally[], lean: boolean): Tally {
     out.shield += tally.shield
     out.procDamage += tally.procDamage
     out.procFires += tally.procFires
+    if (tally.bow) addBow((out.bow ??= emptyBow()), tally.bow)
     joinActors(out.actors, tally.actors)
     joinActors(out.incoming, tally.incoming)
     for (const [key, row] of tally.procs) {
@@ -2547,6 +2589,7 @@ function takeOut(from: Tally, fight: Tally) {
   from.shield = less(from.shield, fight.shield)
   from.procDamage = less(from.procDamage, fight.procDamage)
   from.procFires = less(from.procFires, fight.procFires)
+  if (from.bow && fight.bow) takeBow(from.bow, fight.bow)
   takeOutActors(from.actors, fight.actors)
   takeOutActors(from.incoming, fight.incoming)
   for (const [key, row] of fight.procs) {

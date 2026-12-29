@@ -10,7 +10,7 @@ import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, t
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
-const TABS = ["meter", "breakdown", "procs", "leveling", "epics", "raids", "drops", "xp", "motes", "rates", "compare", "spawns", "deaths", "tells", "settings", "patches"]
+const TABS = ["meter", "breakdown", "procs", "leveling", "epics", "raids", "drops", "xp", "motes", "rates", "compare", "bows", "spawns", "deaths", "tells", "settings", "patches"]
 const dir = mkdtempSync(path.join(os.tmpdir(), "chron-live-tabs-"))
 let deliver: (payload: unknown) => void
 let open: Host | null = null
@@ -103,6 +103,22 @@ describe("live ticks keep the open tab current", () => {
     inner(host).ingestLine(`${at(6)} You slash a rat for 900 points of damage.`, true)
     send(host)
     expectCurrent(host, "compare", "compare")
+  })
+
+  it("moves the Bows numbers and the archery card during a fight", async () => {
+    const shot = (sec: number) => `${at(sec)} You shoot a rat for 40 points of damage.`
+    const host = await start([`${at(0)} You have entered East Commonlands.`, shot(1), shot(5)])
+    await host.command({ type: "set-compare", a: "session", b: "session" } as Command)
+    send(host, true)
+    show("bows")
+    expect(document.querySelectorAll("#compare-a option")).toHaveLength(4)
+    inner(host).ingestLine(`${at(6)} You shoot a rat for 900 points of damage. (Double Bow Shot)`, true)
+    inner(host).ingestLine(`${at(6)} You hit a rat for 100 points of magic damage by Whirlwind.`, true)
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("Whirlwind per minute")
+    expectCurrent(host, "bows", "bows")
+    show("breakdown")
+    expect(document.getElementById("bow-card")?.textContent).toContain("1 of 3 (33.3%)")
   })
 
   it("shows update progress on Settings", async () => {

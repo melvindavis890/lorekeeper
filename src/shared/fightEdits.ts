@@ -104,7 +104,7 @@ function single(fight: FightSummary): FightRow {
 
 function combine(n: number, fights: FightSummary[]): FightRow {
   const top = fights.reduce((best, fight) => (fight.damage > best.damage ? fight : best))
-  const sum = (field: "duration" | "damage" | "healing" | "incoming" | "kills") => fights.reduce((total, fight) => total + fight[field], 0)
+  const sum = (field: "duration" | "damage" | "healing" | "incoming" | "kills" | "arrows") => fights.reduce((total, fight) => total + fight[field], 0)
   const duration = sum("duration")
   const damage = sum("damage")
   const zones = new Set(fights.map((fight) => fight.zone))
@@ -124,6 +124,7 @@ function combine(n: number, fights: FightSummary[]): FightRow {
     healing: sum("healing"),
     incoming: sum("incoming"),
     kills: sum("kills"),
+    arrows: sum("arrows"),
     parts: fights.map((fight) => fight.id)
   }
 }

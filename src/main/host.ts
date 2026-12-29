@@ -2397,9 +2397,9 @@ export class Host {
     const recent = listed.slice(-40).reverse()
     const plays = playSessions(listed, PLAY_GAP_MS).slice(0, 12)
     const options: CompareOption[] = [
-      { id: "session", label: "Active combat, whole log", group: "whole" },
-      ...plays.map((play) => ({ id: `play:${play.start}`, label: `${stamp(play.start)}, ${play.rows.length} ${play.rows.length === 1 ? "fight" : "fights"}`, group: "play" as const })),
-      ...recent.map((fight) => ({ id: `fight:${fight.key}`, label: `${fight.named || fight.label}, ${stamp(fight.start).slice(11)}, ${Math.round(fight.dps).toLocaleString("en-US")} DPS`, group: "fight" as const }))
+      { id: "session", label: "Active combat, whole log", group: "whole", arrows: active.bow?.hits ?? 0 },
+      ...plays.map((play) => ({ id: `play:${play.start}`, label: `${stamp(play.start)}, ${play.rows.length} ${play.rows.length === 1 ? "fight" : "fights"}`, group: "play" as const, arrows: play.rows.reduce((sum, row) => sum + row.arrows, 0) })),
+      ...recent.map((fight) => ({ id: `fight:${fight.key}`, label: `${fight.named || fight.label}, ${stamp(fight.start).slice(11)}, ${Math.round(fight.dps).toLocaleString("en-US")} DPS`, group: "fight" as const, arrows: fight.arrows }))
     ]
     const side = (pick: string | null): ParseStats | null => {
       if (!pick) return null
@@ -2415,7 +2415,7 @@ export class Host {
     for (const pick of [a, b]) {
       if (!pick || options.some((row) => row.id === pick)) continue
       const fight = listed.find((row) => `fight:${row.key}` === pick)
-      if (fight) options.push({ id: pick, label: `${fight.named || fight.label}, ${stamp(fight.start)}`, group: "fight" })
+      if (fight) options.push({ id: pick, label: `${fight.named || fight.label}, ${stamp(fight.start)}`, group: "fight", arrows: fight.arrows })
     }
     const sideA = side(a)
     const sideB = side(b)
