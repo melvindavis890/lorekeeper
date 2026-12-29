@@ -1517,8 +1517,11 @@ export class Host {
     try {
       const layout = await layoutInventoryAsync(text)
       if (this.closed || this.inventoryText !== text) return
-      this.gear = await annotateInventoryAsync(layout, this.guides)
+      const gear = await annotateInventoryAsync(layout, this.guides)
+      if (this.closed || this.inventoryText !== text) return
+      this.gear = gear
     } catch {
+      if (this.inventoryText !== text) return
       this.gear = null
     }
     this.inventoryRevision += 1
@@ -1559,6 +1562,9 @@ export class Host {
   private async reloadInventory() {
     const file = this.inventoryPath
     if (this.closed || !file || !existsSync(file)) return
+    // A character switch while this reads must not hand the old character's items to the new one.
+    const generation = this.logGeneration
+    const stale = () => this.closed || this.inventoryPath !== file || this.logGeneration !== generation
     let st: ReturnType<typeof statSync>
     try {
       st = statSync(file)
@@ -1572,6 +1578,7 @@ export class Host {
     } catch {
       return
     }
+    if (stale()) return
     const torn = text.length > 0 && !text.endsWith("\n") && !text.endsWith("\r")
     if (torn && st.size !== this.invTornSize) {
       this.invTornSize = st.size
@@ -1584,6 +1591,7 @@ export class Host {
     } catch {
       return
     }
+    if (stale()) return
     const incomplete = parsed.items.length === 0 && this.inventoryItems.length > 0 && !/\t[^\t]+\t/.test(text)
     const shrunk = this.inventoryItems.length >= 10 && parsed.items.length < this.inventoryItems.length / 2 && torn
     if (incomplete || shrunk) return
@@ -1593,6 +1601,7 @@ export class Host {
     this.inventoryUpdated = st.mtimeMs
     this.inventoryText = text
     await this.rebuildGearAsync()
+    if (stale()) return
     this.noteReady()
     this.publish()
   }
