@@ -188,19 +188,19 @@ describe("overlay paint keys and farm cache", () => {
         }]
       }
     }
-    const base = overlayPaintKey(overlay as Snapshot, "buffs", "damage", "fight", "all")
+    const base = overlayPaintKey(overlay as unknown as Snapshot, "buffs", "damage", "fight", "all")
     expect(overlayPaintKey({
       ...overlay,
       buffs: [{ ...overlay.buffs[0], timerOnly: true }]
-    } as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
+    } as unknown as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
     expect(overlayPaintKey({
       ...overlay,
       spawns: { ...overlay.spawns, timers: [{ ...overlay.spawns.timers[0], here: false }] }
-    } as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
+    } as unknown as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
     expect(overlayPaintKey({
       ...overlay,
       spawns: { ...overlay.spawns, timers: [{ ...overlay.spawns.timers[0], mob: "a froglok" }] }
-    } as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
+    } as unknown as Snapshot, "buffs", "damage", "fight", "all")).not.toBe(base)
     host.close()
     rmSync(dir, { recursive: true, force: true })
   })

@@ -84,7 +84,7 @@ describe("race unlocks", () => {
     expect(stuck.barbarian.unlocked).toBe(false)
     const half = file.races.find((race) => race.id === "half-elf")
     expect(half?.factions).toHaveLength(0)
-    let steps = {}
+    let steps: Parameters<typeof setRaceStep>[0] = {}
     for (const step of half?.steps || []) steps = setRaceStep(steps, "half-elf", step.id, true)
     expect(raceComplete(half!, steps["half-elf"])).toBe(true)
     const kerran = file.races.find((race) => race.id === "kerran")

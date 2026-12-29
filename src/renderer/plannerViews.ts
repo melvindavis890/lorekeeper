@@ -335,7 +335,7 @@ function raceCard(race: Snapshot["races"]["rows"][number], send: Send, redraw: (
     card.append(block)
   }
   if (race.handIns.length || race.mobs.length || race.steps.length) {
-    const more = el("details", "fold")
+    const more = el("details", "fold") as HTMLDetailsElement
     if (raceOpen === race.id) more.setAttribute("open", "")
     more.append(el("summary", "", "Hand-ins, mobs, and steps"))
     more.addEventListener("toggle", () => {

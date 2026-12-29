@@ -40,6 +40,8 @@ const TELL_RULE: AlertRule = {
   action: "both",
   sound: "chime",
   speech: "Tell from {from}. {message}",
+  voice: "",
+  rate: 1,
   volume: 80,
   cooldownSec: 0
 }
