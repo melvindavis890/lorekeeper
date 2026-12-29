@@ -386,6 +386,15 @@ function keyOf(name: string): string {
   return name.toLowerCase()
 }
 
+/** A charm and the mob it is on. Names are lowercase, and an empty target means none is known. */
+interface Charm {
+  target: string
+  /** It names its targets in tells, so an unannounced one is not taken on trust. */
+  told: boolean
+  /** Its last swing at the target. */
+  t: number
+}
+
 export class Session {
   readonly character: string
   zone: ZoneHit | null = null
@@ -438,7 +447,11 @@ export class Session {
   charmBreaks: { t: number; name: string | null; raw: string }[] = []
   private links: BuffProcIndex
   /** NPCs currently charmed. Damage they deal counts for the owner. */
-  private charmed = new Set<string>()
+  private charmed = new Map<string, Charm>()
+  /** When you, a summoned pet, or another ally last traded blows with each mob. Charms do not count. */
+  private engaged = new Map<string, number>()
+  /** The last death line, so callers can ask about it after the charm that made the kill has ended. */
+  private lastDeath: { victim: string; killer: string; credited: boolean } | null = null
   /** Bumps when a pet is claimed or released, so tell hiding can refresh without scanning combat. */
   petRevision = 0
 
@@ -871,7 +884,7 @@ export class Session {
       return
     }
     if (ev.kind === "pet") {
-      this.assignPet(ev.name, ev.owner, ev.via, ev.t)
+      this.assignPet(ev.name, ev.owner, ev.via, ev.t, ev.target)
       return
     }
     if (ev.kind === "proc-fire") return
@@ -938,14 +951,21 @@ export class Session {
         const target = fight.targets.get(k)
         if (target) target.dead = true
       }
-      if (this.creditsKill(ev.killer)) {
+      const credited = this.friendlyKill(ev.killer, k, ev.t)
+      this.lastDeath = { victim: ev.victim, killer: ev.killer, credited }
+      if (credited) {
         this.session.kills++
         if (fight) fight.kills++
       }
+      // Your charm sent at a mob with its own name: the one your side killed is the other one.
+      const other = this.charmed.get(k)?.target === k && this.killedByYourSide(ev.killer, k)
+      this.engaged.delete(k)
+      for (const charm of this.charmed.values()) if (charm.target === k) charm.target = ""
       if (this.isYou(ev.victim) || this.isYouTarget(ev.victim)) {
         this.closeFight()
         this.dropCharms()
-      } else if (this.charmed.has(k) && !this.killedByYourSide(ev.killer, k)) {
+      } else if (this.charmed.has(k) && !other) {
+        // It may be another mob like it, but a charm that lives tells you again at its next target.
         this.releaseCharm(k)
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
@@ -1134,8 +1154,16 @@ export class Session {
   }
 
   /** A death line counts as your kill when you or your pet landed the killing blow. */
-  creditsKill(killer: string): boolean {
-    return this.isYou(killer) || this.isPetName(killer)
+  creditsKill(killer: string, victim: string): boolean {
+    const last = this.lastDeath
+    if (last && last.killer === killer && last.victim === victim) return last.credited
+    return this.friendlyKill(killer, keyOf(victim), this.lastEventT)
+  }
+
+  private friendlyKill(killer: string, victim: string, t: number): boolean {
+    if (this.isYou(killer)) return true
+    const charm = this.charmed.get(keyOf(killer))
+    return charm ? this.charmFights(charm, keyOf(killer), victim, t) : this.isPetName(killer)
   }
 
   /** Your pet, a charm, or your own warder. Other players' pets stay false so they do not count as your DPS. */
@@ -1190,10 +1218,10 @@ export class Session {
     return this.mobTargets.has(k) && this.petOwners.get(k) !== "You" && !this.pets.has(k)
   }
 
-  private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number) {
+  private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number, target?: string) {
     const k = keyOf(name)
     if ((via === "tell" || this.isYou(owner || "")) && this.isCharmName(name)) {
-      this.holdCharm(k)
+      this.holdCharm(k, t, target)
       return
     }
     if (via === "tell" || this.toldYours.has(k)) {
@@ -1240,7 +1268,7 @@ export class Session {
     for (const [name, owner] of this.petOwners) if (owner === "You") names.add(name)
     for (const name of this.pets) names.add(name)
     for (const name of this.toldYours) names.add(name)
-    for (const name of this.charmed) names.add(name)
+    for (const name of this.charmed.keys()) names.add(name)
     return [...names]
   }
 
@@ -1337,7 +1365,7 @@ export class Session {
   private beginCharm(name: string, t: number, raw: string, stamp: string) {
     const k = keyOf(name)
     if (!k || this.isYou(name)) return
-    this.holdCharm(k)
+    this.holdCharm(k, t)
     this.forgetTarget(name)
     const fight = this.compact ? null : this.ensureFight(t, null, true)
     fight?.touch(t)
@@ -1361,18 +1389,51 @@ export class Session {
   private dropCharms() {
     if (this.charmed.size) this.petRevision += 1
     this.charmed.clear()
+    this.engaged.clear()
   }
 
   /**
    * Hits from here on count for you. Nothing earlier does: the same name was an enemy until now.
    * The mob also stops being a target, unless another one like it is still being fought.
    */
-  private holdCharm(k: string) {
-    if (this.charmed.has(k)) return
-    this.charmed.add(k)
+  private holdCharm(k: string, t: number, told?: string) {
+    const aim = told ? keyOf(told) : ""
+    const charm = this.charmed.get(k)
+    if (charm) {
+      if (aim) Object.assign(charm, { target: aim, told: true, t })
+      return
+    }
+    this.charmed.set(k, { target: aim, told: Boolean(aim), t })
     this.petRevision += 1
-    const target = this.fight?.targets.get(k)
-    if (target) target.last = 0
+    // The mob you were fighting is probably the one now charmed, so it soon stops holding the fight open.
+    // Sent at its own name, there is another one, and that one is still in the fight.
+    const target = aim === k ? undefined : this.fight?.targets.get(k)
+    if (target) target.last = Math.min(target.last, t - TARGET_STALE_MS + QUIET_MS)
+  }
+
+  /**
+   * Is this swing your charm's, or that of another mob with its name? The log has no mob ids. Your charm
+   * fights the target it told you about, or one your side is already fighting. A swing at anything else is
+   * the other mob's. A charm that never tells you its target keeps the one it hits first.
+   */
+  private charmFights(charm: Charm, k: string, target: string, t: number): boolean {
+    if (target === charm.target) {
+      charm.t = t
+      return true
+    }
+    // One of them hit the other, and your charm was not sent at its own kind.
+    if (target === k) return false
+    if (t - (this.engaged.get(target) ?? -Infinity) <= QUIET_MS) return true
+    if (charm.told || (charm.target && t - charm.t <= QUIET_MS)) return false
+    charm.target = target
+    charm.t = t
+    return true
+  }
+
+  /** Remember which mobs your side is really fighting, so a charm can be told apart from others like it. */
+  private noteEngaged(ev: { source: string; target: string; t: number }, friendly: boolean, incoming: boolean) {
+    if (friendly && !incoming && !this.charmed.has(keyOf(ev.source))) this.engaged.set(keyOf(ev.target), ev.t)
+    else if (incoming && !friendly && !this.charmed.has(keyOf(ev.target))) this.engaged.set(keyOf(ev.source), ev.t)
   }
 
   private releaseCharm(k: string) {
@@ -1395,9 +1456,10 @@ export class Session {
   }
 
   /** Your side made this swing. A mob with your charm's name that hits an ally is another one like it. */
-  private friendlySwing(source: string, target: string): boolean {
+  private friendlySwing(source: string, target: string, t: number): boolean {
     if (this.isYou(source)) return true
-    if (this.charmed.has(keyOf(source))) return !this.isAlly(target)
+    const charm = this.charmed.get(keyOf(source))
+    if (charm) return !this.isAlly(target) && this.charmFights(charm, keyOf(source), keyOf(target), t)
     return this.isPetName(source)
   }
 
@@ -1545,7 +1607,7 @@ export class Session {
   private addDamage(ev: Extract<LogEvent, { kind: "damage" }>) {
     this.observeName(ev.source)
     const self = this.isYou(ev.source) && this.isYouTarget(ev.target)
-    const friendly = this.friendlySwing(ev.source, ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target, ev.t)
     if (!self) this.noteMobTarget(friendly, ev.target)
     const incoming = this.incomingSwing(ev.target, friendly)
     if (self) {
@@ -1560,6 +1622,7 @@ export class Session {
     }
     const stamped = { ...ev, ability }
     const opens = (friendly && !incoming) || (incoming && !friendly)
+    this.noteEngaged(ev, friendly, incoming)
     const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens, incoming ? ev.source : ev.target)
     this.recordDamage(this.session, stamped, friendly)
     if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
@@ -1694,7 +1757,7 @@ export class Session {
 
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
     this.observeName(ev.source)
-    const friendly = this.friendlySwing(ev.source, ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target, ev.t)
     this.noteMobTarget(friendly, ev.target)
     let ability = titleAbility(ev.ability)
     if (this.isYou(ev.source)) {
@@ -1702,6 +1765,7 @@ export class Session {
       else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
     }
     const incoming = this.incomingSwing(ev.target, friendly)
+    this.noteEngaged(ev, friendly, incoming)
     // Enemy misses do not start a fight. A landed hit or a swing from your side does.
     const fight = incoming && !friendly ? this.fightFor(ev.source, ev.t) : this.ensureFight(ev.t, ev.target, friendly)
     this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })

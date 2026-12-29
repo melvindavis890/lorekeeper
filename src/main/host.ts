@@ -2013,7 +2013,7 @@ export class Host {
 
   private noteFarm(farm: FarmMeter, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>) {
     farm.note(ev, {
-      kill: ev.kind === "death" && session.creditsKill(ev.killer),
+      kill: ev.kind === "death" && session.creditsKill(ev.killer, ev.victim),
       self: ev.kind === "who" && youName(ev.name, this.character)
     })
   }
@@ -2021,7 +2021,7 @@ export class Host {
   private noteSpawn(spawns: SpawnTracker, session: Session, ev: NonNullable<ReturnType<typeof parseLine>>, live = false) {
     spawns.note(ev, {
       zone: session.zone,
-      credited: ev.kind === "death" && session.creditsKill(ev.killer),
+      credited: ev.kind === "death" && session.creditsKill(ev.killer, ev.victim),
       character: this.character,
       live
     })

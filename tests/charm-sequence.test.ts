@@ -34,15 +34,16 @@ describe.each([["LF", text], ["CRLF", text.replace(/\n/g, "\r\n")]])("a charm an
 
   it("counts the charm while it lasts and an enemy of the same name as an enemy", () => {
     const session = until("10:01:26")
-    // 350 before, then 60 + 90, 25 + 300, and 15. The 11 that hit you is another dar knight.
-    expect(session.detail("session").damage).toBe(840)
-    expect(pets(session, "session")).toEqual(["Gabann:100", "Froglok dar knight:100"])
+    // 350 before, then 60 + 90, and 25 + 300. The 11 that hit you is another dar knight, and so may be the 15
+    // at a krup knight: your charm named no such target and nobody on your side was fighting it.
+    expect(session.detail("session").damage).toBe(825)
+    expect(pets(session, "session")).toEqual(["Gabann:100", "Froglok dar knight:85"])
   })
 
   it("is an enemy again once Solon's Bewitching Bravura wears off", () => {
     const session = until("10:02:32")
     const detail = session.detail("session")
-    expect(detail.damage).toBe(840 + 400 + 500)
+    expect(detail.damage).toBe(825 + 400 + 500)
     expect(detail.incoming).toBe(70 + 30 + 40 + 11 + 80 + 90)
     expect(pets(session, "session")).toEqual(["Gabann:100"])
     expect(session.yourPetTellNames()).toEqual(["gabann"])
@@ -57,7 +58,7 @@ describe.each([["LF", text], ["CRLF", text.replace(/\n/g, "\r\n")]])("a charm an
     older.ingest(parseLog(log))
     const live = new Session("Tessa", [])
     live.absorbHistory(older.exportHistory())
-    expect(live.detail("session").damage).toBe(1740)
+    expect(live.detail("session").damage).toBe(1725)
     expect(live.yourPetTellNames()).toEqual(["gabann"])
   })
 })
@@ -65,18 +66,18 @@ describe.each([["LF", text], ["CRLF", text.replace(/\n/g, "\r\n")]])("a charm an
 describe("ending a charm that only told you it was attacking", () => {
   const start = [
     stamp("You have entered The Ruins of Sebilis.", "11:00:00"),
-    stamp("Imperial Crypt Guardian told you, 'Attacking a rat Master.'", "11:00:01"),
-    stamp("Imperial Crypt Guardian slashes a rat for 10 points of damage.", "11:00:02")
+    stamp("Stone Hall Guardian told you, 'Attacking a rat Master.'", "11:00:01"),
+    stamp("Stone Hall Guardian slashes a rat for 10 points of damage.", "11:00:02")
   ]
   const enemy = [
-    stamp("Imperial Crypt Guardian slashes YOU for 33 points of damage.", "11:40:01"),
-    stamp("You slash Imperial Crypt Guardian for 200 points of damage.", "11:40:02")
+    stamp("Stone Hall Guardian slashes YOU for 33 points of damage.", "11:40:01"),
+    stamp("You slash Stone Hall Guardian for 200 points of damage.", "11:40:02")
   ]
   it.each([
     ["zone", stamp("You have entered East Commonlands.", "11:20:00")],
     ["login", stamp("Welcome to EverQuest Legends!", "11:20:00")],
     ["your death", stamp("You have been slain by a rat!", "11:20:00")],
-    ["its own death", stamp("Imperial Crypt Guardian has been slain by a rat!", "11:00:05")],
+    ["its own death", stamp("Stone Hall Guardian has been slain by a rat!", "11:00:05")],
     ["half an hour of silence", ""]
   ])("%s", (_name, end) => {
     const session = play([...start, ...(end ? [end] : []), ...enemy])
@@ -84,7 +85,20 @@ describe("ending a charm that only told you it was attacking", () => {
     expect(detail.damage).toBe(210)
     expect(detail.incoming).toBe(33)
     expect(pets(session, "session")).toEqual([])
-    expect(session.fightSummaries().at(-1)).toMatchObject({ label: "Imperial Crypt Guardian", damage: 200 })
+    expect(session.fightSummaries().at(-1)).toMatchObject({ label: "Stone Hall Guardian", damage: 200 })
+  })
+
+  it.each(["You have slain Stone Hall Guardian!", "Stone Hall Guardian has been slain by Gabann!"])("your side killing it after a silent break: %s", (death) => {
+    const session = play([
+      ...start,
+      stamp("Gabann told you, 'Attacking Stone Hall Guardian Master.'", "11:00:04"),
+      stamp("You slash Stone Hall Guardian for 100 points of damage.", "11:00:05"),
+      stamp(death, "11:00:08"),
+      stamp("Stone Hall Guardian slashes a rat for 70 points of damage.", "11:00:09"),
+      ...enemy
+    ])
+    expect(session.detail("session").damage).toBe(310)
+    expect(session.yourPetTellNames()).toEqual(["gabann"])
   })
 
   it("treats a leader line from a mob the same way", () => {
@@ -104,5 +118,38 @@ describe("ending a charm that only told you it was attacking", () => {
       stamp("Gabann slashes a rat for 44 points of damage.", "11:00:20")
     ])
     expect(session.detail("session").damage).toBe(44)
+  })
+})
+
+// Two clay sentries: one charmed, one brawling with mobs your side is not fighting. All invented.
+describe("another mob with your charm's name", () => {
+  const brawl = readFileSync(path.join(__dirname, "..", "fixtures", "charm-lookalike.log"), "utf8").replace(/\r\n/g, "\n")
+
+  it.each(["\n", "\r\n"])("does not lend it the other's damage or kills (%j)", (eol) => {
+    for (const older of [false, true]) {
+      const read = new Session("Tessa", [])
+      if (older) read.useCompact()
+      read.ingest(parseLog(brawl.replace(/\n/g, eol)))
+      const session = older ? new Session("Tessa", []) : read
+      if (older) session.absorbHistory(read.exportHistory())
+      const detail = session.detail("session")
+      // Charm: 60 + 65 on the witch it named, 40 on the mage you were on. You: 100 + 200.
+      expect(detail.damage).toBe(465)
+      expect(detail.kills).toBe(2)
+      expect(detail.incoming).toBe(22)
+    }
+  })
+
+  it("sticks to the first target of a charm that never names one", () => {
+    const session = play([
+      stamp("Froglok dar knight says, 'My leader is Tessa.'", "11:00:00"),
+      stamp("Froglok dar knight slashes a rat for 10 points of damage.", "11:00:01"),
+      stamp("Froglok dar knight slashes a bat for 500 points of damage.", "11:00:02"),
+      stamp("Froglok dar knight slashes a rat for 12 points of damage.", "11:00:03"),
+      stamp("Froglok dar knight tries to slash a bat, but misses!", "11:00:03"),
+      stamp("a rat has been slain by Froglok dar knight!", "11:00:04"),
+      stamp("Froglok dar knight slashes a wolf for 14 points of damage.", "11:00:05")
+    ])
+    expect(session.detail("session")).toMatchObject({ damage: 36, kills: 1 })
   })
 })

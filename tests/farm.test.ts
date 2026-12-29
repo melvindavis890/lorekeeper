@@ -9,7 +9,7 @@ function play(events: LogEvent[], meter = new FarmMeter()) {
   const session = new Session("Rahh", [])
   for (const ev of events) {
     session.apply(ev)
-    meter.note(ev, { kill: ev.kind === "death" && session.creditsKill(ev.killer) })
+    meter.note(ev, { kill: ev.kind === "death" && session.creditsKill(ev.killer, ev.victim) })
   }
   return meter
 }
