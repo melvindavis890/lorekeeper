@@ -72,8 +72,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          gh release download --repo "${{ github.repository }}" --pattern Lorekeeper-Setup.exe --dir last
+          gh release download --repo "${{ github.repository }}" --pattern Lorekeeper-Setup.exe --pattern Lorekeeper-Setup.exe.sha256 --dir last
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wanted = ((Get-Content last\Lorekeeper-Setup.exe.sha256 -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash last\Lorekeeper-Setup.exe -Algorithm SHA256).Hash
+          if ($wanted -notmatch '^[0-9a-fA-F]{64}$' -or $actual -ne $wanted) { throw "The last release's installer does not match its checksum. Wanted $wanted, got $actual" }
+          Write-Host "The last release's installer matches its checksum, $actual"
           $setup = Start-Process -FilePath last\Lorekeeper-Setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The last release's installer failed with $($setup.ExitCode)" }
           node scripts/smoke-packaged.mjs "$env:LOCALAPPDATA\Programs\lorekeeper\Lorekeeper.exe" "$env:RUNNER_TEMP\upgrade-user" --old
@@ -86,7 +90,7 @@ jobs:
           Get-ChildItem release\*.exe, release\*.zip | ForEach-Object { "{0} {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
           $setup = Start-Process -FilePath release\Lorekeeper-Setup.exe -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The new installer failed with $($setup.ExitCode)" }
-          node scripts/smoke-packaged.mjs "$env:LOCALAPPDATA\Programs\lorekeeper\Lorekeeper.exe" "$env:RUNNER_TEMP\upgrade-user"
+          node scripts/smoke-packaged.mjs "$env:LOCALAPPDATA\Programs\lorekeeper\Lorekeeper.exe" "$env:RUNNER_TEMP\upgrade-user" --upgraded
           exit $LASTEXITCODE
 
       - name: Run the portable exe

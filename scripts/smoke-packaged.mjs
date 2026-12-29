@@ -1,8 +1,9 @@
 /**
  * Starts a built Lorekeeper.exe on a made-up log and checks it from outside: the pages come up from the
  * packed app, and Windows itself reports the overlays as on top, see-through, and click-through only
- * while locked. Usage: node scripts/smoke-packaged.mjs <exe> [user-data folder] [--old]
- * --old only checks that the pages come up, for a release that is about to be upgraded.
+ * while locked. Usage: node scripts/smoke-packaged.mjs <exe> [user-data folder] [--old | --upgraded]
+ * --old only checks that the pages come up and saves a few settings, for a release that is about to be upgraded.
+ * --upgraded checks that the new build, started on the same folder, still has those settings.
  */
 import { execFileSync, spawn } from "node:child_process"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
@@ -11,6 +12,9 @@ import path from "node:path"
 
 const args = process.argv.slice(2)
 const old = args.includes("--old")
+const upgraded = args.includes("--upgraded")
+/** Neither is a default, so finding them again means they were kept. */
+const KEPT = { theme: "light", overlayOpacity: 0.65 }
 const [exe, givenUser] = args.filter((arg) => !arg.startsWith("--"))
 if (!exe) throw new Error("Give the path of the exe to start.")
 const dir = mkdtempSync(path.join(os.tmpdir(), "lk-packed-"))
@@ -19,6 +23,14 @@ const log = path.join(dir, "eqlog_Mira_testserver.txt")
 const line = (sec, body) => `[Sat Jan 02 10:00:${String(sec).padStart(2, "0")} 2027] ${body}\r\n`
 writeFileSync(log, line(0, "You have entered East Commonlands.") + [1, 3, 5, 7].map((sec) => line(sec, "You slash a rat for 40 points of damage.")).join(""))
 
+const settings = () => {
+  try {
+    return JSON.parse(readFileSync(path.join(user, "settings.json"), "utf8"))
+  } catch {
+    return {}
+  }
+}
+const kept = (found) => Object.entries(KEPT).every(([key, value]) => found[key] === value)
 const port = 9300 + Math.floor(Math.random() * 500)
 const problems = []
 const check = (name, ok, detail = "") => {
@@ -128,9 +140,20 @@ try {
     const wanted = JSON.parse(readFileSync(new URL("../node_modules/electron/package.json", import.meta.url), "utf8")).version
     check(old ? "runs the released Electron" : "runs the Electron it was built with", old || electron === wanted, electron)
   }
+  const send = (cmd) => js(main, `window.lorekeeper.command(${JSON.stringify(cmd)})`)
+  if (main && old) {
+    await send({ type: "theme", theme: KEPT.theme })
+    await send({ type: "overlay-opacity", opacity: KEPT.overlayOpacity })
+    check("the settings to keep are saved", Boolean(await until(() => kept(settings()))))
+  }
   if (main && !old) {
-    const send = (cmd) => js(main, `window.lorekeeper.command(${JSON.stringify(cmd)})`)
-    check("a command is acknowledged", (await send({ type: "theme", theme: "light" }))?.ok === true)
+    if (upgraded) check("the old theme is still on", Boolean(await until(() => js(main, `document.documentElement.dataset.theme === ${JSON.stringify(KEPT.theme)}`))))
+    check("a command is acknowledged", (await send({ type: "theme", theme: "dark" }))?.ok === true)
+    if (upgraded) {
+      // The new build has now written the file itself, so what it did not load would be gone.
+      const written = await until(() => (settings().theme === "dark" ? settings() : null))
+      check("the other old settings survive its first save", written?.overlayOpacity === KEPT.overlayOpacity, `opacity ${written?.overlayOpacity}`)
+    }
     if (process.platform === "win32") {
       for (const locked of [true, false, true]) {
         await send({ type: "overlay-lock", locked })
