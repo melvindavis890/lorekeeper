@@ -1,12 +1,19 @@
-import { compareRows, discordCompare, type CompareOption, type CompareRow, type ParseStats } from "../shared/compare"
+import { compareRows, discordCompare, type CompareOption, type CompareRow, type CompareState, type ParseStats } from "../shared/compare"
 import type { Command, Snapshot } from "../shared/view"
 import { copyButton } from "./clipboard"
 
 type Send = (cmd: Command) => void
 
-/** Your own names for the two sides, such as the weapon you used. */
-const names = { a: "", b: "" }
-let namesFor = ""
+/** One pair of menus. Compare and Bows each keep their own picks, and their own names for the two sides. */
+export interface Pair {
+  /** Starts the ids on the page. */
+  id: "compare" | "bows"
+  command: "set-compare" | "set-bows"
+  names: { a: string; b: string }
+  namesFor: string
+}
+
+const PAIR: Pair = { id: "compare", command: "set-compare", names: { a: "", b: "" }, namesFor: "" }
 
 const GROUPS: [CompareOption["group"], string][] = [["whole", "Whole log"], ["play", "Play sessions"], ["fight", "Fights"]]
 const SECTIONS: [CompareRow["section"], string][] = [["totals", "Totals"], ["damage", "Damage by source"], ["procs", "Procs"], ["resists", "Resists"]]
@@ -14,7 +21,7 @@ const SECTIONS: [CompareRow["section"], string][] = [["totals", "Totals"], ["dam
 export function compareView(s: Snapshot, send: Send, redraw: () => void): HTMLElement {
   const { options, sideA, sideB } = s.compare
   const wrap = el("div", "stack compare")
-  wrap.append(comparePicker(s, send, redraw, "Compare", "Two parses side by side", options, true))
+  wrap.append(comparePicker(PAIR, s.compare, s.logPath || "", send, redraw, "Compare", "Two parses side by side", true))
   if (!sideA || !sideB) {
     wrap.append(el("p", "muted", options.length > 1
       ? "Pick a parse for each side. To add several fights together first, use Select fights under Combat > Meter, then Combine."
@@ -28,38 +35,39 @@ export function compareView(s: Snapshot, send: Send, redraw: () => void): HTMLEl
   const rows = compareRows(sideA, sideB)
   for (const [id, title] of SECTIONS) {
     const mine = rows.filter((row) => row.section === id)
-    if (mine.length) wrap.append(compareTable(title, mine))
+    if (mine.length) wrap.append(compareTable(PAIR, title, mine))
   }
   wrap.append(el("p", "faint", "Changes read as side B against side A. Proc damage is taken out of the spell row. The resist rate counts your damage spells and procs only, because a slow or a mez that lands leaves no damage line."))
   return wrap
 }
 
-/** The card that picks both sides. Compare and Bows share it, so a pick and its label carry over. */
-export function comparePicker(s: Snapshot, send: Send, redraw: () => void, kicker: string, title: string, options: CompareOption[], discord = false): HTMLElement {
-  if (namesFor !== (s.logPath || "")) {
-    namesFor = s.logPath || ""
+/** The card that picks both sides. */
+export function comparePicker(pair: Pair, state: CompareState, log: string, send: Send, redraw: () => void, kicker: string, title: string, discord = false): HTMLElement {
+  const { names, command: type } = pair
+  if (pair.namesFor !== log) {
+    pair.namesFor = log
     names.a = ""
     names.b = ""
   }
-  const { a, b, sideA, sideB } = s.compare
+  const { a, b, options, sideA, sideB } = state
   const card = el("section", "card")
   card.append(el("p", "kicker", kicker), el("h2", "", title))
   const sides = el("div", "compare-sides")
   sides.append(
-    side("a", "Side A", a, options, (next) => send({ type: "set-compare", a: next, b })),
-    side("b", "Side B", b, options, (next) => send({ type: "set-compare", a, b: next }))
+    side(pair, "a", "Side A", a, options, (next) => send({ type, a: next, b })),
+    side(pair, "b", "Side B", b, options, (next) => send({ type, a, b: next }))
   )
   card.append(sides)
   const tools = el("div", "row")
   const swap = el("button", "ghost", "Swap sides") as HTMLButtonElement
   swap.type = "button"
-  swap.id = "compare-swap"
+  swap.id = `${pair.id}-swap`
   swap.disabled = !a && !b
   swap.addEventListener("click", () => {
     const { a: first } = names
     names.a = names.b
     names.b = first
-    send({ type: "set-compare", a: b, b: a })
+    send({ type, a: b, b: a })
     redraw()
   })
   tools.append(swap)
@@ -75,12 +83,12 @@ export function coverageNote(stats: ParseStats, side: string): string {
   return `Side ${side}: damage sources, procs, and resists cover ${detailed} of ${fights} fights. Older fights keep totals only.`
 }
 
-function side(key: "a" | "b", title: string, picked: string | null, options: CompareOption[], pick: (next: string | null) => void): HTMLElement {
+function side({ id, names }: Pair, key: "a" | "b", title: string, picked: string | null, options: CompareOption[], pick: (next: string | null) => void): HTMLElement {
   const box = el("div", "compare-side")
   const label = el("label", "", title) as HTMLLabelElement
-  label.htmlFor = `compare-${key}`
+  label.htmlFor = `${id}-${key}`
   const menu = document.createElement("select")
-  menu.id = `compare-${key}`
+  menu.id = `${id}-${key}`
   menu.append(option("", "Choose a parse", !picked))
   for (const [group, name] of GROUPS) {
     const rows = options.filter((row) => row.group === group)
@@ -92,7 +100,7 @@ function side(key: "a" | "b", title: string, picked: string | null, options: Com
   }
   menu.addEventListener("change", () => pick(menu.value || null))
   const field = document.createElement("input")
-  field.id = `compare-name-${key}`
+  field.id = `${id}-name-${key}`
   field.maxLength = 60
   field.placeholder = "Label, such as the weapon you used"
   field.setAttribute("aria-label", `${title} label`)
@@ -112,7 +120,7 @@ function option(value: string, text: string, selected: boolean): HTMLOptionEleme
   return node
 }
 
-export function compareTable(title: string, rows: CompareRow[]): HTMLElement {
+export function compareTable({ names }: Pair, title: string, rows: CompareRow[]): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", title))
   const scroll = el("div", "table-scroll")

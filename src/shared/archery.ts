@@ -41,26 +41,40 @@ export interface BowTally {
   unclear: number
 }
 
+/** A tally still being counted. It keeps how often each arrow size hit, so taking a fight out leaves the right biggest and smallest. */
+export interface BowCount extends BowTally {
+  sizes: Map<number, number>
+}
+
 const COUNTS = ["hits", "misses", "damage", "crits", "doubled", "doubledDamage", "pairs", "triples", "unclear"] as const
 const PROC_COUNTS = ["fires", "resists", "damage"] as const
 
-export function emptyBow(): BowTally {
-  return { hits: 0, misses: 0, damage: 0, max: 0, min: 0, crits: 0, doubled: 0, doubledDamage: 0, pairs: 0, triples: 0, procs: [], unclear: 0 }
+export function emptyBow(): BowCount {
+  return { sizes: new Map(), hits: 0, misses: 0, damage: 0, max: 0, min: 0, crits: 0, doubled: 0, doubledDamage: 0, pairs: 0, triples: 0, procs: [], unclear: 0 }
 }
 
-export function copyBow(bow: BowTally): BowTally {
+/** What the page gets: the numbers, without the arrow sizes behind them. */
+export function copyBow({ sizes: _sizes, ...bow }: BowCount): BowTally {
   return { ...bow, procs: bow.procs.map((proc) => ({ ...proc })).sort((a, b) => b.damage - a.damage || b.fires - a.fires) }
 }
 
-export function addBow(into: BowTally, add: BowTally) {
+export function addBow(into: BowCount, add: BowCount) {
   if (add.hits) into.min = into.hits ? Math.min(into.min, add.min) : add.min
   into.max = Math.max(into.max, add.max)
+  for (const [size, count] of add.sizes) into.sizes.set(size, (into.sizes.get(size) ?? 0) + count)
   for (const field of COUNTS) into[field] += add[field]
   for (const proc of add.procs) changeProc(into, proc, 1)
 }
 
-/** The smallest and biggest arrow stay as they were. */
-export function takeBow(from: BowTally, gone: BowTally) {
+export function takeBow(from: BowCount, gone: BowCount) {
+  for (const [size, count] of gone.sizes) {
+    const rest = (from.sizes.get(size) ?? 0) - count
+    if (rest > 0) from.sizes.set(size, rest)
+    else from.sizes.delete(size)
+  }
+  const left = [...from.sizes.keys()]
+  from.max = left.reduce((most, size) => Math.max(most, size), 0)
+  from.min = left.reduce((least, size) => Math.min(least, size), from.max)
   for (const field of COUNTS) from[field] = Math.max(0, from[field] - gone[field])
   for (const proc of gone.procs) changeProc(from, proc, -1)
 }
@@ -78,7 +92,7 @@ function changeProc(bow: BowTally, change: BowProc, sign: 1 | -1) {
 
 /** Somewhere arrows are counted: a fight, the zone visit, the log. */
 export interface BowHolder {
-  bow: BowTally | null
+  bow: BowCount | null
 }
 
 interface SeenProc extends BowProc {
@@ -122,16 +136,16 @@ export class BowWatch {
       if (!hit) bow.misses++
       else {
         const doubled = hit.tags.some((tag) => DOUBLED.test(tag))
-        addBow(bow, {
-          ...emptyBow(),
-          hits: 1,
-          damage: hit.amount,
-          max: hit.amount,
-          min: hit.amount,
-          crits: hit.crit ? 1 : 0,
-          doubled: doubled ? 1 : 0,
-          doubledDamage: doubled ? hit.amount : 0
-        })
+        bow.min = bow.hits ? Math.min(bow.min, hit.amount) : hit.amount
+        bow.max = Math.max(bow.max, hit.amount)
+        bow.hits++
+        bow.damage += hit.amount
+        if (hit.crit) bow.crits++
+        if (doubled) {
+          bow.doubled++
+          bow.doubledDamage += hit.amount
+        }
+        bow.sizes.set(hit.amount, (bow.sizes.get(hit.amount) ?? 0) + 1)
       }
       if (this.arrows === 2) bow.pairs++
       else if (this.arrows === 3) {

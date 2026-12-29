@@ -301,6 +301,7 @@ export class Host {
   private summaryCache: { rev: number; value: ReturnType<Session["fightSummaries"]> } | null = null
   private rowCache: { rev: number; edits: FightEdits; value: { rows: FightRow[]; hidden: ReturnType<typeof hiddenFights> } } | null = null
   private comparePick: { a: string | null; b: string | null } = { a: null, b: null }
+  private bowPick: { a: string | null; b: string | null } = { a: null, b: null }
   private detailCache = new Map<string, { rev: number; value: ReturnType<Session["detail"]> }>()
   private lastSnap: Snapshot | null = null
   private catalogRev = ""
@@ -702,7 +703,8 @@ export class Host {
       farm: this.farmSnapshot(),
       debuffs: this.debuffs.view(now, this.settings.buffWarnSec),
       hiddenFights: hidden.length,
-      compare: this.compareState(listed, active),
+      compare: this.compareState(listed, active, this.comparePick),
+      bows: this.bowState(rows, active),
       spawns: this.spawns.view(this.wallClock()),
       upgrades: this.upgradeView(),
       gearProcs: this.gearProcs(),
@@ -1128,7 +1130,8 @@ export class Host {
         break
       }
       case "set-compare":
-        this.comparePick = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
+      case "set-bows":
+        this[cmd.type === "set-bows" ? "bowPick" : "comparePick"] = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
         persist = false
         break
       default:
@@ -1399,6 +1402,7 @@ export class Host {
     this.berserk = null
     this.pin = null
     this.comparePick = { a: null, b: null }
+    this.bowPick = { a: null, b: null }
     this.armWatch()
     this.loadSideFiles()
   }
@@ -2393,13 +2397,22 @@ export class Host {
     return { ...whole, dps: duration > 0 ? whole.damage / (duration / 1000) : 0, duration, label: "Active combat" }
   }
 
-  private compareState(listed: FightRow[], active: Detail): CompareState {
-    const recent = listed.slice(-40).reverse()
+  /** Parses with arrows in them. Unlike Compare, a fight where every arrow missed counts too. */
+  private bowState(rows: FightRow[], active: Detail): CompareState {
+    if (!active.bow) return { a: null, b: null, options: [], sideA: null, sideB: null }
+    const shot = rows.filter((row) => listedFight(row) || (row.arrows > 0 && row.duration >= 3000))
+    const state = this.compareState(shot, active, this.bowPick, true)
+    return { ...state, options: state.options.filter((row) => row.arrows || row.id === state.a || row.id === state.b) }
+  }
+
+  private compareState(listed: FightRow[], active: Detail, { a, b }: { a: string | null; b: string | null }, bows = false): CompareState {
+    const recent = (bows ? listed.filter((row) => row.arrows) : listed).slice(-40).reverse()
+    const arrows = (n: number) => (bows ? { arrows: n } : {})
     const plays = playSessions(listed, PLAY_GAP_MS).slice(0, 12)
     const options: CompareOption[] = [
-      { id: "session", label: "Active combat, whole log", group: "whole", arrows: active.bow?.hits ?? 0 },
-      ...plays.map((play) => ({ id: `play:${play.start}`, label: `${stamp(play.start)}, ${play.rows.length} ${play.rows.length === 1 ? "fight" : "fights"}`, group: "play" as const, arrows: play.rows.reduce((sum, row) => sum + row.arrows, 0) })),
-      ...recent.map((fight) => ({ id: `fight:${fight.key}`, label: `${fight.named || fight.label}, ${stamp(fight.start).slice(11)}, ${Math.round(fight.dps).toLocaleString("en-US")} DPS`, group: "fight" as const, arrows: fight.arrows }))
+      { id: "session", label: "Active combat, whole log", group: "whole", ...arrows(active.bow ? active.bow.hits + active.bow.misses : 0) },
+      ...plays.map((play) => ({ id: `play:${play.start}`, label: `${stamp(play.start)}, ${play.rows.length} ${play.rows.length === 1 ? "fight" : "fights"}`, group: "play" as const, ...arrows(play.rows.reduce((sum, row) => sum + row.arrows, 0)) })),
+      ...recent.map((fight) => ({ id: `fight:${fight.key}`, label: `${fight.named || fight.label}, ${stamp(fight.start).slice(11)}, ${Math.round(fight.dps).toLocaleString("en-US")} DPS`, group: "fight" as const, ...arrows(fight.arrows) }))
     ]
     const side = (pick: string | null): ParseStats | null => {
       if (!pick) return null
@@ -2410,12 +2423,11 @@ export class Host {
       if (!fight) return null
       return parseStats(pick, `${fight.named || fight.label}, ${stamp(fight.start)}`, this.joinedDetail(fight.parts, fight.label, true))
     }
-    const { a, b } = this.comparePick
     // A pick that is older than the short list still needs a row in the menu.
     for (const pick of [a, b]) {
       if (!pick || options.some((row) => row.id === pick)) continue
       const fight = listed.find((row) => `fight:${row.key}` === pick)
-      if (fight) options.push({ id: pick, label: `${fight.named || fight.label}, ${stamp(fight.start)}`, group: "fight", arrows: fight.arrows })
+      if (fight) options.push({ id: pick, label: `${fight.named || fight.label}, ${stamp(fight.start)}`, group: "fight", ...arrows(fight.arrows) })
     }
     const sideA = side(a)
     const sideB = side(b)

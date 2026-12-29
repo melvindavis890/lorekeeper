@@ -3,7 +3,9 @@ import { bowRows } from "../shared/compare"
 import type { Detail } from "../shared/fold"
 import { formatNumber } from "../shared/text"
 import type { Command, Snapshot } from "../shared/view"
-import { compareTable, comparePicker, coverageNote } from "./compareView"
+import { compareTable, comparePicker, coverageNote, type Pair } from "./compareView"
+
+const PAIR: Pair = { id: "bows", command: "set-bows", names: { a: "", b: "" }, namesFor: "" }
 
 /** Kept here, since a live fight redraws the page. */
 let moreOpen = false
@@ -11,18 +13,17 @@ let moreOpen = false
 const percent = (n: number) => `${(n * 100).toFixed(1)}%`
 const one = (n: number) => (n >= 1000 ? formatNumber(Math.round(n)) : n.toFixed(1))
 
-/** Combat > Bows. The two sides are the ones picked under Combat > Compare. */
+/** Combat > Bows. Its picks and labels are its own, apart from Combat > Compare. */
 export function bowView(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): HTMLElement {
   const wrap = el("div", "stack compare")
-  const options = s.compare.options.filter((row) => row.arrows)
-  const { sideA, sideB } = s.compare
+  const { options, sideA, sideB } = s.bows
   if (!options.length && !sideA?.bow && !sideB?.bow) {
     const card = el("section", "card")
     card.append(el("p", "kicker", "Bows"), el("h2", "", "Two bows side by side"), el("p", "muted", "No arrows in this log yet. Shoot a target dummy with each bow, about a minute or more each, and leave 15 seconds between them so each gets its own fight."))
     wrap.append(card)
     return wrap
   }
-  wrap.append(comparePicker(s, send, redraw, "Bows", "Two bows side by side", options.map((row) => ({ ...row, label: `${row.label}, ${formatNumber(row.arrows || 0)} arrows` }))))
+  wrap.append(comparePicker(PAIR, { ...s.bows, options: options.map((row) => ({ ...row, label: `${row.label}, ${formatNumber(row.arrows || 0)} ${row.arrows === 1 ? "arrow" : "arrows"}` })) }, s.logPath || "", send, redraw, "Bows", "Two bows side by side"))
   if (!sideA || !sideB) {
     wrap.append(el("p", "muted", "Pick a parse for each bow. Name each side after the bow, since the log never says which one you had equipped."))
     return wrap
@@ -32,9 +33,9 @@ export function bowView(s: Snapshot, send: (cmd: Command) => void, redraw: () =>
     if (gap) wrap.append(el("p", "faint", gap))
   }
   const rows = bowRows(sideA.bow, sideB.bow)
-  wrap.append(compareTable("Bow", rows.filter((row) => row.section === "bow")))
+  wrap.append(compareTable(PAIR, "Bow", rows.filter((row) => row.section === "bow")))
   const procs = rows.filter((row) => row.section === "bowProcs")
-  if (procs.length) wrap.append(compareTable("Bow procs", procs))
+  if (procs.length) wrap.append(compareTable(PAIR, "Bow procs", procs))
   wrap.append(notes([sideA.bow, sideB.bow]))
   wrap.append(el("p", "faint", "Use the same arrows, buffs, and stance for both. Changes read as side B against side A."))
   return wrap
@@ -60,7 +61,7 @@ export function bowCard(detail: Detail): HTMLElement | null {
   stat("Arrows missed", bow.misses ? `${formatNumber(bow.misses)} (${percent(1 - (bow.hitRate ?? 1))})` : "None logged")
   stat("Crits", bow.crits ? `${formatNumber(bow.crits)} (${percent(bow.crits / Math.max(1, bow.hits))})` : "0")
   stat("Doubled arrows", `${formatNumber(bow.doubled)} of ${formatNumber(bow.hits)} (${percent(bow.doubledShare)})`)
-  stat("Arrows in one second", `${formatNumber(bow.pairs)} × two, ${formatNumber(bow.triples)} × three or more`)
+  stat("Arrows in one second (estimate)", `${formatNumber(bow.pairs)} × two, ${formatNumber(bow.triples)} × three or more`)
   stat("Bow procs per minute", bow.ppm.toFixed(2))
   card.append(stats)
   if (bow.procs.length) {
@@ -87,6 +88,7 @@ function notes(sides: readonly (BowStats | null)[]): HTMLElement {
   const unclear = bows.reduce((sum, bow) => sum + bow.unclear, 0)
   if (unclear) wrap.append(el("p", "faint", `${formatNumber(unclear)} ${unclear === 1 ? "proc" : "procs"} came in the same second as an arrow and a melee swing, so the log cannot say which weapon fired. They are not counted for the bow.`))
   if (bows.some((bow) => !bow.misses)) wrap.append(el("p", "faint", "No missed arrow in the log does not mean none missed. The game's chat filters can leave misses out."))
+  wrap.append(el("p", "faint", "Arrows in one second are an estimate of double and triple attacks. The log does not tag those for bows, so this only counts arrows that share a second."))
   const more = document.createElement("details")
   more.open = moreOpen
   more.addEventListener("toggle", () => {

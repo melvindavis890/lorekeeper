@@ -6,7 +6,7 @@ export interface CompareOption {
   id: string
   label: string
   group: "whole" | "play" | "fight"
-  /** Arrows that hit in it, so the bow list can leave out the rest. */
+  /** Arrows shot in it, misses included. Only the Bows list has it. */
   arrows?: number
 }
 
@@ -132,8 +132,8 @@ export function bowRows(a: BowStats | null, b: BowStats | null): CompareRow[] {
   add("Hit rate", (bow) => bow.hitRate, percent, 1, false)
   add("Doubled arrows", (bow) => (bow.hits ? bow.doubledShare : null), percent, 0, false)
   add("Crits", (bow) => (bow.hits ? bow.crits / bow.hits : null), percent, 1, false)
-  add("Seconds with two arrows", (bow) => bow.pairs, whole, 0)
-  add("Seconds with three or more", (bow) => bow.triples, whole, 0)
+  add("Seconds with two arrows (estimate)", (bow) => bow.pairs, whole, 0)
+  add("Seconds with three or more (estimate)", (bow) => bow.triples, whole, 0)
   const names = new Set([...(a?.procs ?? []), ...(b?.procs ?? [])].map((proc) => proc.name))
   for (const name of [...names].slice(0, 12)) {
     const proc = (bow: BowStats) => bow.procs.find((row) => row.name === name)

@@ -1,5 +1,5 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
-import { ARROW, BowWatch, addBow, copyBow, emptyBow, takeBow, type BowTally } from "./archery"
+import { ARROW, BowWatch, addBow, copyBow, emptyBow, takeBow, type BowCount, type BowTally } from "./archery"
 import { OldFights, type OldFight } from "./oldFights"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
@@ -163,7 +163,7 @@ export interface FightSummary {
   healing: number
   incoming: number
   kills: number
-  /** Your arrows that hit, while the fight still has its lines. Zero once only totals are kept. */
+  /** Arrows you shot, misses included, while the fight still has its lines. Zero once only totals are kept. */
   arrows: number
 }
 
@@ -356,7 +356,7 @@ class Tally {
   marks: TimelineMark[] = []
   lines: FightLine[] = []
   shield = 0
-  bow: BowTally | null = null
+  bow: BowCount | null = null
 
   touch(t: number) {
     if (!this.start) this.start = t
@@ -1112,7 +1112,7 @@ export class Session {
     return detail
   }
 
-  /** The whole log with some fights taken out of every total. Highest hits stay as they were. */
+  /** The whole log with some fights taken out of every total. Highest hits stay as they were, except for arrows. */
   sessionWithout(ids: readonly number[]): Detail {
     const gone = new Set(ids.map((id) => this.resolveId(id)))
     const cut = this.fights.filter((fight) => gone.has(fight.id))
@@ -2248,7 +2248,7 @@ export class Session {
       healing: this.playerHealing(tally),
       incoming: this.incomingDamage(tally),
       kills: tally.kills,
-      arrows: tally.bow?.hits ?? 0
+      arrows: tally.bow ? tally.bow.hits + tally.bow.misses : 0
     }
   }
 

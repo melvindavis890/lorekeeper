@@ -27,7 +27,7 @@ const frost = (sec: number, target = "a straw man") => at(sec, `You hit ${target
 describe("arrows", () => {
   it("reads two bows on a dummy as two fights", () => {
     const session = play(DUMMY)
-    expect(session.fightSummaries().map((fight) => [fight.label, fight.arrows, fight.duration])).toEqual([["a target dummy", 19, 60_000], ["a target dummy", 13, 60_000]])
+    expect(session.fightSummaries().map((fight) => [fight.label, fight.arrows, fight.duration])).toEqual([["a target dummy", 20, 60_000], ["a target dummy", 13, 60_000]])
     expect(bowOf(session, 1)).toMatchObject({
       hits: 19, misses: 1, damage: 3800, min: 100, max: 300, crits: 1, doubled: 18, doubledDamage: 3700, pairs: 2, triples: 1, unclear: 0,
       average: 200, hitRate: 0.95, perMinute: 20, procFires: 4, ppm: 4,
@@ -54,6 +54,42 @@ describe("arrows", () => {
 
   it("counts yours only, and nothing when you shot nothing", () => {
     expect(play([at(1, "You slash a straw man for 30 points of damage."), at(2, "Torvin shoots a straw man for 90 points of damage.")]).detail(1).bow).toBeNull()
+  })
+
+  const QUOTED = [
+    "You shoot a straw man for 50 points of damage.",
+    "You shoot a straw man for 50 points of damage. (Double Bow Shot)",
+    "You try to shoot a straw man, but miss!",
+    "You hit a straw man for 136 points of cold damage by Frost Dagger.",
+    "A straw man resisted your Frost Dagger!"
+  ]
+  const CHAT = [
+    "Torvin tells you, '#'", "You told Torvin, '#'", "Torvin says, '#'", "You say, '#'", "Torvin tells the group, '#'", "You tell your party, '#'",
+    "Torvin tells the guild, '#'", "You say to your guild, '#'", "Torvin tells the raid, '#'", "Torvin says out of character, '#'", "You say out of character, '#'",
+    "Torvin shouts, '#'", "You shout, '#'", "Torvin auctions, '#'", "You auction, '#'", "Torvin tells General1:1, '#'", "You tell General1:1, '#'", "Torvin tells you, 'look: #'"
+  ]
+  it.each(CHAT)("never counts an arrow quoted in chat: %s", (chat) => {
+    const said = QUOTED.map((body, i) => at(5 + i, chat.replace("#", body)))
+    const quiet = play(said)
+    expect(quiet.detail("session")).toMatchObject({ bow: null, damage: 0 })
+    expect(quiet.fightSummaries()).toEqual([])
+    // Said in the middle of a real fight, they change nothing either.
+    expect(play([arrow(4), ...said, arrow(12)]).detail("session").bow).toEqual(play([arrow(4), arrow(12)]).detail("session").bow)
+  })
+
+  it("never counts a shot by your pet, another player, their pet, or a mob", () => {
+    const others = ["Torvin", "Mira`s warder", "Torvin`s warder", "Gonab", "a gnoll archer"].flatMap((who, i) => [
+      at(5 + i, `${who} shoots a straw man for 90 points of damage. (Double Bow Shot)`),
+      at(5 + i, `${who} tries to shoot a straw man, but misses!`),
+      at(5 + i, `${who} hit a straw man for 136 points of cold damage by Frost Dagger.`)
+    ])
+    const pet = [at(3, "Gonab says, 'Attacking a straw man Master.'")]
+    const atYou = [at(11, "A gnoll archer shoots YOU for 70 points of damage."), at(11, "A gnoll archer tries to shoot YOU, but misses!")]
+    const all = play([...pet, ...others, ...atYou])
+    expect(all.detail("session").bow).toBeNull()
+    expect(all.fightSummaries().every((fight) => fight.arrows === 0)).toBe(true)
+    // Their arrows and procs in your arrow's own second add nothing to yours.
+    expect(play([...pet, arrow(5), ...others, ...atYou, arrow(20)]).detail("session").bow).toEqual(play([arrow(5), arrow(20)]).detail("session").bow)
   })
 
   it("does not join a volley across a kill", () => {
@@ -102,6 +138,16 @@ describe("combined and deleted fights", () => {
     expect(session.detail(1).bow).toMatchObject({ hits: 19 })
   })
 
+  it("finds the smallest and biggest arrow again after a delete", () => {
+    const shot = (sec: number, n: number) => at(sec, `You shoot a straw man for ${n} points of damage.`)
+    const session = play([shot(1, 5), shot(4, 900), shot(4, 60), shot(60, 60), shot(64, 80)])
+    expect(session.detail("session").bow).toMatchObject({ min: 5, max: 900 })
+    expect(session.sessionWithout([1]).bow).toMatchObject({ hits: 2, min: 60, max: 80 })
+    expect(session.sessionWithout([1, 2]).bow).toMatchObject({ hits: 0, min: 0, max: 0 })
+    expect(session.detail("session").bow).toMatchObject({ min: 5, max: 900 })
+    expect(session.detail(1).bow).not.toHaveProperty("sizes")
+  })
+
   it("lists no arrows for a fight that keeps only its totals", () => {
     const session = new Session("Mira", [])
     session.useCompact()
@@ -139,15 +185,23 @@ describe("the host", () => {
   it("offers the fights that have arrows, and compares two", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "chron-bow-"))
     const log = path.join(dir, "eqlog_Mira_testserver.txt")
-    writeFileSync(log, `${DUMMY}${at(300, "You slash a clay man for 30 points of damage.")}\n${at(305, "You slash a clay man for 30 points of damage.")}\n`)
+    writeFileSync(log, `${DUMMY}${at(300, "You slash a clay man for 30 points of damage.")}\n${at(305, "You slash a clay man for 30 points of damage.")}\n${at(400, "You try to shoot a tin man, but miss!")}\n${at(405, "You try to shoot a tin man, but miss!")}\n`)
     const host = new Host({ userData: path.join(dir, "data"), dataDir: path.join(__dirname, "..", "data"), logPath: log, network: false })
     open.push({ host, dir })
     await host.start()
     await host.whenIdle()
     const fights = host.snapshot().compare.options.filter((row) => row.group === "fight")
-    expect(fights.map((row) => row.arrows)).toEqual([0, 13, 19])
-    await host.command({ type: "set-compare", a: fights[2].id, b: fights[1].id })
-    const { sideA, sideB } = host.snapshot().compare
-    expect([sideA?.bow?.procs[0].name, sideB?.bow?.procs[0].name]).toEqual(["Frost Dagger", "Whirlwind"])
+    expect(fights).toHaveLength(3)
+    const bows = host.snapshot().bows.options.filter((row) => row.group === "fight")
+    // Newest first. A fight where every arrow missed is here, though the Meter hides it.
+    expect(bows.map((row) => row.arrows)).toEqual([2, 13, 20])
+    await host.command({ type: "set-bows", a: bows[2].id, b: bows[1].id })
+    const { bows: picked, compare } = host.snapshot()
+    expect([picked.sideA?.bow?.procs[0].name, picked.sideB?.bow?.procs[0].name]).toEqual(["Frost Dagger", "Whirlwind"])
+    expect([compare.a, compare.b]).toEqual([null, null])
+    await host.command({ type: "set-compare", a: "session", b: null })
+    expect(host.snapshot().bows).toMatchObject({ a: bows[2].id, b: bows[1].id })
+    await host.command({ type: "set-bows", a: bows[0].id, b: null })
+    expect(host.snapshot().bows.sideA?.bow).toMatchObject({ hits: 0, misses: 2, hitRate: 0 })
   })
 })
