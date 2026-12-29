@@ -48,3 +48,46 @@ jobs:
       - name: Smoke test (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run smoke -- --no-sandbox
+
+  # Builds what a release ships and starts it on Windows, first as an upgrade over the last release.
+  package:
+    name: Package (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run dist:win
+
+      - name: Install the last release and run it once
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download --repo "${{ github.repository }}" --pattern Lorekeeper-Setup.exe --dir last
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Start-Process -FilePath last\Lorekeeper-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The last release's installer failed with $($setup.ExitCode)" }
+          node scripts/smoke-packaged.mjs "$env:LOCALAPPDATA\Programs\lorekeeper\Lorekeeper.exe" "$env:RUNNER_TEMP\upgrade-user" --old
+          exit $LASTEXITCODE
+
+      - name: Upgrade it with the new installer and run that
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem release\*.exe, release\*.zip | ForEach-Object { "{0} {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+          $setup = Start-Process -FilePath release\Lorekeeper-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The new installer failed with $($setup.ExitCode)" }
+          node scripts/smoke-packaged.mjs "$env:LOCALAPPDATA\Programs\lorekeeper\Lorekeeper.exe" "$env:RUNNER_TEMP\upgrade-user"
+          exit $LASTEXITCODE
+
+      - name: Run the portable exe
+        run: node scripts/smoke-packaged.mjs release/Lorekeeper.exe
