@@ -228,9 +228,14 @@ export class Host {
     return true
   }
 
-  /** The EverQuest Logs folder from Settings. */
-  logFolder(): string {
-    return this.settings.logDir
+  /** The EverQuest Logs folder from Settings, or null when it is not a folder. Opening a file would run it. */
+  logFolder(): string | null {
+    return isFolder(this.settings.logDir) ? this.settings.logDir : null
+  }
+
+  /** A log the character switcher offers. */
+  listsLog(file: string): boolean {
+    return file === this.logPath || listLogFiles(this.settings.logDir).some((log) => log.path === file)
   }
 
   /** Start parsing item notes off the main thread before the first hover. */
@@ -753,6 +758,7 @@ export class Host {
         if (cmd.on) await this.readFile(true)
         break
       case "set-log-dir":
+        if (!isFolder(cmd.dir)) return false
         this.settings.logDir = cmd.dir
         invalidateLogList()
         this.armDirWatch()
@@ -3215,6 +3221,15 @@ function clampWarn(value: unknown, fallback: number): number {
   const n = finiteOrNull(value)
   if (n == null) return fallback
   return Math.min(120, Math.max(5, Math.round(n)))
+}
+
+function isFolder(dir: unknown): dir is string {
+  if (typeof dir !== "string" || !path.isAbsolute(dir)) return false
+  try {
+    return statSync(dir).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 function savedAt(file: string): number {

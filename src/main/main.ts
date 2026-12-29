@@ -9,6 +9,7 @@ import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overla
 import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
+import { readCommand, trustedSender, type IpcSender } from "./ipcGuard"
 import type { Command, CommandAck } from "../shared/view"
 import {
   DEFAULT_OVERLAY_BOUNDS,
@@ -37,6 +38,8 @@ else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lor
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
 
 const ACK: CommandAck = { ok: true }
+const REFUSED: CommandAck = { ok: false }
+const RENDERER_DIR = path.join(__dirname, "../renderer")
 
 let quitting = false
 let tray: Tray | null = null
@@ -121,6 +124,8 @@ app.whenReady().then(async () => {
     const thin = thinOverlaySnapshot(snapshot)
     for (const win of openOverlays) win.webContents.send("snapshot", thin)
   }
+  const trusted = (event: IpcSender) =>
+    trustedSender(event, [main, ...liveOverlays()].filter((win) => !win.isDestroyed()).map((win) => win.webContents), RENDERER_DIR)
   main.on("show", () => send(true))
   main.on("restore", () => send(true))
   main.webContents.on("did-start-loading", () => {
@@ -130,13 +135,15 @@ app.whenReady().then(async () => {
     feed.reset()
     send(true)
   })
-  ipcMain.on("main-drawing", (_event, drawing: unknown) => {
+  ipcMain.on("main-drawing", (event, drawing: unknown) => {
+    if (!trusted(event)) return
     const next = drawing !== false
     if (next === rendererDrawing) return
     rendererDrawing = next
     if (rendererDrawing) send(true)
   })
-  ipcMain.on("detail-need", (_event, need: unknown) => {
+  ipcMain.on("detail-need", (event, need: unknown) => {
+    if (!trusted(event)) return
     const next = readDetailNeed(need)
     if (next === detailNeed) return
     detailNeed = next
@@ -147,11 +154,11 @@ app.whenReady().then(async () => {
   watchOverlay(buffs)
   host.onChange = send
   host.onQuit = () => exitForUpdate()
-  ipcMain.handle("lookup-item", async (_event, name: unknown) => {
-    if (typeof name !== "string" || !name.trim()) return null
+  ipcMain.handle("lookup-item", async (event, name: unknown) => {
+    if (!trusted(event) || typeof name !== "string" || !name.trim()) return null
     return host.lookupItem(name)
   })
-  ipcMain.handle("open-feedback", (_event, url: unknown) => openExternalLink(url, allowedFeedbackUrl, (link) => shell.openExternal(link)))
+  ipcMain.handle("open-feedback", (event, url: unknown) => trusted(event) && openExternalLink(url, allowedFeedbackUrl, (link) => shell.openExternal(link)))
   /** Commands answer with this. The page they lead to arrives on the "snapshot" channel like any other. */
   const runCommand = async (cmd: Command): Promise<CommandAck> => {
     // The window asks for this at startup, and when it notices that it missed a message.
@@ -175,7 +182,9 @@ app.whenReady().then(async () => {
       await openSafe(cmd.url)
       return ACK
     } else if (cmd.type === "open-logs") {
-      await shell.openPath(host.logFolder())
+      const folder = host.logFolder()
+      if (!folder) return REFUSED
+      await shell.openPath(folder)
       return ACK
     } else if (cmd.type === "open-crash-notes") {
       const dir = crashLogDir(app.getPath("userData"))
@@ -192,9 +201,13 @@ app.whenReady().then(async () => {
     send(true)
     return ACK
   }
-  ipcMain.handle("lorekeeper", (_event, cmd: Command) => runCommand(cmd))
-  ipcMain.handle(ALERT_FROM_LINE_CHANNEL, (_event, line: unknown) =>
-    runCommand({ type: "stage-alert", rule: stageLineAlert(typeof line === "string" ? line : "") }))
+  ipcMain.handle("lorekeeper", (event, value: unknown) => {
+    const cmd = trusted(event) ? readCommand(value) : null
+    if (!cmd || (cmd.type === "select-log" && !host.listsLog(cmd.path))) return REFUSED
+    return runCommand(cmd)
+  })
+  ipcMain.handle(ALERT_FROM_LINE_CHANNEL, (event, line: unknown) =>
+    trusted(event) ? runCommand({ type: "stage-alert", rule: stageLineAlert(typeof line === "string" ? line : "") }) : REFUSED)
   void host.start().catch((err) => {
     console.error(err)
   })
@@ -445,7 +458,7 @@ function createMain(): BrowserWindow {
     webPreferences: prefs()
   })
   guardWindow(win)
-  win.loadFile(path.join(__dirname, "../renderer/index.html"))
+  win.loadFile(path.join(RENDERER_DIR, "index.html"))
   return win
 }
 
@@ -485,7 +498,7 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
     host.rememberOverlayBounds(panel, bounds)
   }
   guardWindow(win)
-  win.loadFile(path.join(__dirname, "../renderer/overlay.html"), { query: { panel } })
+  win.loadFile(path.join(RENDERER_DIR, "overlay.html"), { query: { panel } })
   return win
 }
 
@@ -550,7 +563,7 @@ function prefs() {
     preload: path.join(__dirname, "preload.js"),
     contextIsolation: true,
     nodeIntegration: false,
-    sandbox: false,
+    sandbox: true,
     backgroundThrottling: true,
     spellcheck: false
   }

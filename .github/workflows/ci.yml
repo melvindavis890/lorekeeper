@@ -38,3 +38,13 @@ jobs:
       - run: npm run build
 
       - run: npm test
+
+      # Opens the real windows, so a broken preload, sandbox, or content policy cannot pass.
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: npm run smoke
+
+      # Ubuntu runners block the user namespaces Chromium's own sandbox needs.
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke -- --no-sandbox
