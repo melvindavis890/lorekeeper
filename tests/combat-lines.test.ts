@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { Session } from "../src/shared/fold"
+import { FarmMeter } from "../src/shared/farm"
 import { parseLine, parseLog } from "../src/shared/parse"
+import { ProgressionBook } from "../src/shared/progression"
 
 const stamp = (body: string, clock: string) => `[Sat Jan 02 ${clock} 2027] ${body}`
 function play(lines: string[]) {
@@ -58,5 +60,22 @@ describe("combat lines that were dropped or misread", () => {
     expect(session.zone).toMatchObject({ base: "The Ruins of Sebilis", tier: 4, difficulty: "Refined" })
     const other = play([stamp("You have entered Karnor's Castle 4 (Refined).", "12:00:00"), stamp(who, "12:00:10")])
     expect(other.zone).toMatchObject({ base: "The Ruins of Sebilis", tier: null })
+  })
+
+  it("keeps it for the farm meter and progression too", () => {
+    const lines = parseLog([
+      stamp("You have entered The Ruins of Sebilis 4 (Refined).", "12:00:00"),
+      stamp("[49 WAR/BRD/BER] Tessa (Ogre) <Some Guild> ZONE: The Ruins of Sebilis 12345 (sebilis)", "12:00:10")
+    ].join("\n"))
+    const farm = new FarmMeter()
+    const book = new ProgressionBook("Tessa")
+    const zones: string[][] = []
+    for (const ev of lines) {
+      farm.note(ev, { kill: false, self: true })
+      book.note(ev)
+      zones.push([(farm as unknown as { zone: string }).zone, (book as unknown as { zone: string }).zone])
+    }
+    expect(zones[0][0]).toContain("Refined")
+    expect(zones[1]).toEqual(zones[0])
   })
 })
