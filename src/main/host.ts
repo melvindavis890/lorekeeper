@@ -102,6 +102,7 @@ import {
   type OverlayPanel,
   type OverlayRect
 } from "../shared/overlayBounds"
+import { migrateStamps, STAMP_CLOCK } from "../shared/stampClock"
 import { downloadVerified, downloadVerifiedFile, installedExePath, scheduleOldExeCleanup, stageAndSwap, stageInstaller, updateTarget } from "./updater"
 
 const MAX_READ = 40 * 1024 * 1024
@@ -164,6 +165,8 @@ interface Persisted {
   starterSet: number
   hidePetTells: boolean
   hiddenTellSenders: string[]
+  /** How the saved log times were worked out. Missing means they still need migrateStamps. */
+  stampClock: number
 }
 
 /** Bump when starter alerts are added, so saved settings get the new ones once. */
@@ -3210,6 +3213,14 @@ function clampWarn(value: unknown, fallback: number): number {
   return Math.min(120, Math.max(5, Math.round(n)))
 }
 
+function savedAt(file: string): number {
+  try {
+    return statSync(file).mtimeMs
+  } catch {
+    return Date.now()
+  }
+}
+
 function loadSettings(file: string): { settings: Persisted; notice: string | null; locked: boolean } {
   const base: Persisted = {
     theme: "dark",
@@ -3259,9 +3270,11 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     overlayOpacity: DEFAULT_OVERLAY_OPACITY,
     starterSet: STARTER_SET,
     hidePetTells: true,
-    hiddenTellSenders: []
+    hiddenTellSenders: [],
+    stampClock: STAMP_CLOCK
   }
   const loaded = readSettingsJson(file)
+  migrateStamps(loaded.raw, new Date(savedAt(file)).getTimezoneOffset())
   const raw = loaded.raw as Partial<Persisted>
   const epicDone = raw.epicDone && typeof raw.epicDone === "object" && !Array.isArray(raw.epicDone) ? raw.epicDone : {}
   const settings: Persisted = {
