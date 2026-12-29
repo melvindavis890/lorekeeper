@@ -1336,7 +1336,9 @@ export class Host {
     this.reads.bump()
     this.clearDerived()
     const parsed = next ? parseLogName(path.basename(next)) : null
+    const before = this.boundKey
     this.swapCharacter(parsed)
+    if (this.boundKey !== before) this.clearCharacterAlerts()
     this.character = parsed?.character || "You"
     this.server = parsed?.server || null
     this.itemNote = null
@@ -2868,6 +2870,15 @@ export class Host {
     const file = path.join(this.opts.dataDir, "item_uses.json")
     if (!this.itemClient) this.itemClient = new ItemClient(file)
     return this.itemClient.lookup(name)
+  }
+
+  /** Notices and cooldowns belong to the character they were raised for. */
+  private clearCharacterAlerts() {
+    this.alerts = []
+    this.announced.clear()
+    this.notedKey = ""
+    this.epicNote = null
+    this.alertCooldown.clear()
   }
 
   private swapCharacter(parsed: { character: string; server: string } | null) {

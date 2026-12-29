@@ -53,4 +53,17 @@ describe("switching characters", () => {
     expect(inside().inventoryText).not.toContain("Aaa")
     expect(JSON.stringify(inside().gear)).not.toContain("Aaa")
   })
+
+  it("leaves the last character's notices behind", async () => {
+    inside().alerts.unshift("All items for Shaman step 2 are in hand: Aaa only.")
+    inside().announced.add("Shaman:2")
+    inside().epicNote = "Shaman: Aaa only."
+    await host.command({ type: "select-log", path: log("Aaa") })
+    expect(host.snapshot().alerts.join()).toContain("Aaa only")
+    const next = await host.command({ type: "select-log", path: log("Bbb") })
+    expect(next.alerts.join()).not.toContain("Aaa only")
+    expect(next.epics.note).toBeNull()
+    // The same step coming ready for this character has to be announced again.
+    expect(inside().announced.size).toBe(0)
+  })
 })
