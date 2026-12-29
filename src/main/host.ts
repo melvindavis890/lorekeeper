@@ -2343,7 +2343,7 @@ export class Host {
   private activeCombat(session: Detail, summaries: ReturnType<Session["fightSummaries"]>, hidden: ReturnType<typeof hiddenFights>): Detail {
     const gone = new Set(hidden.map((fight) => fight.id))
     const whole = gone.size ? this.rememberDetail(`without:${[...gone].join(",")}`, () => this.session.sessionWithout([...gone])) : session
-    const duration = summaries.filter((fight) => combatFight(fight) && !gone.has(fight.id)).reduce((sum, fight) => sum + fight.duration, 0)
+    const duration = summaries.filter((fight) => combatFight(fight) && !gone.has(fight.id)).reduce((sum, fight) => sum + fight.duration, this.session.droppedFightMs)
     return { ...whole, dps: duration > 0 ? whole.damage / (duration / 1000) : 0, duration, label: "Active combat" }
   }
 

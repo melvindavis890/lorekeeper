@@ -22,6 +22,8 @@ export interface HistorySlice {
   damage: number
   healing: number
   incoming: number
+  /** Combat time of the oldest fights, whose summaries were dropped at the cap. */
+  droppedMs?: number
   xpPct: number
   kills: number
   coinCopper: number
@@ -367,6 +369,8 @@ const PRUNED_ID = 10_000_000
 const QUIET_MS = 12000
 /** An engaged mob nobody has traded blows with for this long no longer holds the fight open. */
 const TARGET_STALE_MS = 12000
+/** Older fights than this keep only their damage and combat time. */
+const FIGHT_SUMMARY_CAP = 4000
 const PET_LOOKBACK_MS = 5000
 const MAX_RECENT = 40
 /** A new play session starts after this much silence between timestamped log lines. */
@@ -446,6 +450,10 @@ export class Session {
   private rules: Map<string, ProcRule>
   private compact = false
   private prefixFights: FightSummary[] = []
+  /** Combat time of summaries dropped at the cap. Their damage stays in the totals, so the clock must too. */
+  private droppedMs = 0
+  /** Compact passes keep no session actors, so a pet's hits wait here until something claims it. */
+  private unclaimed = new Map<string, number>()
   private extraDamage = 0
   private extraHealing = 0
   private extraIncoming = 0
@@ -523,6 +531,7 @@ export class Session {
       damage: this.extraDamage,
       healing: this.extraHealing,
       incoming: this.extraIncoming,
+      droppedMs: this.droppedMs,
       xpPct: this.session.xpPct,
       kills: this.session.kills,
       coinCopper: this.coinCopper,
@@ -559,6 +568,7 @@ export class Session {
     this.extraDamage += slice.damage
     this.extraHealing += slice.healing
     this.extraIncoming += slice.incoming
+    this.droppedMs += slice.droppedMs ?? 0
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
@@ -993,6 +1003,11 @@ export class Session {
   }
 
   /** The fight that is still open, if the last hit has not gone quiet. */
+  /** Combat time of fights too old to list. Add it to the listed fights before dividing whole-log damage. */
+  get droppedFightMs(): number {
+    return this.droppedMs
+  }
+
   openFightId(): number | null {
     if (!this.fight) return null
     return this.fight.id || null
@@ -1097,6 +1112,8 @@ export class Session {
     mark(this.session)
     mark(this.zoneTally)
     if (this.fight) mark(this.fight)
+    this.extraDamage += this.unclaimed.get(k) ?? 0
+    this.unclaimed.delete(k)
     for (let i = this.recentStart; i < this.recentEvents.length; i++) {
       const row = this.recentEvents[i]
       if (row.t < t - PET_LOOKBACK_MS || row.inFight) continue
@@ -1414,8 +1431,7 @@ export class Session {
 
   private closeFight() {
     if (this.compact && this.fight) {
-      this.prefixFights.push(this.summarize(this.fight, this.prefixFights.length + 1))
-      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
+      this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1))
       const idx = this.fights.lastIndexOf(this.fight)
       if (idx >= 0) this.fights.splice(idx, 1)
     }
@@ -1432,8 +1448,15 @@ export class Session {
       this.fights.shift()
       const summary = this.summarize(old, -(PRUNED_ID + old.id))
       this.prunedMs += summary.duration
-      this.prefixFights.push(summary)
-      if (this.prefixFights.length > 4000) this.prefixFights.splice(0, this.prefixFights.length - 4000)
+      this.keepSummary(summary)
+    }
+  }
+
+  private keepSummary(summary: FightSummary) {
+    this.prefixFights.push(summary)
+    if (this.prefixFights.length <= FIGHT_SUMMARY_CAP) return
+    for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
+      if (combatFight(row)) this.droppedMs += row.duration
     }
   }
 
@@ -1557,6 +1580,10 @@ export class Session {
     if (this.compact && tally === this.session) {
       tally.touch(ev.t)
       if (friendly) this.extraDamage += ev.amount
+      else if (looksLikePlayerName(ev.source)) {
+        const k = keyOf(ev.source)
+        this.unclaimed.set(k, (this.unclaimed.get(k) ?? 0) + ev.amount)
+      }
       return
     }
     tally.touch(ev.t)
