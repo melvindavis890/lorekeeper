@@ -242,4 +242,30 @@ describe("live ticks keep the open tab current", () => {
       }
     }, 20000)
   }
+
+  it("keeps the log on screen when rows went missing, and asks for a full snapshot", async () => {
+    const hit = (sec: number) => `[Sat Jan 02 10:00:${String(sec).padStart(2, "0")} 2027] You slash a rat for ${100 + sec} points of damage.`
+    const host = await start(["[Sat Jan 02 10:00:00 2027] You have entered East Commonlands.", hit(1), hit(2)])
+    show("breakdown")
+    send(host, true)
+    expect(html()).toContain("102")
+    const asked: Command[] = []
+    const api = window.lorekeeper as unknown as { command: (cmd: Command) => Promise<{ ok: boolean }> }
+    const before = api.command
+    api.command = async (cmd) => (asked.push(cmd), { ok: true })
+    try {
+      inner(host).ingestLine(hit(3), false)
+      feed.next(host.snapshot(), host, need) // Never delivered.
+      inner(host).ingestLine(hit(4), false)
+      const shown = html()
+      send(host)
+      expect(html()).toBe(shown)
+      expect(asked).toEqual([{ type: "snapshot" }])
+      feed.reset()
+      send(host, true)
+      expect(html()).not.toBe(shown)
+    } finally {
+      api.command = before
+    }
+  })
 })

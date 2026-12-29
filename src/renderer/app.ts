@@ -252,7 +252,11 @@ api?.onSnapshot((payload) => {
   // Paint keys cover live fields only, so new catalog sections always paint.
   // A selection can hold that paint back. The next live tick must not cancel it.
   if (!isSnapshotWire(payload) || payload.catalog || payload.commanded) paintFull = true
-  if (decoded.lost) void api?.command({ type: "snapshot" })
+  if (decoded.lost) {
+    // Keep what is on screen instead of a log with no rows. The full snapshot asked for here repaints it all.
+    void api?.command({ type: "snapshot" })
+    return
+  }
   if (next.logPath !== tipLog) {
     tipLog = next.logPath || ""
     tipCache.clear()
