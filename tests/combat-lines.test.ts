@@ -51,4 +51,12 @@ describe("combat lines that were dropped or misread", () => {
     expect(session.detail("session").damage).toBe(17)
     expect(session.detail(1).targets.map((target) => target.name)).toEqual(["a rat"])
   })
+
+  it("keeps the instance label when /who names only the zone", () => {
+    const who = "[49 WAR/BRD/BER] Tessa (Ogre) <Some Guild> ZONE: The Ruins of Sebilis 12345 (sebilis)"
+    const session = play([stamp("You have entered The Ruins of Sebilis 4 (Refined).", "12:00:00"), stamp(who, "12:00:10")])
+    expect(session.zone).toMatchObject({ base: "The Ruins of Sebilis", tier: 4, difficulty: "Refined" })
+    const other = play([stamp("You have entered Karnor's Castle 4 (Refined).", "12:00:00"), stamp(who, "12:00:10")])
+    expect(other.zone).toMatchObject({ base: "The Ruins of Sebilis", tier: null })
+  })
 })

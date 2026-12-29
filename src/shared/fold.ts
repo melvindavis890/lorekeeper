@@ -15,7 +15,7 @@ import {
 import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, type ProcSourceType } from "./parse"
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
-import { describeZone, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
+import { keepInstance, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
 export interface HistorySlice {
   fights: FightSummary[]
@@ -841,7 +841,7 @@ export class Session {
         if (ev.race) this.race = ev.race
         this.whoClasses = ev.classes
         const nextZone = preferZone(ev.zone, ev.shortName)
-        if (nextZone) this.zone = nextZone
+        if (nextZone) this.zone = keepInstance(this.zone, nextZone)
         if (ev.level) this.noteLevel(ev.t, ev.level, ev.classes)
       }
       return
