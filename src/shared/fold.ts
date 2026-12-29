@@ -930,8 +930,8 @@ export class Session {
       if (this.isYou(ev.victim) || this.isYouTarget(ev.victim)) {
         this.closeFight()
         this.dropCharms()
-      } else if (this.charmed.has(k)) {
-        this.charmed.delete(k)
+      } else if (this.charmed.has(k) && !this.killedByYourSide(ev.killer, k)) {
+        this.releaseCharm(k)
       }
       if (this.pendingXp && ev.t - this.pendingXp.t <= 4000 && fight) {
         this.pendingXp = null
@@ -1157,8 +1157,23 @@ export class Session {
     return poss
   }
 
+  /**
+   * Summoned pets have one-word names. Anything else that calls you Master is a mob under a charm,
+   * and its name belongs to every other mob like it, so it must never be remembered as your pet.
+   */
+  private isCharmName(name: string): boolean {
+    const k = keyOf(name)
+    if (this.warderRe.test(name) || this.playerPossessive(name)) return false
+    if (!looksLikePlayerName(name) || this.isExactNamedMob(name)) return true
+    return this.mobTargets.has(k) && this.petOwners.get(k) !== "You" && !this.pets.has(k)
+  }
+
   private assignPet(name: string, owner: string | undefined, via: "tell" | "leader", t: number) {
     const k = keyOf(name)
+    if ((via === "tell" || this.isYou(owner || "")) && this.isCharmName(name)) {
+      this.holdCharm(k)
+      return
+    }
     if (via === "tell" || this.toldYours.has(k)) {
       this.toldYours.add(k)
       this.rememberPetOwner(name, "You")
@@ -1203,6 +1218,7 @@ export class Session {
     for (const [name, owner] of this.petOwners) if (owner === "You") names.add(name)
     for (const name of this.pets) names.add(name)
     for (const name of this.toldYours) names.add(name)
+    for (const name of this.charmed) names.add(name)
     return [...names]
   }
 
@@ -1236,7 +1252,7 @@ export class Session {
     return Boolean(named && named.name.toLowerCase() === name.trim().toLowerCase())
   }
 
-  private noteMobTarget(source: string, target: string) {
+  private noteMobTarget(friendly: boolean, target: string) {
     if (!target || this.isYouTarget(target)) return
     const tk = keyOf(target)
     if (this.confirmedPlayers.has(tk) && !this.looksLikeMob(target) && !this.isExactNamedMob(target)) return
@@ -1244,7 +1260,7 @@ export class Session {
       this.mobTargets.add(tk)
       return
     }
-    if (this.isYou(source) || this.isPetName(source)) this.mobTargets.add(tk)
+    if (friendly) this.mobTargets.add(tk)
   }
 
   private markSided(actor: Actor, source: string, target: string) {
@@ -1283,15 +1299,15 @@ export class Session {
   }
 
   /** While charmed, keep that NPC's hits on their own actor so a later break does not keep counting. */
-  private sourceKey(name: string): string {
+  private sourceKey(name: string, friendly = true): string {
     const k = keyOf(name)
-    if (this.charmed.has(k)) return `charm:${k}`
+    if (friendly && this.charmed.has(k)) return `charm:${k}`
     return k
   }
 
-  private classify(source: string, incomingHit: boolean): FightLine["who"] {
+  private classify(source: string, incomingHit: boolean, friendly = this.friendly(source)): FightLine["who"] {
     if (this.isYou(source)) return "you"
-    if (this.isPetName(source)) return "pet"
+    if (friendly) return "pet"
     if (incomingHit) return "incoming"
     return "other"
   }
@@ -1299,7 +1315,7 @@ export class Session {
   private beginCharm(name: string, t: number, raw: string, stamp: string) {
     const k = keyOf(name)
     if (!k || this.isYou(name)) return
-    this.charmed.add(k)
+    this.holdCharm(k)
     this.forgetTarget(name)
     const fight = this.compact ? null : this.ensureFight(t, null, true)
     fight?.touch(t)
@@ -1308,10 +1324,9 @@ export class Session {
 
   private endCharm(name: string | null, t: number, raw: string, stamp: string) {
     if (name) {
-      const k = keyOf(name)
-      this.charmed.delete(k)
+      this.releaseCharm(keyOf(name))
     } else {
-      this.charmed.clear()
+      this.dropCharms()
     }
     const row = { t, name, raw: fullLine({ stamp, raw }) }
     this.charmBreaks.push(row)
@@ -1322,9 +1337,53 @@ export class Session {
 
   /** Zone, login, death, and a long gap end charms. The same names can be enemy targets again. */
   private dropCharms() {
+    if (this.charmed.size) this.petRevision += 1
     this.charmed.clear()
   }
 
+  /**
+   * Hits from here on count for you. Nothing earlier does: the same name was an enemy until now.
+   * The mob also stops being a target, unless another one like it is still being fought.
+   */
+  private holdCharm(k: string) {
+    if (this.charmed.has(k)) return
+    this.charmed.add(k)
+    this.petRevision += 1
+    const target = this.fight?.targets.get(k)
+    if (target) target.last = 0
+  }
+
+  private releaseCharm(k: string) {
+    if (this.charmed.delete(k)) this.petRevision += 1
+  }
+
+  /** A death under your charm's name is another mob like it when your side made the kill. */
+  private killedByYourSide(killer: string, victimKey: string): boolean {
+    const k = keyOf(killer)
+    return k !== victimKey && (this.friendly(killer) || this.knownPlayers.has(k))
+  }
+
+  /** You, your summoned pets, and other players or their pets. A charmed mob does not attack these. */
+  private isAlly(name: string): boolean {
+    const k = keyOf(name)
+    if (this.isYouTarget(name) || this.knownPlayers.has(k)) return true
+    if (this.charmed.has(k)) return false
+    if (this.isPetName(name) || this.playerPossessive(name)) return true
+    return looksLikePlayerName(name) && !this.isExactNamedMob(name) && !this.mobTargets.has(k)
+  }
+
+  /** Your side made this swing. A mob with your charm's name that hits an ally is another one like it. */
+  private friendlySwing(source: string, target: string): boolean {
+    if (this.isYou(source)) return true
+    if (this.charmed.has(keyOf(source))) return !this.isAlly(target)
+    return this.isPetName(source)
+  }
+
+  /** This swing landed on your side. You do not hit your own charm, so that is another mob like it. */
+  private incomingSwing(target: string, friendly: boolean): boolean {
+    if (this.isYouTarget(target)) return true
+    return this.isPetName(target) && !(friendly && this.charmed.has(keyOf(target)))
+  }
 
   private forgetTarget(name: string) {
     const k = keyOf(name)
@@ -1458,9 +1517,9 @@ export class Session {
   private addDamage(ev: Extract<LogEvent, { kind: "damage" }>) {
     this.observeName(ev.source)
     const self = this.isYou(ev.source) && this.isYouTarget(ev.target)
-    const friendly = this.friendly(ev.source)
-    if (!self) this.noteMobTarget(ev.source, ev.target)
-    const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target)
+    if (!self) this.noteMobTarget(friendly, ev.target)
+    const incoming = this.incomingSwing(ev.target, friendly)
     if (self) {
       this.session.touch(ev.t)
       this.noteRecent(ev.t, ev, false)
@@ -1486,7 +1545,7 @@ export class Session {
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
     this.noteRecent(ev.t, stamped, Boolean(fight))
     if (!this.compact) {
-      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly) }
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(stamped.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
       if (fight) this.pushLine(fight, line)
@@ -1501,8 +1560,8 @@ export class Session {
       return
     }
     tally.touch(ev.t)
-    const pet = this.isPetName(ev.source)
-    const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+    const pet = friendly && !this.isYou(ev.source)
+    const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
     this.markSided(actor, ev.source, ev.target)
     actor.damage += ev.amount
     actor.hits++
@@ -1596,14 +1655,14 @@ export class Session {
 
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
     this.observeName(ev.source)
-    const friendly = this.friendly(ev.source)
-    this.noteMobTarget(ev.source, ev.target)
+    const friendly = this.friendlySwing(ev.source, ev.target)
+    this.noteMobTarget(friendly, ev.target)
     let ability = titleAbility(ev.ability)
     if (this.isYou(ev.source)) {
       if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
       else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
     }
-    const incoming = this.isYouTarget(ev.target) || this.isPetName(ev.target)
+    const incoming = this.incomingSwing(ev.target, friendly)
     // Enemy misses do not start a fight. A landed hit or a swing from your side does.
     const fight = this.ensureFight(ev.t, ev.target, friendly)
     this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })
@@ -1613,8 +1672,8 @@ export class Session {
     const apply = (tally: Tally | null) => {
       if (!tally) return
       if (this.compact && tally === this.session) return
-      const pet = this.isPetName(ev.source)
-      const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source))
+      const pet = friendly && !this.isYou(ev.source)
+      const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
       this.markSided(actor, ev.source, ev.target)
       actor.misses++
       const ab = this.ability(actor, ability, "melee")
@@ -1627,7 +1686,7 @@ export class Session {
     if (!this.compact) apply(this.zoneTally)
     apply(fight)
     if (!this.compact) {
-      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly) }
+      const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
       if (fight) this.pushLine(fight, line)

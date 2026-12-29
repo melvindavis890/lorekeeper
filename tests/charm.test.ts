@@ -34,6 +34,8 @@ describe("charm patterns", () => {
     expect(parseLine(stamp("Your charm spell has worn off."))).toMatchObject({ kind: "worn", spell: "charm" })
     expect(charmBreakFromWorn("charm", "a goblin")).toEqual({ name: "a goblin" })
     expect(charmBreakFromWorn("Greater Healing")).toBeNull()
+    expect(charmBreakFromWorn("Solon's Bewitching Bravura", "a goblin")).toEqual({ name: "a goblin" })
+    expect(charmBreakFromWorn("Solon`s Bewitching Bravura", "a goblin")).toEqual({ name: "a goblin" })
   })
 })
 
