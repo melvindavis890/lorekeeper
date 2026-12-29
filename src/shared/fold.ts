@@ -1653,6 +1653,13 @@ export class Session {
     ab.max = Math.max(ab.max, ev.amount)
   }
 
+  /** The open fight, when this mob's swing at your side belongs in it. */
+  private fightFor(source: string, t: number): Tally | null {
+    const fight = this.fight
+    if (!fight || t - fight.end > QUIET_MS || this.allDead(fight, t)) return null
+    return fight.targets.has(keyOf(source)) || fight.incoming.has(keyOf(source)) ? fight : null
+  }
+
   private addMiss(ev: Extract<LogEvent, { kind: "miss" }>) {
     this.observeName(ev.source)
     const friendly = this.friendlySwing(ev.source, ev.target)
@@ -1664,7 +1671,7 @@ export class Session {
     }
     const incoming = this.incomingSwing(ev.target, friendly)
     // Enemy misses do not start a fight. A landed hit or a swing from your side does.
-    const fight = this.ensureFight(ev.t, ev.target, friendly)
+    const fight = incoming && !friendly ? this.fightFor(ev.source, ev.t) : this.ensureFight(ev.t, ev.target, friendly)
     this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })
     this.session.touch(ev.t)
     fight?.touch(ev.t)

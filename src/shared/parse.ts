@@ -127,7 +127,7 @@ export type LogEvent =
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
 const VERBS =
-  "frenzy on|frenzies|slashes|slash|pierces|pierce|crushes|crush|bashes|bash|strikes|strike|cleaves|cleave|smites|smite|backstabs|backstab|bites|bite|claws|claw|gores|gore|slices|slice|punches|punch|mauls|maul|rends|rend|shoots|shoot|smashes|smash|reaves|reave|kicks|kick|hits|hit"
+  "frenzy on|frenzies on|frenzies|slashes|slash|pierces|pierce|crushes|crush|bashes|bash|strikes|strike|cleaves|cleave|smites|smite|backstabs|backstab|bites|bite|claws|claw|gores|gore|slices|slice|punches|punch|mauls|maul|rends|rend|shoots|shoot|smashes|smash|reaves|reave|kicks|kick|hits|hit"
 
 const MELEE = new RegExp(
   `^(.*?) (${VERBS}) (.+?) for (\\d+) points? of damage\\.(?: \\((.+)\\))?$`
@@ -142,9 +142,10 @@ const ENV_HIT = /^You were hit by non-melee for (\d+) damage\.?$/
 const HEAL = /^(.+?) healed (.+?)( over time)? for (\d+)(?: \((\d+)\))? hit points(?: by (.+?))?\.(?: \((.+)\))?$/
 const ABSORB_YOUR = /^(.+?) magical skin absorbs the damage of YOUR ([a-z]+)\.$/i
 const ABSORB = /^(.+?) magical skin absorbs the damage of (.+?)'s ([a-z]+)\.$/i
-const MISS = /^(.+?) tries to ([a-z]+) (.+?), but (.+?) (dodges|parries|ripostes|blocks|misses)!$/
-const MISS_YOU = /^(.+?) tries to ([a-z]+) YOU, but YOU (dodge|parry|riposte|block|miss)!$/
-const MISS_SELF = /^You try to ([a-z]+) (.+?), but (.+)$/
+/** Swings can end in a tag such as `(Flurry)`. A plain miss names nobody: `but misses!` */
+const MISS = /^(.+?) tries to (frenzy on|[a-z]+) (.+?), but (?:.+? (dodges|parries|ripostes|blocks)|(misses)|.+?'s magical skin (absorbs) the blow)!(?: \(.+\))?$/
+const MISS_YOU = /^(.+?) tries to (frenzy on|[a-z]+) YOU, but (?:YOU (dodge|parry|riposte|block|miss)|(misses)|YOUR magical skin (absorbs) the blow)!(?: \(.+\))?$/
+const MISS_SELF = /^You try to (frenzy on|[a-z]+) (.+?), but (.+?)!?(?: \([^()]+\))?$/
 const DEATH_YOU = /^You have slain (.+)!$/
 const DEATH_SELF = /^You have been slain(?: by (.+?))?[.!]*$/i
 const DEATH = /^(.+) has been slain by (.+)!$/
@@ -221,6 +222,13 @@ const TELL_IN_OLD_DQ = /^([^,\n]+?) told you, "(.*)"$/
 const TELL_OUT = /^You told ([^,\n]+?), '(.*)'$/
 const TELL_OUT_DQ = /^You told ([^,\n]+?), "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
+
+/** Source of a damage-over-time tick whose line names the spell but no caster. */
+export const UNKNOWN_CASTER = "unknown caster"
+
+function missVerb(verb: string): string {
+  return verb === "frenzy on" ? "frenzy" : verb
+}
 
 const STRIKE_LANE = new Set(["Tiger Claw", "Eagle Strike", "Dragon Punch", "Tail Rake"])
 const KICK_LANE = new Set(["Kick", "Round Kick", "Flying Kick"])
@@ -384,11 +392,11 @@ export function parseLine(line: string): LogEvent | null {
   if (death) return { ...base, kind: "death", victim: death[1], killer: death[2] }
 
   const missYou = MISS_YOU.exec(body)
-  if (missYou) return { ...base, kind: "miss", source: missYou[1], target: "YOU", ability: missYou[2], how: missYou[3] }
+  if (missYou) return { ...base, kind: "miss", source: missYou[1], target: "YOU", ability: missVerb(missYou[2]), how: missYou[3] || missYou[4] || missYou[5] }
   const missSelf = MISS_SELF.exec(body)
-  if (missSelf) return { ...base, kind: "miss", source: "You", target: missSelf[2], ability: missSelf[1], how: missSelf[3].replace(/!$/, "") }
+  if (missSelf) return { ...base, kind: "miss", source: "You", target: missSelf[2], ability: missVerb(missSelf[1]), how: missSelf[3] }
   const miss = MISS.exec(body)
-  if (miss) return { ...base, kind: "miss", source: miss[1], target: miss[3], ability: miss[2], how: miss[5] }
+  if (miss) return { ...base, kind: "miss", source: miss[1], target: miss[3], ability: missVerb(miss[2]), how: miss[4] || miss[5] || miss[6] }
 
   const spell = SPELL.exec(body)
   if (spell) {
@@ -476,7 +484,8 @@ export function parseLine(line: string): LogEvent | null {
     return {
       ...base,
       kind: "damage",
-      source: "You",
+      // Your own ticks say "from your <spell>". This form names no caster, so nobody gets the credit.
+      source: UNKNOWN_CASTER,
       target: dotBy[1],
       amount: Number(dotBy[2]),
       lane: "dot",
@@ -653,7 +662,7 @@ function prettyVerb(verb: string): string {
     claw: "Claw", claws: "Claw", gore: "Gore", gores: "Gore", slice: "Slice", slices: "Slice",
     punch: "Punch", punches: "Punch", maul: "Maul", mauls: "Maul", rend: "Rend", rends: "Rend",
     shoot: "Shoot", shoots: "Shoot", smash: "Smash", smashes: "Smash",
-    reave: "Reave", reaves: "Reave", "frenzy on": "Frenzy", frenzies: "Frenzy"
+    reave: "Reave", reaves: "Reave", "frenzy on": "Frenzy", "frenzies on": "Frenzy", frenzies: "Frenzy"
   }
   return map[verb] || cap(verb)
 }
