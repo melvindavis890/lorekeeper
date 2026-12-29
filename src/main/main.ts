@@ -166,6 +166,8 @@ app.whenReady().then(async () => {
     if (cmd.type === "pick-log") {
       const picked = await dialog.showOpenDialog(main, {
         title: "Choose an EverQuest Legends log",
+        // Without a path Electron opens Downloads.
+        defaultPath: host.logFolder() ?? undefined,
         properties: ["openFile"],
         filters: [{ name: "Logs", extensions: ["txt"] }]
       })
@@ -174,6 +176,7 @@ app.whenReady().then(async () => {
     } else if (cmd.type === "pick-dir") {
       const picked = await dialog.showOpenDialog(main, {
         title: "Choose the Logs folder",
+        defaultPath: host.logFolder() ?? undefined,
         properties: ["openDirectory"]
       })
       if (!picked.filePaths[0]) return ACK
