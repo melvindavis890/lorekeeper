@@ -639,7 +639,12 @@ export class Session {
   absorbHistory(slice: HistorySlice) {
     this.bumpRevision()
     const base = this.prefixFights.length
-    const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
+    const used = new Set(this.fightSummaries().map((fight) => fight.key))
+    const older = slice.fights.map((fight, i) => {
+      const key = this.freeFightKey(fight.key, fight.start, used)
+      used.add(key)
+      return { ...fight, id: -(base + i + 1), key }
+    })
     this.prefixFights = [...older, ...this.prefixFights]
     if (slice.fightBows) {
       for (const [i, fight] of older.entries()) {
@@ -1131,6 +1136,15 @@ export class Session {
     return this.fight.id || null
   }
 
+  /** Keep a history fight key from colliding with a same-second pull already numbered in the tail. */
+  private freeFightKey(key: string, start: number, used: Set<string>): string {
+    if (!used.has(key)) return key
+    const opener = legacyOpener(key)
+    let seq = 1
+    while (used.has(`${start}|${opener}|${seq}`)) seq++
+    return `${start}|${opener}|${seq}`
+  }
+
   private nextFightSeq(start: number, opener: string): number {
     let n = 0
     for (const fight of this.prefixFights) {
@@ -1190,6 +1204,24 @@ export class Session {
     const have = bowFromSaved(detail.bow, [])
     takeBow(have, bow)
     detail.bow = have.hits || have.misses ? copyBow(have) : null
+  }
+
+  /** Pruned summaries drop arrow sizes, so min/max come back from the fights that remain. */
+  private restoreBowRange(detail: Detail, gone: ReadonlySet<number>) {
+    if (!detail.bow?.hits) return
+    let min = Infinity
+    let max = 0
+    const consider = (bow: BowCount | null | undefined) => {
+      if (!bow?.hits) return
+      min = Math.min(min, bow.min)
+      max = Math.max(max, bow.max)
+    }
+    for (const [id, bow] of this.prefixBow) if (!gone.has(id)) consider(bow)
+    for (const fight of this.fights) if (!gone.has(fight.id)) consider(fight.bow)
+    if (min !== Infinity) {
+      detail.bow.min = min
+      detail.bow.max = max
+    }
   }
 
   private detailFromKept(fight: FightSummary): Detail {
@@ -1253,6 +1285,7 @@ export class Session {
       detail.kills = Math.max(0, detail.kills - fight.kills)
       this.takeSummaryBow(detail, fight)
     }
+    this.restoreBowRange(detail, gone)
     detail.dps = detail.damage / (detail.duration / 1000)
     detail.coverage.fights -= cut.length + older.length
     detail.coverage.detailed -= cut.length

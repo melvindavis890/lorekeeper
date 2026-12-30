@@ -809,8 +809,9 @@ export class SpawnTracker {
   private learn(key: string, mob: string, zone: string, death: LastDeath, t: number, where: ZoneHit) {
     const sec = Math.round((t - death.t) / 1000)
     if (sec < MIN_GAP_SEC || sec > MAX_GAP_SEC) return
-    // A gap across a zone line, a login, or a new instance is travel, not a respawn.
-    if (death.visit !== this.visit) return
+    // In an instance, a zone line, a login, or a new instance ends the gap.
+    // Open-world zoning out and back is still a respawn sample, capped at 2× catalog time.
+    if (zoneIsInstanced(where) && death.visit !== this.visit) return
     const known = this.listedSeconds(zone, mob)
     if (known != null && sec > known * 2) return
     if (this.tracked(zone, mob) !== true) return

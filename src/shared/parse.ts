@@ -224,6 +224,11 @@ const TELL_OUT = /^You told ([^,\n]+?), '(.*)'$/
 const TELL_OUT_DQ = /^You told ([^,\n]+?), "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
 
+/** Chat the parser drops. These lines must not move the play-session clock or epic log hits. */
+export function isChatBody(body: string): boolean {
+  return CHAT.test(body) || /^(?:You (?:say|told|tell|auction|shout)\b|.+?\b(?:says|tells|told|auctions|shouts)\b)/.test(body)
+}
+
 /** Source of a damage-over-time tick whose line names the spell but no caster. */
 export const UNKNOWN_CASTER = "unknown caster"
 

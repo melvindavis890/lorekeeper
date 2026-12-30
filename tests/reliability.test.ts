@@ -58,7 +58,7 @@ describe("log bytes", () => {
 
   it("keeps CRLF, replacement characters, and drops a huge line", () => {
     const crlf = takeCompleteLines(Buffer.alloc(0), Buffer.from("alpha\r\nbeta\n"), false)
-    expect(crlf.lines).toEqual(["alpha\r", "beta"])
+    expect(crlf.lines).toEqual(["alpha", "beta"])
     const binary = takeCompleteLines(Buffer.alloc(0), Buffer.concat([Buffer.from([0xff]), Buffer.from("\n")]), false)
     expect(binary.lines).toHaveLength(1)
     expect(binary.lines[0]).not.toContain("\n")

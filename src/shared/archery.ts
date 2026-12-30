@@ -86,8 +86,14 @@ export function takeBow(from: BowCount, gone: BowCount) {
     else from.sizes.delete(size)
   }
   const left = [...from.sizes.keys()]
-  from.max = left.reduce((most, size) => Math.max(most, size), 0)
-  from.min = left.reduce((least, size) => Math.min(least, size), from.max)
+  const hitsLeft = Math.max(0, from.hits - gone.hits)
+  if (left.length) {
+    from.max = left.reduce((most, size) => Math.max(most, size), 0)
+    from.min = left.reduce((least, size) => Math.min(least, size), from.max)
+  } else if (!hitsLeft) {
+    from.max = 0
+    from.min = 0
+  }
   for (const field of COUNTS) from[field] = Math.max(0, from[field] - gone[field])
   for (const proc of gone.procs) changeProc(from, proc, -1)
 }

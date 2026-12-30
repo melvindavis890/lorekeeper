@@ -1097,7 +1097,7 @@ function abilityCard(detail: Snapshot["meter"]): HTMLElement {
   const head = document.createElement("tr")
   for (const [label, numeric] of [
     ["Ability", false],
-    ["Damage", true],
+    ["Damage / heal", true],
     ["Hits", true],
     ["Miss%", true],
     ["Resist%", true],
@@ -2527,14 +2527,6 @@ function send(cmd: Command) {
     reportRendererError(message)
   })
 }
-
-document.addEventListener("click", (event) => {
-  const link = (event.target as HTMLElement | null)?.closest?.("a")
-  const href = link?.getAttribute("href") || ""
-  if (!/^https:\/\/(eqlwiki\.com|(www\.)?everquestlegends\.com)\//.test(href)) return
-  event.preventDefault()
-  send({ type: "open-external", url: href })
-})
 
 function chartCard(s: Snapshot): HTMLElement {
   const card = el("section", "card stack")

@@ -755,7 +755,7 @@
     {"name":"Bashil Shralok","zones":["Kithicor Forest"],"seconds":null,"named":true},
     {"name":"Basil","zones":["West Karana"],"seconds":null,"named":true},
     {"name":"Basten Ghunret","zones":["Qeynos"],"seconds":null,"named":true},
-    {"name":"Battle Master Ska`tu","zones":["Chardok"],"seconds":1080,"wiki":"18 minute","named":true,"placeholders":["a Reanimated Berserker","a Reanimated Champion"]},
+    {"name":"Battle Master Ska`tu","zones":["Chardok"],"seconds":1080,"wiki":"18 minute","named":true,"placeholders":["a Reanimated Berserker"]},
     {"name":"Battlelord Paluk","zones":["Runnyeye"],"seconds":1800,"wiki":"30min","named":true},
     {"name":"Battlepriest Daragor","zones":["Thurgadin"],"seconds":null,"named":true},
     {"name":"Battlewizard Unak","zones":["RunnyEye Citadel"],"seconds":null,"named":true},

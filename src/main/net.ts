@@ -18,6 +18,14 @@ export function allowedTextUrl(url: string): boolean {
 
 /** Wiki and patch pages are far smaller. A page past this is not one of them. */
 const TEXT_LIMIT = 32 * 1024 * 1024
+/** An installer past this is not a Chronicle build. Stop before the checksum. */
+export const BUFFER_LIMIT = 256 * 1024 * 1024
+let bufferLimit = BUFFER_LIMIT
+
+/** Test hook. Production keeps {@link BUFFER_LIMIT}. */
+export function setDownloadLimitForTest(limit: number | null) {
+  bufferLimit = limit == null ? BUFFER_LIMIT : limit
+}
 
 export interface HttpResult {
   status: number
@@ -61,12 +69,29 @@ function requestUrl(
         return
       }
       const chunks: Buffer[] = []
-      res.on("data", (chunk) => chunks.push(chunk as Buffer))
-      res.on("end", () => resolve({ status: code, body: Buffer.concat(chunks), etag }))
-      res.on("error", reject)
+      let size = 0
+      let settled = false
+      const fail = (err: Error) => {
+        if (settled) return
+        settled = true
+        reject(err)
+      }
+      res.on("data", (chunk) => {
+        size += (chunk as Buffer).length
+        if (size > bufferLimit) {
+          req.destroy(new Error("The download was too large."))
+          fail(new Error("The download was too large."))
+        } else chunks.push(chunk as Buffer)
+      })
+      res.on("end", () => {
+        if (settled) return
+        settled = true
+        resolve({ status: code, body: Buffer.concat(chunks), etag })
+      })
+      res.on("error", fail)
     })
     req.setTimeout(timeoutMs, () => req.destroy(new Error("The request timed out.")))
-    req.on("error", reject)
+    req.on("error", (err) => reject(err))
   })
 }
 

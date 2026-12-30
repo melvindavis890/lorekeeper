@@ -24,6 +24,30 @@ describe("learned respawn gaps", () => {
     mobs: [{ name: "Camp Marshal", zones: ["Crushbone"], seconds: 600, named: true }]
   })
 
+  it("keeps an open-world gap across zoning out and back in", () => {
+    const book = emptySpawnBook()
+    run([
+      "[Sun Dec 20 18:00:00 2026] You have entered Crushbone.",
+      "[Sun Dec 20 18:01:00 2026] You have slain Camp Marshal!",
+      "[Sun Dec 20 18:05:00 2026] You have entered Greater Faydark.",
+      "[Sun Dec 20 18:06:00 2026] You have entered Crushbone.",
+      "[Sun Dec 20 18:10:47 2026] Camp Marshal hits YOU for 40 points of damage."
+    ].join("\n"), book, catalog)
+    expect(book.gaps[spawnKey("Crushbone", "Camp Marshal")]?.gaps.map((gap) => gap.sec)).toEqual([587])
+  })
+
+  it("still drops an open-world gap past twice the catalog time", () => {
+    const book = emptySpawnBook()
+    run([
+      "[Sun Dec 20 18:00:00 2026] You have entered Crushbone.",
+      "[Sun Dec 20 18:01:00 2026] You have slain Camp Marshal!",
+      "[Sun Dec 20 18:05:00 2026] You have entered Greater Faydark.",
+      "[Sun Dec 20 18:06:00 2026] You have entered Crushbone.",
+      "[Sun Dec 20 18:22:00 2026] Camp Marshal hits YOU for 40 points of damage."
+    ].join("\n"), book, catalog)
+    expect(book.gaps).toEqual({})
+  })
+
   it("ignores a long cross-instance gap", () => {
     const book = emptySpawnBook()
     run([

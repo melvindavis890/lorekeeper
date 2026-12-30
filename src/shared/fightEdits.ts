@@ -53,6 +53,15 @@ export function migrateFightKeys(edits: FightEdits, fights: readonly FightSummar
   return readFightEdits({ ...edits, hidden, merged, old: edits.old })
 }
 
+/** Point a Compare or Bows pick at today's unique fight key. A colliding old key takes the first fight that shared it. */
+export function migrateFightPick(pick: string | null, fights: readonly { key: string }[]): string | null {
+  if (!pick || !pick.startsWith("fight:")) return pick
+  const key = pick.slice("fight:".length)
+  if (fights.some((fight) => fight.key === key)) return pick
+  const hit = fights.find((fight) => legacyFightKey(fight.key) === key || legacyFightKey(fight.key) === legacyFightKey(key))
+  return hit ? `fight:${hit.key}` : pick
+}
+
 export function readFightEdits(value: unknown): FightEdits {
   const raw = value && typeof value === "object" ? value as Partial<FightEdits> : {}
   const keys = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter((key): key is string => typeof key === "string" && KEY.test(key)))] : []
