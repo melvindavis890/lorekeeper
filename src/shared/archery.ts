@@ -58,6 +58,19 @@ export function copyBow({ sizes: _sizes, ...bow }: BowCount): BowTally {
   return { ...bow, procs: bow.procs.map((proc) => ({ ...proc })).sort((a, b) => b.damage - a.damage || b.fires - a.fires) }
 }
 
+/** A tally that can still be added or taken away, sizes included. */
+export function cloneBow(bow: BowCount): BowCount {
+  return { ...copyBow(bow), sizes: new Map(bow.sizes) }
+}
+
+export function bowSizes(bow: BowCount): [number, number][] {
+  return [...bow.sizes.entries()]
+}
+
+export function bowFromSaved(bow: BowTally, sizes: readonly (readonly [number, number])[] = []): BowCount {
+  return { ...bow, procs: bow.procs.map((proc) => ({ ...proc })), sizes: new Map(sizes) }
+}
+
 export function addBow(into: BowCount, add: BowCount) {
   if (add.hits) into.min = into.hits ? Math.min(into.min, add.min) : add.min
   into.max = Math.max(into.max, add.max)
@@ -73,8 +86,14 @@ export function takeBow(from: BowCount, gone: BowCount) {
     else from.sizes.delete(size)
   }
   const left = [...from.sizes.keys()]
-  from.max = left.reduce((most, size) => Math.max(most, size), 0)
-  from.min = left.reduce((least, size) => Math.min(least, size), from.max)
+  const hitsLeft = Math.max(0, from.hits - gone.hits)
+  if (left.length) {
+    from.max = left.reduce((most, size) => Math.max(most, size), 0)
+    from.min = left.reduce((least, size) => Math.min(least, size), from.max)
+  } else if (!hitsLeft) {
+    from.max = 0
+    from.min = 0
+  }
   for (const field of COUNTS) from[field] = Math.max(0, from[field] - gone[field])
   for (const proc of gone.procs) changeProc(from, proc, -1)
 }

@@ -135,7 +135,7 @@ describe("timers", () => {
     // Seen 8:25 and 8:28 after it died. The wiki says 9 minutes.
     expect(tracker.time("Crushbone", "Ambassador Dvinn")).toMatchObject({ seconds: 505, source: "log", seen: 2 })
     const once = run(CAMP.split(/\r?\n/).slice(0, 7).join("\n"))
-    expect(once.time("Crushbone", "Ambassador Dvinn")).toMatchObject({ seconds: 540, source: "wiki", seen: 1 })
+    expect(once.time("Crushbone", "Ambassador Dvinn")).toMatchObject({ seconds: 505, source: "log", seen: 1, estimate: true })
   })
 
   it("reads a log twice without counting a respawn twice", () => {

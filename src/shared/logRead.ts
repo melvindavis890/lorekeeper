@@ -35,7 +35,10 @@ export function takeCompleteLines(pending: Buffer, chunk: Buffer, skipping: bool
   for (let i = 0; i < buf.length; i++) {
     if (buf[i] !== 10) continue
     const len = i - start
-    if (!skip && len <= MAX_LOG_LINE) lines.push(buf.toString("utf8", start, i))
+    if (!skip && len <= MAX_LOG_LINE) {
+      const end = i > start && buf[i - 1] === 13 ? i - 1 : i
+      lines.push(buf.toString("utf8", start, end))
+    }
     skip = false
     start = i + 1
   }

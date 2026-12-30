@@ -23,6 +23,8 @@ export interface RespawnMob {
   /** Wording on the wiki page. */
   wiki: string
   placeholders: string[]
+  /** Log-measured or otherwise not a wiki clock. The timer shows with ~. */
+  estimate: boolean
 }
 
 export interface RespawnCatalog {
@@ -42,6 +44,8 @@ export interface SpawnTime {
   source: SpawnSource
   /** Respawns measured in your own logs. */
   seen: number
+  /** A single clean gap shorter than the catalog, shown as an upper bound. */
+  estimate?: boolean
 }
 
 export interface SpawnTimer {
@@ -61,6 +65,7 @@ export interface SpawnTimerView extends SpawnTimer {
   source: SpawnSource
   seen: number
   wiki: string
+  estimate?: boolean
   /** Seconds until it can be up. Zero or less once it can. Null with no known time. */
   remaining: number | null
   /** Seconds until the end of the window, for a time with variance. */
@@ -252,7 +257,8 @@ export function respawnCatalog(json: unknown): RespawnCatalog {
       never: row.never === true,
       named: row.named === true,
       wiki: String(row.wiki || ""),
-      placeholders: Array.isArray(row.placeholders) ? row.placeholders : []
+      placeholders: Array.isArray(row.placeholders) ? row.placeholders : [],
+      estimate: row.estimate === true
     }
     put(out.mobs, mobKey(mob.name), mob)
     for (const name of mob.placeholders) put(out.holders, mobKey(name), mob)
@@ -489,6 +495,7 @@ export class SpawnTracker {
     if (ctx.character) this.character = ctx.character
     if (ev.t > this.lastT) this.lastT = ev.t
     this.expireCrawl(ev.t)
+    if (ev.kind === "login") this.visit++
     if (ev.kind === "zone") {
       this.visit++
       this.applyZone(ctx.zone)
@@ -802,8 +809,11 @@ export class SpawnTracker {
   private learn(key: string, mob: string, zone: string, death: LastDeath, t: number, where: ZoneHit) {
     const sec = Math.round((t - death.t) / 1000)
     if (sec < MIN_GAP_SEC || sec > MAX_GAP_SEC) return
-    // A new instance has every mob up, so a gap across a zone line says nothing there.
-    if ((where.scope || where.difficulty || where.tier) && death.visit !== this.visit) return
+    // In an instance, a zone line, a login, or a new instance ends the gap.
+    // Open-world zoning out and back is still a respawn sample, capped at 2× catalog time.
+    if (zoneIsInstanced(where) && death.visit !== this.visit) return
+    const known = this.listedSeconds(zone, mob)
+    if (known != null && sec > known * 2) return
     if (this.tracked(zone, mob) !== true) return
     const row = this.book.gaps[key] ?? { mob, zone, gaps: [] }
     if (row.gaps.some((gap) => gap.t === death.t)) return
@@ -850,6 +860,16 @@ export class SpawnTracker {
     return best ? this.catalog.zones.get(best) ?? null : null
   }
 
+  /** Catalog, placeholder, or zone time, without anything learned from the log. */
+  private listedSeconds(zone: string, mob: string): number | null {
+    const row = this.row(zone, mob)
+    if (row?.seconds) return row.seconds
+    const named = this.holderFor(zone, mob).map((name) => this.row(zone, name)).find((found) => found?.seconds)
+    if (named?.seconds) return named.seconds
+    if (!knownRaidName(mob)) return this.zoneTime(zone)?.seconds ?? null
+    return null
+  }
+
   time(zone: string, mob: string): SpawnTime & { wiki: string } {
     const key = spawnKey(zone, mob)
     const row = this.row(zone, mob)
@@ -861,6 +881,7 @@ export class SpawnTracker {
     let variance = row?.variance ?? 0
     let source: SpawnSource = "wiki"
     let wiki = row?.wiki || ""
+    let estimate = row?.estimate === true
     if (seconds == null) {
       // A placeholder shares the spawn point of the mob it holds.
       const named = this.holderFor(zone, mob).map((name) => this.row(zone, name)).find((found) => found?.seconds)
@@ -868,6 +889,7 @@ export class SpawnTracker {
         seconds = named.seconds
         variance = named.variance
         wiki = named.wiki
+        estimate = named.estimate
       }
     }
     // A raid boss is never on the zone's trash timer.
@@ -880,18 +902,23 @@ export class SpawnTracker {
         wiki = fallback.wiki
       }
     }
-    const learned = learnedSeconds(gaps, this.unique(zone, mob))
+    const ceiling = seconds != null ? seconds * 2 : MAX_GAP_SEC
+    const clean = gaps.filter((gap) => gap.sec <= ceiling)
+    const learned = learnedSeconds(clean, this.unique(zone, mob))
     if (learned) {
-      const mine = { seconds: learned.seconds, variance: 0, source: "log" as const, seen, wiki }
+      const mine = { seconds: learned.seconds, variance: 0, source: "log" as const, seen, wiki, estimate: learned.bound }
       if (seconds == null) return mine
       if (!learned.bound) {
         const faster = learned.seconds < (seconds - variance) * 0.95
         // With placeholders in the way, long gaps are several respawns.
-        const slower = !row?.placeholders.length && learned.count >= 3 && learned.seconds > (seconds + variance) * 1.1 && steady(gaps)
+        const slower = !row?.placeholders.length && learned.count >= 3 && learned.seconds > (seconds + variance) * 1.1 && steady(clean)
         if (faster || slower) return mine
+      } else if (learned.seconds < seconds) {
+        // One clean gap shorter than the catalog is an upper bound, never a longer timer.
+        return mine
       }
     }
-    return { seconds, variance, source: seconds == null ? "none" : source, seen, wiki }
+    return { seconds, variance, source: seconds == null ? "none" : source, seen, wiki, estimate }
   }
 
   private dueAt(timer: SpawnTimer): number {
@@ -992,7 +1019,7 @@ export class SpawnTracker {
       const latest = late == null ? null : Math.ceil((late - now) / 1000)
       const state = remaining == null || latest == null ? "unknown" : remaining > this.book.warnSec ? "waiting" : remaining > 0 ? "soon" : latest > 0 ? "window" : "due"
       const paused = muted && timer.place === this.crawl.place
-      return { ...timer, here: this.isHere(timer), seconds: time.seconds, variance: time.variance, source: time.source, seen: time.seen, wiki: time.wiki, remaining, latest, state, placeholderFor: this.holderFor(timer.zone, timer.mob), paused }
+      return { ...timer, here: this.isHere(timer), seconds: time.seconds, variance: time.variance, source: time.source, seen: time.seen, wiki: time.wiki, estimate: time.estimate, remaining, latest, state, placeholderFor: this.holderFor(timer.zone, timer.mob), paused }
     }).sort((a, b) => Number(b.here) - Number(a.here) || (a.remaining ?? Infinity) - (b.remaining ?? Infinity) || a.diedAt - b.diedAt)
 
     const zone = this.zone ? spawnZone(this.zone) : ""

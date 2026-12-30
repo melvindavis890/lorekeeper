@@ -181,6 +181,7 @@ const RESIST_YOU = /^You resist (.+?)'s (.+)!$/
 const RESIST_THEM = /^(.+?) resisted your (.+)!$/
 const ACTIVATE = /^You activate (.+)\.$/
 const PET = /^(.+) told you, 'Attacking (.+) Master\.'$/
+const PET_DQ = /^(.+) told you, "Attacking (.+) Master\."$/
 const LEADER = /^(.+) says, 'My leader is (.+)\.'$/
 const GROUP_JOIN = /^([A-Z][a-z]+) has joined the (group|raid)\.$/
 const GROUP_CHAT = /^([A-Z][a-z]+) tells the (group|raid),/
@@ -222,6 +223,11 @@ const TELL_IN_OLD_DQ = /^([^,\n]+?) told you, "(.*)"$/
 const TELL_OUT = /^You told ([^,\n]+?), '(.*)'$/
 const TELL_OUT_DQ = /^You told ([^,\n]+?), "(.*)"$/
 const CHAT = /\b(?:tells |You told |says,|say,|auctions,|shouts,)\b|\btold (?!you, 'Attacking )/
+
+/** Chat the parser drops. These lines must not move the play-session clock or epic log hits. */
+export function isChatBody(body: string): boolean {
+  return CHAT.test(body) || /^(?:You (?:say|told|tell|auction|shout)\b|.+?\b(?:says|tells|told|auctions|shouts)\b)/.test(body)
+}
 
 /** Source of a damage-over-time tick whose line names the spell but no caster. */
 export const UNKNOWN_CASTER = "unknown caster"
@@ -305,7 +311,7 @@ export function parseLine(line: string): LogEvent | null {
   const t = parseTimestamp(stamp)
   const base = { t, stamp, raw: body }
 
-  const pet = PET.exec(body)
+  const pet = PET.exec(body) || PET_DQ.exec(body)
   if (pet) return { ...base, kind: "pet", name: pet[1].trim(), target: pet[2].trim(), via: "tell", owner: "You" }
   const leader = LEADER.exec(body)
   if (leader) return { ...base, kind: "pet", name: leader[1].trim(), via: "leader", owner: leader[2].trim() }
@@ -461,7 +467,7 @@ export function parseLine(line: string): LogEvent | null {
   if (dotFrom) {
     const tag = tagsOf(dotFrom[5])
     let ability = dotFrom[3]
-    let source = dotFrom[4] || "You"
+    let source = dotFrom[4] || UNKNOWN_CASTER
     if (/^your\s+/i.test(ability)) {
       ability = ability.replace(/^your\s+/i, "")
       source = "You"

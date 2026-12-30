@@ -197,7 +197,7 @@ export function overlayPaintKey(snap: {
       chrome,
       snap.buffs.map((buff) => `${buff.name}:${buff.remaining ?? ""}:${buff.warn ? 1 : 0}:${buff.overdue ? 1 : 0}:${buff.timerOnly ? 1 : 0}`).join(","),
       snap.debuffs.map((mob) => `${mob.target}:${mob.timers.map((timer) => `${timer.name}:${timer.remaining}:${timer.warn ? 1 : 0}:${timer.overdue ? 1 : 0}:${timer.count}:${timer.estimated ? 1 : 0}`).join("/")}`).join(","),
-      snap.spawns.timers.map((timer) => `${timer.id}:${timer.mob}:${timer.remaining ?? ""}:${timer.state}:${timer.paused ? 1 : 0}:${timer.here ? 1 : 0}:${timer.source}:${timer.placeholderFor.join("/")}`).join(","),
+      snap.spawns.timers.map((timer) => `${timer.id}:${timer.mob}:${timer.remaining ?? ""}:${timer.state}:${timer.paused ? 1 : 0}:${timer.here ? 1 : 0}:${timer.source}:${timer.estimate ? 1 : 0}:${timer.placeholderFor.join("/")}`).join(","),
       snap.spawns.crawl ? `${snap.spawns.crawl.on ? 1 : 0}:${snap.spawns.crawl.muted ? 1 : 0}:${snap.spawns.crawl.armed ? 1 : 0}` : ""
     ].join("\u0002")
   }

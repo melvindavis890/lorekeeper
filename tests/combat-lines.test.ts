@@ -54,6 +54,16 @@ describe("combat lines that were dropped or misread", () => {
     expect(session.detail(1).targets.map((target) => target.name)).toEqual(["a rat"])
   })
 
+  it("does not credit you for a from-spell tick that names no caster", () => {
+    expect(parseLine(stamp("a rat has taken 40 damage from Flame Lick.", "12:00:00"))).toMatchObject({ kind: "damage", source: "unknown caster", amount: 40 })
+    const session = play([
+      stamp("You slash a rat for 10 points of damage.", "12:00:01"),
+      stamp("a rat has taken 40 damage from Flame Lick.", "12:00:02"),
+      stamp("a rat has taken 7 damage from your Flame Lick.", "12:00:03")
+    ])
+    expect(session.detail("session").damage).toBe(17)
+  })
+
   it("keeps the instance label when /who names only the zone", () => {
     const who = "[49 WAR/BRD/BER] Tessa (Ogre) <Some Guild> ZONE: The Ruins of Sebilis 12345 (sebilis)"
     const session = play([stamp("You have entered The Ruins of Sebilis 4 (Refined).", "12:00:00"), stamp(who, "12:00:10")])

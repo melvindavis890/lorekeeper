@@ -75,7 +75,7 @@ describe("fight edits saved by 1.1.11", () => {
     expect(labels(host)).toEqual(["a rat"])
     host.flushSettings()
     host.close()
-    const moved = [HAG, `${at("12:00:07")}|a cave bat`, `${at("12:00:16")}|a gray wolf`, `${at("12:05:01")}|a bear`]
+    const moved = [`${HAG}|1`, `${at("12:00:07")}|a cave bat|1`, `${at("12:00:16")}|a gray wolf|1`, `${at("12:05:01")}|a bear|1`]
     expect(savedEdits()).toEqual({ hidden: moved, merged: [] })
     const again = await open(LOG, { eol })
     expect(labels(again)).toEqual(["a rat"])

@@ -21,6 +21,16 @@ let openedThreadUnread: Map<string, number> | null = null
 const rowHeights = new Map<number, number>()
 
 /** Test hook: conversation, search, direction, and unread survive redraws, so tests clear them. */
+/** Test hook: measured tell-row heights kept across redraws. */
+export function tellRowHeightCacheSize(): number {
+  return rowHeights.size
+}
+
+/** Test hook: record a measured tell-row height. */
+export function rememberTellRowHeight(id: number, height: number) {
+  rowHeights.set(id, height)
+}
+
 export function resetTellUi() {
   partner = null
   query = ""
@@ -56,6 +66,7 @@ export function noteTellLog(logPath: string | null) {
   if (activeTellLog !== logPath) {
     openedThreadUnread = null
     readLiveKeys = new Set()
+    rowHeights.clear()
     activeTellLog = logPath
   }
 }

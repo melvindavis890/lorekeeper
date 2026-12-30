@@ -1097,7 +1097,7 @@ function abilityCard(detail: Snapshot["meter"]): HTMLElement {
   const head = document.createElement("tr")
   for (const [label, numeric] of [
     ["Ability", false],
-    ["Damage", true],
+    ["Damage / heal", true],
     ["Hits", true],
     ["Miss%", true],
     ["Resist%", true],
@@ -2218,9 +2218,7 @@ function overlayCard(s: Snapshot): HTMLElement {
 }
 
 function overlayOpacityActive(): boolean {
-  if (overlayOpacityEngaged) return true
-  const field = document.getElementById("overlay-opacity")
-  return field instanceof HTMLInputElement && document.activeElement === field
+  return overlayOpacityEngaged
 }
 
 function overlayOpacityField(s: Snapshot): HTMLElement {
@@ -2243,8 +2241,10 @@ function overlayOpacityField(s: Snapshot): HTMLElement {
   const release = () => {
     overlayOpacityEngaged = false
   }
-  input.addEventListener("pointerdown", hold)
-  input.addEventListener("focus", hold)
+  input.addEventListener("pointerdown", (event) => {
+    hold()
+    input.setPointerCapture(event.pointerId)
+  })
   input.addEventListener("pointerup", release)
   input.addEventListener("pointercancel", release)
   input.addEventListener("blur", () => {

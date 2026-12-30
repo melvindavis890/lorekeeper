@@ -1,5 +1,5 @@
 import { activeAaTemplates, classKey, parseAaText, type AaMark, type LevelMark } from "./aa"
-import { ARROW, BowWatch, addBow, copyBow, emptyBow, takeBow, type BowCount, type BowTally } from "./archery"
+import { ARROW, BowWatch, addBow, bowFromSaved, bowSizes, cloneBow, copyBow, emptyBow, takeBow, type BowCount, type BowTally } from "./archery"
 import { OldFights, type OldFight } from "./oldFights"
 import { interpretEvent, linkForProc, procAttribution, type BuffProcIndex } from "./buffprocs"
 import { charmBreakFromWorn, emitCharmBreak } from "./charm"
@@ -19,13 +19,48 @@ import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids
 import { spellBase, spellKey, splitRank } from "./text"
 import { keepInstance, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
 
+/** Session or zone totals kept as numbers, so older history can merge without the raw lines. */
+export interface TallySlice {
+  actors: [string, ActorSnap][]
+  incoming: [string, ActorSnap][]
+  bow: BowTally | null
+  bowSizes: [number, number][]
+  procs: ProcRow[]
+  procDamage: number
+  procFires: number
+  kills: number
+  overheal: number
+  absorbs: number
+  shield: number
+  xpPct: number
+}
+
+export interface ActorSnap {
+  name: string
+  damage: number
+  healing: number
+  hits: number
+  crits: number
+  misses: number
+  pet: boolean
+  sided: boolean
+  charm: boolean
+  abilities: [string, { damage: number; healing: number; hits: number; crits: number; misses: number; max: number; min: number; resists: number; shield: number; lands: number; lane: string; bossLands: number; bossResists: number }][]
+}
+
 export interface HistorySlice {
   fights: FightSummary[]
+  /** Bow counts for those fights, keyed by the summary id in this slice. */
+  fightBows?: Record<string, { bow: BowTally; sizes: [number, number][] }>
   /** The same stretch as 1.1.11 drew it. Only while old edits still need matching. */
   oldFights?: OldFight[]
   damage: number
   healing: number
   incoming: number
+  sessionTally?: TallySlice
+  zoneTally?: TallySlice
+  procDamage?: number
+  procFires?: number
   /** Combat time of the oldest fights, whose summaries were dropped at the cap. */
   droppedMs?: number
   xpPct: number
@@ -163,7 +198,7 @@ export interface FightSummary {
   healing: number
   incoming: number
   kills: number
-  /** Arrows you shot, misses included, while the fight still has its lines. Zero once only totals are kept. */
+  /** Arrows you shot, misses included. Kept on a pruned or history summary so Bows can still list the fight. */
   arrows: number
 }
 
@@ -337,6 +372,8 @@ class Tally {
   id = 0
   zone: ZoneHit | null = null
   opener = ""
+  /** Same-second fights on the same opener. 1 for the first pull of that name in that second. */
+  seq = 1
   procDamage = 0
   procFires = 0
   /** Last tick or hit per ability and target, to tell a new landing from the next tick. */
@@ -359,8 +396,8 @@ class Tally {
   bow: BowCount | null = null
 
   touch(t: number) {
-    if (!this.start) this.start = t
-    this.end = t
+    if (!this.start || t < this.start) this.start = t
+    if (t > this.end) this.end = t
   }
 
   /** A direct hit is always a landing. A tick is one only when the last was too long ago to be the same DoT. */
@@ -480,6 +517,8 @@ export class Session {
   private rules: Map<string, ProcRule>
   private compact = false
   private prefixFights: FightSummary[] = []
+  /** Bow counts for fights whose lines were dropped. */
+  private prefixBow = new Map<number, BowCount>()
   /** Combat time of summaries dropped at the cap. Their damage stays in the totals, so the clock must too. */
   private droppedMs = 0
   /** Compact passes keep no session actors, so a pet's hits wait here until something claims it. */
@@ -559,10 +598,15 @@ export class Session {
     this.closeFight()
     return {
       fights: this.prefixFights.map((fight) => ({ ...fight })),
+      fightBows: Object.fromEntries([...this.prefixBow.entries()].map(([id, bow]) => [String(id), { bow: copyBow(bow), sizes: bowSizes(bow) }])),
       oldFights: this.tracedFights(),
-      damage: this.extraDamage,
-      healing: this.extraHealing,
-      incoming: this.extraIncoming,
+      damage: this.playerDamage(this.session),
+      healing: this.playerHealing(this.session),
+      incoming: this.incomingDamage(this.session),
+      sessionTally: this.exportTally(this.session),
+      zoneTally: this.exportTally(this.zoneTally),
+      procDamage: this.session.procDamage,
+      procFires: this.session.procFires,
       droppedMs: this.droppedMs,
       xpPct: this.session.xpPct,
       kills: this.session.kills,
@@ -595,18 +639,33 @@ export class Session {
   absorbHistory(slice: HistorySlice) {
     this.bumpRevision()
     const base = this.prefixFights.length
-    const older = slice.fights.map((fight, i) => ({ ...fight, id: -(base + i + 1) }))
+    const used = new Set(this.fightSummaries().map((fight) => fight.key))
+    const older = slice.fights.map((fight, i) => {
+      const key = this.freeFightKey(fight.key, fight.start, used)
+      used.add(key)
+      return { ...fight, id: -(base + i + 1), key }
+    })
     this.prefixFights = [...older, ...this.prefixFights]
+    if (slice.fightBows) {
+      for (const [i, fight] of older.entries()) {
+        const saved = slice.fightBows[String(slice.fights[i].id)]
+        if (saved) this.prefixBow.set(fight.id, bowFromSaved(saved.bow, saved.sizes))
+      }
+    }
     if (slice.oldFights) this.olderFights = [...slice.oldFights, ...this.olderFights]
-    this.extraDamage += slice.damage
-    this.extraHealing += slice.healing
-    this.extraIncoming += slice.incoming
+    if (slice.sessionTally) this.absorbTally(this.session, slice.sessionTally)
+    else {
+      this.extraDamage += slice.damage
+      this.extraHealing += slice.healing
+      this.extraIncoming += slice.incoming
+    }
+    if (slice.zoneTally && !this.zoneMarks.length) this.absorbTally(this.zoneTally, slice.zoneTally)
     this.droppedMs += slice.droppedMs ?? 0
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
     this.takeOlderLoot(slice)
-    for (const proc of slice.procs) this.mergeProc(proc)
+    if (!slice.sessionTally) for (const proc of slice.procs) this.mergeProc(proc)
     for (const cast of slice.casts) this.casts.add(cast)
     for (const [key, rank] of slice.buffRanks) {
       if (rank > (this.buffRanks.get(key) ?? 0)) this.buffRanks.set(key, rank)
@@ -870,7 +929,7 @@ export class Session {
       this.closeFight()
       this.dropCharms()
       this.zone = ev.zone
-      if (!this.compact) this.zoneTally = new Tally()
+      this.zoneTally = new Tally()
       this.noteZone(ev.t, ev.zone)
       return
     }
@@ -1077,6 +1136,104 @@ export class Session {
     return this.fight.id || null
   }
 
+  /** Keep a history fight key from colliding with a same-second pull already numbered in the tail. */
+  private freeFightKey(key: string, start: number, used: Set<string>): string {
+    if (!used.has(key)) return key
+    const opener = legacyOpener(key)
+    let seq = 1
+    while (used.has(`${start}|${opener}|${seq}`)) seq++
+    return `${start}|${opener}|${seq}`
+  }
+
+  private nextFightSeq(start: number, opener: string): number {
+    let n = 0
+    for (const fight of this.prefixFights) {
+      if (fight.start === start && legacyOpener(fight.key) === opener) n++
+    }
+    for (const fight of this.fights) {
+      if (fight.start === start && fight.opener === opener) n++
+    }
+    return n + 1
+  }
+
+  private exportTally(tally: Tally): TallySlice {
+    return {
+      actors: [...tally.actors.entries()].map(([key, actor]) => [key, snapActor(actor)]),
+      incoming: [...tally.incoming.entries()].map(([key, actor]) => [key, snapActor(actor)]),
+      bow: tally.bow ? copyBow(tally.bow) : null,
+      bowSizes: tally.bow ? bowSizes(tally.bow) : [],
+      procs: [...tally.procs.values()].map(copyProc),
+      procDamage: tally.procDamage,
+      procFires: tally.procFires,
+      kills: tally.kills,
+      overheal: tally.overheal,
+      absorbs: tally.absorbs,
+      shield: tally.shield,
+      xpPct: tally.xpPct
+    }
+  }
+
+  private absorbTally(tally: Tally, slice: TallySlice) {
+    joinActors(tally.actors, actorsFromSnap(slice.actors))
+    joinActors(tally.incoming, actorsFromSnap(slice.incoming))
+    if (slice.bow) addBow((tally.bow ??= emptyBow()), bowFromSaved(slice.bow, slice.bowSizes))
+    tally.procDamage += slice.procDamage
+    tally.procFires += slice.procFires
+    tally.overheal += slice.overheal
+    tally.absorbs += slice.absorbs
+    tally.shield += slice.shield
+    for (const proc of slice.procs) {
+      const key = procKey(proc.ownerKind, proc.owner, proc.name)
+      const existing = tally.procs.get(key)
+      if (!existing) tally.procs.set(key, copyProc(proc))
+      else addProcRow(existing, proc, true)
+    }
+  }
+
+  private addSummaryBow(detail: Detail, fight: FightSummary) {
+    const bow = this.prefixBow.get(fight.id)
+    if (!bow) return
+    const have = detail.bow ? bowFromSaved(detail.bow, []) : emptyBow()
+    addBow(have, bow)
+    detail.bow = copyBow(have)
+  }
+
+  private takeSummaryBow(detail: Detail, fight: FightSummary) {
+    const bow = this.prefixBow.get(fight.id)
+    if (!detail.bow || !bow) return
+    const have = bowFromSaved(detail.bow, [])
+    takeBow(have, bow)
+    detail.bow = have.hits || have.misses ? copyBow(have) : null
+  }
+
+  /** Pruned summaries drop arrow sizes, so min/max come back from the fights that remain. */
+  private restoreBowRange(detail: Detail, gone: ReadonlySet<number>) {
+    if (!detail.bow?.hits) return
+    let min = Infinity
+    let max = 0
+    const consider = (bow: BowCount | null | undefined) => {
+      if (!bow?.hits) return
+      min = Math.min(min, bow.min)
+      max = Math.max(max, bow.max)
+    }
+    for (const [id, bow] of this.prefixBow) if (!gone.has(id)) consider(bow)
+    for (const fight of this.fights) if (!gone.has(fight.id)) consider(fight.bow)
+    if (min !== Infinity) {
+      detail.bow.min = min
+      detail.bow.max = max
+    }
+  }
+
+  private detailFromKept(fight: FightSummary): Detail {
+    const detail = detailFromSummary(fight)
+    const bow = this.prefixBow.get(fight.id)
+    if (bow) {
+      detail.bow = copyBow(bow)
+      detail.lanes = { ...detail.lanes, archery: bow.damage }
+    }
+    return detail
+  }
+
   /** The id a fight has now. Its lines may have been dropped since the id was handed out. */
   resolveId(id: number): number {
     if (id <= 0 || this.fights.some((fight) => fight.id === id)) return id
@@ -1103,6 +1260,7 @@ export class Session {
       detail.healing += fight.healing
       detail.incoming += fight.incoming
       detail.kills += fight.kills
+      this.addSummaryBow(detail, fight)
     }
     detail.dps = detail.damage / (detail.duration / 1000)
     detail.coverage = { fights: tallies.length + older.length, detailed: tallies.length, duration: detailed }
@@ -1125,7 +1283,9 @@ export class Session {
       detail.healing = Math.max(0, detail.healing - fight.healing)
       detail.incoming = Math.max(0, detail.incoming - fight.incoming)
       detail.kills = Math.max(0, detail.kills - fight.kills)
+      this.takeSummaryBow(detail, fight)
     }
+    this.restoreBowRange(detail, gone)
     detail.dps = detail.damage / (detail.duration / 1000)
     detail.coverage.fights -= cut.length + older.length
     detail.coverage.detailed -= cut.length
@@ -1142,7 +1302,7 @@ export class Session {
     if (id === "session") return this.toDetail(this.session, "session", "Whole log")
     if (id < 0) {
       const older = this.prefixFights.find((fight) => fight.id === id)
-      if (older) return detailFromSummary(older)
+      if (older) return this.detailFromKept(older)
       return this.toDetail(this.session, "session", "Whole log")
     }
     const fight = this.fights.find((row) => row.id === id)
@@ -1537,7 +1697,7 @@ export class Session {
 
   private closeFight() {
     if (this.compact && this.fight) {
-      this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1))
+      this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1), this.fight.bow)
       const idx = this.fights.lastIndexOf(this.fight)
       if (idx >= 0) this.fights.splice(idx, 1)
     }
@@ -1554,14 +1714,20 @@ export class Session {
       this.fights.shift()
       const summary = this.summarize(old, -(PRUNED_ID + old.id))
       this.prunedMs += summary.duration
-      this.keepSummary(summary)
+      this.keepSummary(summary, old.bow)
     }
   }
 
-  private keepSummary(summary: FightSummary) {
-    this.prefixFights.push({ ...summary, arrows: 0 })
+  private keepSummary(summary: FightSummary, bow: BowCount | null = null) {
+    const kept: FightSummary = { ...summary }
+    if (bow) {
+      kept.arrows = bow.hits + bow.misses
+      this.prefixBow.set(kept.id, cloneBow(bow))
+    }
+    this.prefixFights.push(kept)
     if (this.prefixFights.length <= FIGHT_SUMMARY_CAP) return
     for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
+      this.prefixBow.delete(row.id)
       if (combatFight(row)) this.droppedMs += row.duration
     }
   }
@@ -1583,6 +1749,7 @@ export class Session {
       this.fight.id = ++this.fightId
       this.fight.zone = this.zone
       this.fight.opener = target ? keyOf(target) : ""
+      this.fight.seq = this.nextFightSeq(t, this.fight.opener)
       this.fights.push(this.fight)
     }
     return this.fight
@@ -1664,16 +1831,16 @@ export class Session {
     this.noteEngaged(ev, friendly, incoming)
     const fight = this.ensureFight(ev.t, incoming ? null : ev.target, opens, incoming ? ev.source : ev.target)
     this.recordDamage(this.session, stamped, friendly)
-    if (!this.compact) this.recordDamage(this.zoneTally, stamped, friendly)
+    this.recordDamage(this.zoneTally, stamped, friendly)
     if (incoming && !friendly) this.recordIncoming(this.session, stamped)
-    if (incoming && !friendly && !this.compact) this.recordIncoming(this.zoneTally, stamped)
+    if (incoming && !friendly) this.recordIncoming(this.zoneTally, stamped)
     if (fight) {
       this.recordDamage(fight, stamped, friendly)
       if (incoming && !friendly) this.recordIncoming(fight, stamped)
       if (!friendly) this.keepEngaged(fight, { name: ev.source, t: ev.t })
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
-    if (!this.compact && this.isYou(ev.source)) {
+    if (this.isYou(ev.source)) {
       if (ev.lane === "melee") this.noteSwing(ev.t, ev.target, ability, ev, fight)
       else if (ev.lane === "spell") this.noteBowProc(ev.t, ev.target, ev.ability, ev.amount, false, fight)
     }
@@ -1688,15 +1855,6 @@ export class Session {
 
   private recordDamage(tally: Tally | null, ev: Extract<LogEvent, { kind: "damage" }>, friendly: boolean) {
     if (!tally) return
-    if (this.compact && tally === this.session) {
-      tally.touch(ev.t)
-      if (friendly) this.extraDamage += ev.amount
-      else if (looksLikePlayerName(ev.source)) {
-        const k = keyOf(ev.source)
-        this.unclaimed.set(k, (this.unclaimed.get(k) ?? 0) + ev.amount)
-      }
-      return
-    }
     tally.touch(ev.t)
     const pet = friendly && !this.isYou(ev.source)
     const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
@@ -1738,10 +1896,6 @@ export class Session {
   }
 
   private recordIncoming(tally: Tally, ev: Extract<LogEvent, { kind: "damage" }>) {
-    if (this.compact && tally === this.session) {
-      this.extraIncoming += ev.amount
-      return
-    }
     const actor = this.actor(tally.incoming, ev.source, false)
     actor.damage += ev.amount
     actor.hits++
@@ -1757,7 +1911,7 @@ export class Session {
     const open = this.fight && !this.allDead(this.fight, ev.t) && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
     const fight = open && (friendly || this.trackAlongside(ev.source)) ? open : null
     this.recordHeal(this.session, ev, friendly)
-    if (!this.compact) this.recordHeal(this.zoneTally, ev, friendly)
+    this.recordHeal(this.zoneTally, ev, friendly)
     if (fight) this.recordHeal(fight, ev, friendly, false)
     if (friendly && ev.ability !== "Heal") this.considerProcHeal(ev, fight)
     this.noteRecent(ev.t, ev, Boolean(fight))
@@ -1771,12 +1925,6 @@ export class Session {
 
   private recordHeal(tally: Tally | null, ev: Extract<LogEvent, { kind: "heal" }>, _friendly: boolean, touchClock = true) {
     if (!tally) return
-    if (this.compact && tally === this.session) {
-      tally.touch(ev.t)
-      tally.overheal += ev.overheal
-      this.extraHealing += ev.amount
-      return
-    }
     // HoT and regen ticks must not stretch fight duration or DPS.
     if (touchClock) tally.touch(ev.t)
     tally.overheal += ev.overheal
@@ -1814,10 +1962,9 @@ export class Session {
     this.keepEngaged(fight, { name: friendly ? ev.target : ev.source, t: ev.t })
     this.session.touch(ev.t)
     fight?.touch(ev.t)
-    if (!this.compact) this.zoneTally.touch(ev.t)
+    this.zoneTally.touch(ev.t)
     const apply = (tally: Tally | null) => {
       if (!tally) return
-      if (this.compact && tally === this.session) return
       const pet = friendly && !this.isYou(ev.source)
       const actor = this.actor(tally.actors, ev.source, pet, this.sourceKey(ev.source, friendly))
       this.markSided(actor, ev.source, ev.target)
@@ -1829,10 +1976,10 @@ export class Session {
       }
     }
     apply(this.session)
-    if (!this.compact) apply(this.zoneTally)
+    apply(this.zoneTally)
     apply(fight)
+    if (this.isYou(ev.source)) this.noteSwing(ev.t, ev.target, ability, null, fight)
     if (!this.compact) {
-      if (this.isYou(ev.source)) this.noteSwing(ev.t, ev.target, ability, null, fight)
       const line = { t: ev.t, raw: fullLine(ev), who: this.classify(ev.source, incoming && !friendly, friendly) }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
@@ -1845,23 +1992,23 @@ export class Session {
     const fight = yours ? this.ensureFight(ev.t, ev.source, true) : this.fight && ev.t - this.fight.end <= QUIET_MS ? this.fight : null
     this.session.touch(ev.t)
     fight?.touch(ev.t)
-    if (!this.compact) this.zoneTally.touch(ev.t)
+    this.zoneTally.touch(ev.t)
     if (yours) this.considerProcResist(ev, fight)
-    if (yours && !this.compact) this.noteBowProc(ev.t, ev.source, ev.spell, 0, true, fight)
+    if (yours) this.noteBowProc(ev.t, ev.source, ev.spell, 0, true, fight)
     const apply = (tally: Tally | null) => {
-      if (!tally || !yours || this.compact) return
+      if (!tally || !yours) return
       const actor = this.actor(tally.actors, "You", false)
       const ab = this.ability(actor, ev.spell, "spell")
       ab.resists++
       if (knownRaidName(ev.source)) ab.bossResists++
-      if (tally !== this.session) {
+      if (!this.compact && tally !== this.session) {
         this.pushMark(tally, { t: ev.t, lane: ev.spell, pet: false, kind: "resist", amount: 0, raw: fullLine(ev) })
       }
     }
+    apply(this.session)
+    apply(this.zoneTally)
+    apply(fight)
     if (!this.compact) {
-      apply(this.session)
-      apply(this.zoneTally)
-      apply(fight)
       const line = { t: ev.t, raw: fullLine(ev), who: yours ? "you" as const : "incoming" as const }
       this.pushLine(this.session, line)
       this.pushLine(this.zoneTally, line)
@@ -2089,7 +2236,8 @@ export class Session {
     fire: ProcFire
   ) {
     this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
-    if (fight && !this.compact) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    this.addProc(this.zoneTally, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    if (fight) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
   }
 
   private mergeProc(row: ProcRow) {
@@ -2234,7 +2382,7 @@ export class Session {
     const zone = tally.zone ?? this.zone
     return {
       id,
-      key: `${tally.start}|${tally.opener}`,
+      key: `${tally.start}|${tally.opener}|${tally.seq || 1}`,
       label: top?.name || "Combat",
       zone: zone ? zoneLabel(zone) : "Unknown zone",
       kunark: zone?.kunark ?? false,
@@ -2303,7 +2451,7 @@ export class Session {
       ...this.spellAttempts(tally),
       bow: tally.bow ? copyBow(tally.bow) : null,
       coverage: scope === "session"
-        ? { fights: this.fights.length + this.prefixFights.length, detailed: this.fightId, duration: fightMs }
+        ? { fights: this.fights.length + this.prefixFights.length, detailed: this.fights.length, duration: fightMs }
         : { fights: 1, detailed: 1, duration: fightMs }
     }
   }
@@ -2466,6 +2614,35 @@ export class Session {
   }
 }
 
+function legacyOpener(key: string): string {
+  const parts = key.split("|")
+  if (parts.length >= 3 && /^\d+$/.test(parts[parts.length - 1])) return parts.slice(1, -1).join("|")
+  return parts.slice(1).join("|")
+}
+
+function snapActor(actor: Actor): ActorSnap {
+  return {
+    name: actor.name,
+    damage: actor.damage,
+    healing: actor.healing,
+    hits: actor.hits,
+    crits: actor.crits,
+    misses: actor.misses,
+    pet: actor.pet,
+    sided: actor.sided,
+    charm: actor.charm,
+    abilities: [...actor.abilities.entries()].map(([name, row]) => [name, { ...row }])
+  }
+}
+
+function actorsFromSnap(rows: [string, ActorSnap][]): Map<string, Actor> {
+  const out = new Map<string, Actor>()
+  for (const [key, row] of rows) {
+    out.set(key, { ...row, abilities: new Map(row.abilities.map(([name, bucket]) => [name, { ...bucket }])) })
+  }
+  return out
+}
+
 function detailFromSummary(fight: FightSummary): Detail {
   return {
     scope: "fight",
@@ -2586,6 +2763,7 @@ function takeOut(from: Tally, fight: Tally) {
   from.overheal = less(from.overheal, fight.overheal)
   from.absorbs = less(from.absorbs, fight.absorbs)
   from.kills = less(from.kills, fight.kills)
+  from.xpPct = less(from.xpPct, fight.xpPct)
   from.shield = less(from.shield, fight.shield)
   from.procDamage = less(from.procDamage, fight.procDamage)
   from.procFires = less(from.procFires, fight.procFires)

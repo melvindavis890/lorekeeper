@@ -27,7 +27,7 @@ import { defaultSpeech, sanitizeSpeech, type SpeechPrefs } from "../shared/speec
 import { annotateInventory, annotateInventoryAsync, layoutInventory, layoutInventoryAsync, type InventoryLayout } from "../shared/inventoryLayout"
 import { LOADOUT_CREDIT, allBuffs, recipientLoadout, wikiSecondsFor, type SpellFile } from "../shared/loadout"
 import { meleeSummary } from "../shared/melee"
-import { parseLine } from "../shared/parse"
+import { isChatBody, parseLine } from "../shared/parse"
 import { buildEquipIndex, localDay, ProgressionBook, type EquipHint } from "../shared/progression"
 import { DebuffTracker, debuffCatalog, isCrowdControl, type DebuffDuration, type DebuffNotice, type DebuffSpell } from "../shared/debuffs"
 import { FarmMeter } from "../shared/farm"
@@ -38,7 +38,7 @@ import { hiddenTellSenderSet, knownPetSet, normalizeHiddenTellSenders, shouldHid
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
-import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
+import { applyFightEdits, deleteFights, hiddenFights, mergeFights, migrateFightKeys, migrateFightPick, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
@@ -245,7 +245,7 @@ export class Host {
   preloadItems() {
     if (this.itemClient) return
     this.itemClient = new ItemClient(path.join(this.opts.dataDir, "item_uses.json"))
-    void this.itemClient.warmup()
+    void this.itemClient.warmup().catch(() => {})
   }
   private settings: Persisted
   private settingsNotice: string | null = null
@@ -278,6 +278,7 @@ export class Host {
   private progress = 0
   private lastT = 0
   private wallAtLast = 0
+  private monoAtLast = 0
   private fileIsLive = false
   private readError: string | null = null
   private inventoryPath: string | null = null
@@ -979,7 +980,7 @@ export class Host {
       case "set-raid-mark": {
         const tier = Math.round(cmd.tier)
         if (tier < 1 || tier > 4) break
-        const marks = [...(this.settings.raidMarks[cmd.id] || []), { tier, done: cmd.done, at: Date.now() }]
+        const marks = [...(this.settings.raidMarks[cmd.id] || []), { tier, done: cmd.done, at: Date.now() }].slice(-40)
         this.settings.raidMarks = { ...this.settings.raidMarks, [cmd.id]: marks }
         break
       }
@@ -1031,7 +1032,7 @@ export class Host {
         break
       }
       case "dismiss-chase":
-        this.settings.exaltDismissed = [...this.settings.exaltDismissed, chaseKey({ item: cmd.item, kind: cmd.kind as ExaltKind, slot: cmd.slot })]
+        this.settings.exaltDismissed = [...new Set([...this.settings.exaltDismissed, chaseKey({ item: cmd.item, kind: cmd.kind as ExaltKind, slot: cmd.slot })])].slice(-200)
         break
       case "add-chase":
         if (!cmd.item.trim()) break
@@ -1131,7 +1132,13 @@ export class Host {
       }
       case "set-compare":
       case "set-bows":
-        this[cmd.type === "set-bows" ? "bowPick" : "comparePick"] = { a: typeof cmd.a === "string" ? cmd.a : null, b: typeof cmd.b === "string" ? cmd.b : null }
+        {
+          const fights = this.fightSummaries()
+          this[cmd.type === "set-bows" ? "bowPick" : "comparePick"] = {
+            a: migrateFightPick(typeof cmd.a === "string" ? cmd.a : null, fights),
+            b: migrateFightPick(typeof cmd.b === "string" ? cmd.b : null, fights)
+          }
+        }
         persist = false
         break
       default:
@@ -1709,6 +1716,7 @@ export class Host {
       if (st.size <= start && this.pendingLine.length === 0) {
         this.offset = st.size
         this.wallAtLast = Date.now()
+        this.monoAtLast = performance.now()
         done = true
         return
       }
@@ -1769,6 +1777,7 @@ export class Host {
         await fh.close()
       }
       this.wallAtLast = Date.now()
+      this.monoAtLast = performance.now()
       this.settings.observed = this.book.all()
       this.saveSoon()
     } catch (err) {
@@ -1805,7 +1814,8 @@ export class Host {
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
       if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
       this.spawns.reconcileCrawl(this.session.zone)
-      if (done && first) this.moveFightEdits(!willHistory)
+      // History can still hold a same-second twin. Migrating now would save the tail key alone.
+      if (done && first && !willHistory) this.moveFightEdits(true)
       this.finishIdle()
       this.publish()
       if (queued === "reset") void this.readFile(true, false)
@@ -1933,8 +1943,8 @@ export class Host {
     this.historyDeaths?.note(ev, stripStamp(trimmed), t, session.zone ? zoneLabel(session.zone) : "")
     this.historyTells?.note(ev)
     if (!ev) {
-      if (t) session.noteStamp(t)
       const body = stripStamp(trimmed)
+      if (t && !isChatBody(body)) session.noteStamp(t)
       timers.onFadeLine(body, t)
       timers.onLandLine(body, t)
       const stamp = stampText(trimmed)
@@ -1990,9 +2000,10 @@ export class Host {
       if (!ev) {
         const body = stripStamp(trimmed)
         const t = stampTime(trimmed) || this.lastT
+        const chat = isChatBody(body)
         if (t) {
           this.lastT = t
-          this.session.noteStamp(t)
+          if (!chat) this.session.noteStamp(t)
           const stamp = stampText(trimmed)
           if (stamp) this.progressionBook.touch(t, stamp)
         }
@@ -2000,7 +2011,7 @@ export class Host {
         this.timers.onLandLine(body, t)
         const broke = this.debuffs.note(null, body, t)
         this.onBerserkLine(body, t)
-        if (/loot|you have gained|you receive|you give|you gave/i.test(body)) this.pushRecent(trimmed)
+        if (!chat && /^(?:--)?You have looted |^You have gained |^You receive |^You give |^You gave /.test(body)) this.pushRecent(trimmed)
         if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
         if (alert) this.considerAlert(body, null, broke)
         return
@@ -2072,7 +2083,7 @@ export class Host {
   }
 
   private onBerserkLine(body: string, t: number) {
-    if (/is no longer berserk\.$/i.test(body) || /goes into a berserker frenzy/i.test(body)) {
+    if (/^You are no longer berserk\.$/i.test(body) || /^You go(?:es)? into a berserker frenzy/i.test(body)) {
       this.berserk = null
       return
     }
@@ -2200,7 +2211,7 @@ export class Host {
 
   private clock(): number {
     if (!this.lastT) return Date.now()
-    if (this.fileIsLive && Date.now() - this.wallAtLast < 120_000) return this.lastT + (Date.now() - this.wallAtLast)
+    if (this.fileIsLive && performance.now() - this.monoAtLast < 120_000) return this.lastT + (performance.now() - this.monoAtLast)
     return this.lastT
   }
 
@@ -2365,13 +2376,19 @@ export class Host {
 
   /** Point edits saved by an old version at the fights that replaced theirs. Runs once per part of the log. */
   private moveFightEdits(whole: boolean) {
-    if (!this.session.tracingOldFights) return
-    const edits = moveOldEdits(this.settings.fightEdits, this.session.tracedFights(), this.fightSummaries())
+    let edits = this.settings.fightEdits
+    if (this.session.tracingOldFights) {
+      edits = moveOldEdits(edits, this.session.tracedFights(), this.fightSummaries())
+      if (whole) this.session.endOldFights()
+    }
+    const fights = this.fightSummaries()
+    edits = migrateFightKeys(edits, fights)
     if (edits !== this.settings.fightEdits) {
       this.settings.fightEdits = readFightEdits(edits)
       this.saveSoon()
     }
-    if (whole) this.session.endOldFights()
+    this.comparePick = { a: migrateFightPick(this.comparePick.a, fights), b: migrateFightPick(this.comparePick.b, fights) }
+    this.bowPick = { a: migrateFightPick(this.bowPick.a, fights), b: migrateFightPick(this.bowPick.b, fights) }
   }
 
   private fightRows() {
@@ -2405,7 +2422,9 @@ export class Host {
     return { ...state, options: state.options.filter((row) => row.arrows || row.id === state.a || row.id === state.b) }
   }
 
-  private compareState(listed: FightRow[], active: Detail, { a, b }: { a: string | null; b: string | null }, bows = false): CompareState {
+  private compareState(listed: FightRow[], active: Detail, picks: { a: string | null; b: string | null }, bows = false): CompareState {
+    const a = migrateFightPick(picks.a, listed)
+    const b = migrateFightPick(picks.b, listed)
     const recent = (bows ? listed.filter((row) => row.arrows) : listed).slice(-40).reverse()
     const arrows = (n: number) => (bows ? { arrows: n } : {})
     const plays = playSessions(listed, PLAY_GAP_MS).slice(0, 12)
@@ -2455,6 +2474,11 @@ export class Host {
       for (const [rowKey, row] of this.detailCache) {
         if (row.rev !== rev) this.detailCache.delete(rowKey)
       }
+    }
+    while (this.detailCache.size > 16) {
+      const oldest = this.detailCache.keys().next().value
+      if (oldest === undefined) break
+      this.detailCache.delete(oldest)
     }
     return value
   }
