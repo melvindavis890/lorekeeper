@@ -31,6 +31,7 @@ export function migrateStamps(raw: Row, savedOffset: number) {
   for (const owner of [raw, ...Object.values(row(raw.characters)).map(row)]) {
     const edits = row(owner.fightEdits)
     if (Array.isArray(edits.hidden)) edits.hidden = edits.hidden.map(key)
+    if (Array.isArray(edits.old)) edits.old = edits.old.map(key)
     for (const group of list(edits.merged).map(row)) if (Array.isArray(group.keys)) group.keys = group.keys.map(key)
     for (const learned of list(owner.observed).map(row)) if (Array.isArray(learned.ids)) learned.ids = learned.ids.map(sample)
     const spawns = row(owner.spawnTimers)

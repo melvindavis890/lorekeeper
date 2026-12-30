@@ -237,7 +237,8 @@ export function parseFactionLine(line: string, races: RaceUnlock[]): FactionEven
   }
   const capped = body.match(/^Your faction standing with (.+?) could not possibly get any (better|worse)\.?$/i)
   if (capped) return { faction: capped[1].trim(), cap: /better/i.test(capped[2]) ? "max" : "min" }
-  if (!/achievement/i.test(body)) return null
+  if (!/^You\b/i.test(body) || !/achievement/i.test(body)) return null
+  if (/\b(?:says,|say,|auctions,|shouts,|tells |You told )/i.test(body)) return null
   const race = races.find((row) => body.toLowerCase().includes(row.name.toLowerCase()))
   return race ? { raceId: race.id } : null
 }

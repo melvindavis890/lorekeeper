@@ -208,11 +208,10 @@ export function zoneLabel(z: ZoneHit): string {
 }
 
 export function namedMatch(mob: string): NamedMob | null {
-  const n = mob.toLowerCase()
+  const n = mob.trim().toLowerCase().replace(/^(?:a|an|the)\s+/, "")
   let best: NamedMob | null = null
   for (const mobDef of NAMED_MOBS) {
-    const needle = mobDef.name.toLowerCase()
-    if (n === needle || n.includes(needle)) {
+    if (n === mobDef.name.toLowerCase()) {
       if (!best || mobDef.name.length > best.name.length) best = mobDef
     }
   }

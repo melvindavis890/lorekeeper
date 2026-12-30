@@ -486,7 +486,14 @@ export function guidesPreferRefresh(saved: unknown, bundled: EpicGuide[], fallba
   const record = saved as { bundledRevision?: unknown; guides?: unknown }
   if (record.bundledRevision !== epicBundleRevision(bundled)) return fallback
   if (!Array.isArray(record.guides) || record.guides.length === 0) return fallback
-  return record.guides as EpicGuide[]
+  if (!record.guides.every(isEpicGuide)) return fallback
+  return record.guides
+}
+
+function isEpicGuide(value: unknown): value is EpicGuide {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  const guide = value as { class?: unknown; epic_name?: unknown; steps?: unknown }
+  return typeof guide.class === "string" && typeof guide.epic_name === "string" && Array.isArray(guide.steps)
 }
 
 /** A saved refresh replaces the bundle only when it was built from this same bundle. */

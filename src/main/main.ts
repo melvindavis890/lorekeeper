@@ -95,6 +95,7 @@ app.whenReady().then(async () => {
         if (!overlay.isDestroyed()) overlay.hide()
       }
       host.overlays = false
+      void host.run({ type: "overlays", open: false })
       paintTray()
       send()
     })
