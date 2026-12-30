@@ -153,9 +153,9 @@ export function formatKillDate(t: number): string {
   if (!t) return ""
   const date = new Date(t)
   if (Number.isNaN(date.getTime())) return ""
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0")
-  const day = String(date.getUTCDate()).padStart(2, "0")
-  return `${date.getUTCFullYear()}-${month}-${day}`
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 /** Attach each slain line to the last "You have entered" zone at or before it. */

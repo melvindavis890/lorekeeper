@@ -872,6 +872,7 @@ export class Host {
         persist = false
         break
       case "overlays":
+        this.overlays = cmd.open
         break
       case "snapshot":
         persist = false
@@ -2012,7 +2013,7 @@ export class Host {
         const broke = this.debuffs.note(null, body, t)
         this.onBerserkLine(body, t)
         if (!chat && /^(?:--)?You have looted |^You have gained |^You receive |^You give |^You gave /.test(body)) this.pushRecent(trimmed)
-        if (parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
+        if (!chat && parseFactionLine(body, this.raceList) && this.factionLines.length < 50000) this.factionLines.push(body)
         if (alert) this.considerAlert(body, null, broke)
         return
       }

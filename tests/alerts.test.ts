@@ -210,14 +210,14 @@ describe("regex captures", () => {
 
   it("builds a custom rule from a log line with the numbers generalized", () => {
     const rule = createAlertFromLine(stamp("Goblin hits YOU for 42 points of damage."))
-    expect(rule.trigger).toEqual({ type: "regex", pattern: "Goblin hits YOU for ([\\d,]+) points of damage\\." })
+    expect(rule.trigger).toEqual({ type: "regex", pattern: "^Goblin hits YOU for ([\\d,]+) points of damage\\.$" })
     expect(rule.speech).toBe("Log match. {1}")
     const plays = evaluateAlerts([rule], ctx({ body: "Goblin hits YOU for 1500 points of damage." }))
     expect(plays[0].speech).toBe("Log match. 1500")
     const both = createAlertFromLine("for 12 points (3).")
-    expect(both.trigger).toEqual({ type: "regex", pattern: "for ([\\d,]+) points \\(([\\d,]+)\\)\\." })
+    expect(both.trigger).toEqual({ type: "regex", pattern: "^for ([\\d,]+) points \\(([\\d,]+)\\)\\.$" })
     const money = createAlertFromLine("You receive 1,234 platinum.")
-    expect(money.trigger).toEqual({ type: "regex", pattern: "You receive ([\\d,]+) platinum\\." })
+    expect(money.trigger).toEqual({ type: "regex", pattern: "^You receive ([\\d,]+) platinum\\.$" })
     expect(evaluateAlerts([money], ctx({ body: "You receive 1,234 platinum." }))[0].speech).toBe("Log match. 1,234")
     const empty = createAlertFromLine("")
     expect(empty.trigger).toEqual({ type: "regex", pattern: "" })

@@ -340,10 +340,10 @@ export function createAlertFromLine(line: string): AlertRule {
   let groups = 0
   const pattern = !body.trim()
     ? ""
-    : escapeRegExp(body).replace(/\d{1,3}(?:,\d{3})+|\d+/g, () => {
+    : `^${escapeRegExp(body).replace(/\d{1,3}(?:,\d{3})+|\d+/g, () => {
         groups += 1
         return "([\\d,]+)"
-      })
+      })}$`
   const speech = groups > 0 ? "Log match. {1}" : "Log match."
   const short = body.length > 42 ? `${body.slice(0, 42)}…` : body
   return rule({

@@ -44,7 +44,7 @@ describe("log times across a daylight-saving change", () => {
 
   it("migrates every saved log time once", () => {
     const saved = () => ({
-      fightEdits: { hidden: [`${julySavedInWinter}|a rat`, `${january}|a bat`], merged: [{ n: 1, keys: [`${julySavedInWinter}|a wolf`, "junk"] }] },
+      fightEdits: { hidden: [`${julySavedInWinter}|a rat`, `${january}|a bat`], old: [`${julySavedInWinter}|a rat`], merged: [{ n: 1, keys: [`${julySavedInWinter}|a wolf`, "junk"] }] },
       observed: [{ base: "Clarity", rank: null, samples: [60, 70], ids: [`${julySavedInWinter}:${julySavedInWinter + 60_000}:mira`, null] }],
       spawnTimers: {
         timers: [{ id: `${julySavedInWinter}|a rat`, mob: "a rat", place: "p", zone: "z", diedAt: julySavedInWinter }],
@@ -53,7 +53,7 @@ describe("log times across a daylight-saving change", () => {
       }
     })
     const fixed = {
-      fightEdits: { hidden: [`${july}|a rat`, `${january}|a bat`], merged: [{ n: 1, keys: [`${july}|a wolf`, "junk"] }] },
+      fightEdits: { hidden: [`${july}|a rat`, `${january}|a bat`], old: [`${july}|a rat`], merged: [{ n: 1, keys: [`${july}|a wolf`, "junk"] }] },
       observed: [{ base: "Clarity", rank: null, samples: [60, 70], ids: [`${july}:${july + 60_000}:mira`, null] }],
       spawnTimers: {
         timers: [{ id: `${july}|a rat`, mob: "a rat", place: "p", zone: "z", diedAt: july }],
