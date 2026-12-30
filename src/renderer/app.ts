@@ -2218,9 +2218,7 @@ function overlayCard(s: Snapshot): HTMLElement {
 }
 
 function overlayOpacityActive(): boolean {
-  if (overlayOpacityEngaged) return true
-  const field = document.getElementById("overlay-opacity")
-  return field instanceof HTMLInputElement && document.activeElement === field
+  return overlayOpacityEngaged
 }
 
 function overlayOpacityField(s: Snapshot): HTMLElement {
@@ -2243,8 +2241,10 @@ function overlayOpacityField(s: Snapshot): HTMLElement {
   const release = () => {
     overlayOpacityEngaged = false
   }
-  input.addEventListener("pointerdown", hold)
-  input.addEventListener("focus", hold)
+  input.addEventListener("pointerdown", (event) => {
+    hold()
+    input.setPointerCapture(event.pointerId)
+  })
   input.addEventListener("pointerup", release)
   input.addEventListener("pointercancel", release)
   input.addEventListener("blur", () => {
@@ -2527,6 +2527,14 @@ function send(cmd: Command) {
     reportRendererError(message)
   })
 }
+
+document.addEventListener("click", (event) => {
+  const link = (event.target as HTMLElement | null)?.closest?.("a")
+  const href = link?.getAttribute("href") || ""
+  if (!/^https:\/\/(eqlwiki\.com|(www\.)?everquestlegends\.com)\//.test(href)) return
+  event.preventDefault()
+  send({ type: "open-external", url: href })
+})
 
 function chartCard(s: Snapshot): HTMLElement {
   const card = el("section", "card stack")

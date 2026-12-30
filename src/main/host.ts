@@ -38,7 +38,7 @@ import { hiddenTellSenderSet, knownPetSet, normalizeHiddenTellSenders, shouldHid
 import { gearProcs, procRates, type GearProc } from "../shared/procValue"
 import { buildUpgrades, clampTarget, defaultUpgradeState, emptyUpgradeView, saveWornSet, upgradeTable, type UpgradeState, type UpgradeTable, type UpgradeView } from "../shared/upgrades"
 import { SpawnTracker, clampSpawnWarn, emptySpawnBook, readSpawnBook, respawnCatalog, type RespawnCatalog, type SpawnBook, type SpawnNotice } from "../shared/spawns"
-import { applyFightEdits, deleteFights, hiddenFights, mergeFights, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
+import { applyFightEdits, deleteFights, hiddenFights, mergeFights, migrateFightKeys, playSessions, readFightEdits, restoreFights, splitFight, type FightEdits, type FightRow } from "../shared/fightEdits"
 import { parseStats, stamp, type CompareOption, type CompareState, type ParseStats } from "../shared/compare"
 import { procCatalogFromJson, roguePoisonLinks, type ProcCatalog } from "../shared/procdata"
 import { rankIndexFromJson, type RankIndex } from "../shared/ranks"
@@ -245,7 +245,7 @@ export class Host {
   preloadItems() {
     if (this.itemClient) return
     this.itemClient = new ItemClient(path.join(this.opts.dataDir, "item_uses.json"))
-    void this.itemClient.warmup()
+    void this.itemClient.warmup().catch(() => {})
   }
   private settings: Persisted
   private settingsNotice: string | null = null
@@ -979,7 +979,7 @@ export class Host {
       case "set-raid-mark": {
         const tier = Math.round(cmd.tier)
         if (tier < 1 || tier > 4) break
-        const marks = [...(this.settings.raidMarks[cmd.id] || []), { tier, done: cmd.done, at: Date.now() }]
+        const marks = [...(this.settings.raidMarks[cmd.id] || []), { tier, done: cmd.done, at: Date.now() }].slice(-40)
         this.settings.raidMarks = { ...this.settings.raidMarks, [cmd.id]: marks }
         break
       }
@@ -1031,7 +1031,7 @@ export class Host {
         break
       }
       case "dismiss-chase":
-        this.settings.exaltDismissed = [...this.settings.exaltDismissed, chaseKey({ item: cmd.item, kind: cmd.kind as ExaltKind, slot: cmd.slot })]
+        this.settings.exaltDismissed = [...new Set([...this.settings.exaltDismissed, chaseKey({ item: cmd.item, kind: cmd.kind as ExaltKind, slot: cmd.slot })])].slice(-200)
         break
       case "add-chase":
         if (!cmd.item.trim()) break
@@ -2072,7 +2072,7 @@ export class Host {
   }
 
   private onBerserkLine(body: string, t: number) {
-    if (/is no longer berserk\.$/i.test(body) || /goes into a berserker frenzy/i.test(body)) {
+    if (/^You are no longer berserk\.$/i.test(body) || /^You go(?:es)? into a berserker frenzy/i.test(body)) {
       this.berserk = null
       return
     }
@@ -2365,13 +2365,16 @@ export class Host {
 
   /** Point edits saved by an old version at the fights that replaced theirs. Runs once per part of the log. */
   private moveFightEdits(whole: boolean) {
-    if (!this.session.tracingOldFights) return
-    const edits = moveOldEdits(this.settings.fightEdits, this.session.tracedFights(), this.fightSummaries())
+    let edits = this.settings.fightEdits
+    if (this.session.tracingOldFights) {
+      edits = moveOldEdits(edits, this.session.tracedFights(), this.fightSummaries())
+      if (whole) this.session.endOldFights()
+    }
+    edits = migrateFightKeys(edits, this.fightSummaries())
     if (edits !== this.settings.fightEdits) {
       this.settings.fightEdits = readFightEdits(edits)
       this.saveSoon()
     }
-    if (whole) this.session.endOldFights()
   }
 
   private fightRows() {

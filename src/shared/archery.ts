@@ -58,6 +58,19 @@ export function copyBow({ sizes: _sizes, ...bow }: BowCount): BowTally {
   return { ...bow, procs: bow.procs.map((proc) => ({ ...proc })).sort((a, b) => b.damage - a.damage || b.fires - a.fires) }
 }
 
+/** A tally that can still be added or taken away, sizes included. */
+export function cloneBow(bow: BowCount): BowCount {
+  return { ...copyBow(bow), sizes: new Map(bow.sizes) }
+}
+
+export function bowSizes(bow: BowCount): [number, number][] {
+  return [...bow.sizes.entries()]
+}
+
+export function bowFromSaved(bow: BowTally, sizes: readonly (readonly [number, number])[] = []): BowCount {
+  return { ...bow, procs: bow.procs.map((proc) => ({ ...proc })), sizes: new Map(sizes) }
+}
+
 export function addBow(into: BowCount, add: BowCount) {
   if (add.hits) into.min = into.hits ? Math.min(into.min, add.min) : add.min
   into.max = Math.max(into.max, add.max)

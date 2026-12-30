@@ -101,6 +101,9 @@ export function visibleTellView(view: TellView, prefs: TellHidePrefs): TellView 
  * Incoming and outgoing tells from the loaded log.
  * History is absorbed in front of the live tail, the same way deaths are.
  */
+/** Newest tells kept from the loaded log. Older ones drop so a long session cannot grow without bound. */
+export const TELL_CAP = 8000
+
 export class TellBook {
   private messages: TellMessage[] = []
   private nextId = 1
@@ -127,6 +130,7 @@ export class TellBook {
     }
     if (live) row.live = true
     this.messages.push(row)
+    if (this.messages.length > TELL_CAP) this.messages.splice(0, this.messages.length - TELL_CAP)
     this.rev += 1
     this.cached = null
   }
@@ -139,6 +143,7 @@ export class TellBook {
       delete copy.live
       return copy
     }), ...this.messages]
+    if (this.messages.length > TELL_CAP) this.messages.splice(0, this.messages.length - TELL_CAP)
     this.nextId = this.messages.reduce((max, row) => Math.max(max, row.id), 0) + 1
     this.rev += 1
     this.cached = null

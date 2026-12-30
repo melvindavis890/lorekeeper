@@ -204,7 +204,7 @@ function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
   const list = el("ul", "buff-list")
   for (const timer of here.slice(0, 5)) {
     const item = el("li", timer.state === "soon" ? "buff debuff warn" : timer.state === "waiting" ? "buff debuff" : "buff debuff overdue")
-    const time = timer.state === "due" ? "Up?" : timer.state === "window" ? "Window" : `${timer.source === "zone" ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
+    const time = timer.state === "due" ? "Up?" : timer.state === "window" ? "Window" : `${timer.source === "zone" || timer.estimate ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
     item.append(el("span", "buff-name", timer.mob), el("span", "buff-time", time))
     if (timer.placeholderFor?.length) item.title = `Placeholder for ${timer.placeholderFor.join(", ")}`
     list.append(item)

@@ -159,7 +159,7 @@ function replacedBy(old: readonly OldFight[], fights: readonly FightSummary[]): 
     let most = -1
     for (let i = from; i < old.length && old[i].start <= fight.end; i++) {
       const shared = Math.min(old[i].end, fight.end) - Math.max(old[i].start, fight.start)
-      if (shared > most || (shared === most && old[i].key === fight.key)) {
+      if (shared > most || (shared === most && (old[i].key === fight.key || fight.key.startsWith(`${old[i].key}|`)))) {
         best = old[i]
         most = shared
       }

@@ -20,6 +20,39 @@ const HIDDEN_CAP = 4000
 const MERGED_CAP = 300
 const KEY = /^\d+\|/
 
+/** `start|opener` from 1.2.0 and older, or `start|opener|seq` after same-second keys. */
+export function legacyFightKey(key: string): string {
+  const parts = key.split("|")
+  if (parts.length >= 3 && /^\d+$/.test(parts[parts.length - 1] ?? "")) return parts.slice(0, -1).join("|")
+  return key
+}
+
+function editHits(fight: FightSummary, keys: Set<string>): boolean {
+  return keys.has(fight.key) || keys.has(legacyFightKey(fight.key))
+}
+
+/** Point saved `start|opener` keys at today's unique keys. A colliding old key covers every fight that shared it. */
+export function migrateFightKeys(edits: FightEdits, fights: readonly FightSummary[]): FightEdits {
+  const current = new Set(fights.map((fight) => fight.key))
+  const byLegacy = new Map<string, string[]>()
+  for (const fight of fights) {
+    const legacy = legacyFightKey(fight.key)
+    const list = byLegacy.get(legacy)
+    if (list) list.push(fight.key)
+    else byLegacy.set(legacy, [fight.key])
+  }
+  const move = (keys: readonly string[]) => [...new Set(keys.flatMap((key) => {
+    if (current.has(key)) return [key]
+    return byLegacy.get(key) ?? byLegacy.get(legacyFightKey(key)) ?? [key]
+  }))]
+  const hidden = move(edits.hidden)
+  const merged = edits.merged.map((group) => ({ n: group.n, keys: move(group.keys) }))
+  const same = hidden.length === edits.hidden.length && hidden.every((key, i) => key === edits.hidden[i])
+    && merged.length === edits.merged.length && merged.every((group, i) => group.keys.length === edits.merged[i].keys.length && group.keys.every((key, j) => key === edits.merged[i].keys[j]))
+  if (same) return edits
+  return readFightEdits({ ...edits, hidden, merged, old: edits.old })
+}
+
 export function readFightEdits(value: unknown): FightEdits {
   const raw = value && typeof value === "object" ? value as Partial<FightEdits> : {}
   const keys = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter((key): key is string => typeof key === "string" && KEY.test(key)))] : []
@@ -45,19 +78,22 @@ export function applyFightEdits(fights: readonly FightSummary[], edits: FightEdi
   if (!edits.hidden.length && !edits.merged.length) return fights.map(single)
   const hidden = new Set(edits.hidden)
   const groupOf = new Map<string, number>()
-  for (const group of edits.merged) for (const key of group.keys) groupOf.set(key, group.n)
+  for (const group of edits.merged) for (const key of group.keys) {
+    groupOf.set(key, group.n)
+    groupOf.set(legacyFightKey(key), group.n)
+  }
   const members = new Map<number, FightSummary[]>()
   for (const fight of fights) {
-    const n = groupOf.get(fight.key)
-    if (n === undefined || hidden.has(fight.key)) continue
+    const n = groupOf.get(fight.key) ?? groupOf.get(legacyFightKey(fight.key))
+    if (n === undefined || editHits(fight, hidden)) continue
     const list = members.get(n)
     if (list) list.push(fight)
     else members.set(n, [fight])
   }
   const rows: FightRow[] = []
   for (const fight of fights) {
-    if (hidden.has(fight.key)) continue
-    const n = groupOf.get(fight.key)
+    if (editHits(fight, hidden)) continue
+    const n = groupOf.get(fight.key) ?? groupOf.get(legacyFightKey(fight.key))
     const list = n === undefined ? undefined : members.get(n)
     if (n === undefined || !list || list.length < 2) rows.push(single(fight))
     else if (list[list.length - 1] === fight) rows.push(combine(n, list))
@@ -67,7 +103,7 @@ export function applyFightEdits(fights: readonly FightSummary[], edits: FightEdi
 
 export function hiddenFights(fights: readonly FightSummary[], edits: FightEdits): FightSummary[] {
   const hidden = new Set(edits.hidden)
-  return hidden.size ? fights.filter((fight) => hidden.has(fight.key)) : []
+  return hidden.size ? fights.filter((fight) => editHits(fight, hidden)) : []
 }
 
 export function mergeFights(edits: FightEdits, rows: readonly FightRow[], fights: readonly FightSummary[]): FightEdits {

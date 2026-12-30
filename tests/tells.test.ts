@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { parseLine, parseLog } from "../src/shared/parse"
-import { TellBook, filterTells, groupTellThreads } from "../src/shared/tells"
+import { TELL_CAP, TellBook, filterTells, groupTellThreads } from "../src/shared/tells"
 
 const ROOT = path.join(__dirname, "..")
 const stamp = (body: string, time = "18:00:00") => `[Wed Dec 16 ${time} 2026] ${body}`
@@ -210,5 +210,14 @@ describe("tell tracker", () => {
       ["Mira", false],
       ["Joan", true]
     ])
+  })
+
+  it("drops the oldest tells once the book is past its cap", () => {
+    const book = new TellBook()
+    for (let i = 0; i < TELL_CAP + 3; i++) {
+      book.note(parseLine(stamp(`Mira tells you, 'n${i}'`, "18:00:00")))
+    }
+    expect(book.view().messages).toHaveLength(TELL_CAP)
+    expect(book.view().messages[0].message).toBe("n3")
   })
 })

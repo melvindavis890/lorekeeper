@@ -4,6 +4,18 @@ import { APP_VERSION } from "../shared/version"
 
 const AGENT = `Chronicle/${APP_VERSION} (unofficial fan log tracker; low-frequency check)`
 
+const TEXT_HOSTS = new Set(["www.everquestlegends.com", "everquestlegends.com", "eqlwiki.com"])
+
+/** Patch notes, wiki pages, and epic checklists. Redirects must stay on these hosts. */
+export function allowedTextUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === "https:" && TEXT_HOSTS.has(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
 /** Wiki and patch pages are far smaller. A page past this is not one of them. */
 const TEXT_LIMIT = 32 * 1024 * 1024
 
@@ -59,6 +71,7 @@ function requestUrl(
 }
 
 export function getText(url: string, timeoutMs = 20000, redirects = 4): Promise<string> {
+  if (!allowedTextUrl(url)) return Promise.reject(new Error("That page URL is not allowed."))
   return new Promise((resolve, reject) => {
     const req = https.get(url, { headers: { "User-Agent": AGENT, Accept: "text/html,application/json" } }, (res) => {
       const code = res.statusCode || 0

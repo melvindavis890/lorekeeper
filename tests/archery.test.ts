@@ -148,11 +148,11 @@ describe("combined and deleted fights", () => {
     expect(session.detail(1).bow).not.toHaveProperty("sizes")
   })
 
-  it("lists no arrows for a fight that keeps only its totals", () => {
+  it("keeps arrows on a compact history fight summary", () => {
     const session = new Session("Mira", [])
     session.useCompact()
     session.ingest(parseLog(DUMMY))
-    expect(session.exportHistory().fights.map((fight) => fight.arrows)).toEqual([0, 0])
+    expect(session.exportHistory().fights.map((fight) => fight.arrows)).toEqual([20, 13])
   })
 })
 

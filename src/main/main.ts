@@ -366,6 +366,7 @@ let flushOnExit: () => void = () => {}
 
 function exitForUpdate() {
   try {
+    flushPendingOverlayBounds()
     flushOnExit()
   } catch {
     // A settings write must not keep the installer from starting.

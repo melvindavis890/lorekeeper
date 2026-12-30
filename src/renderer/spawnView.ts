@@ -116,7 +116,7 @@ function timerRow(timer: SpawnTimerView, send: Send, redraw: () => void): HTMLEl
   const respawn = el("td")
   if (editing?.row === timer.id) respawn.append(editor(timer.zone, timer.mob, send, redraw))
   else {
-    respawn.append(el("span", "", timer.seconds == null ? "Not known" : `${formatSpawn(timer.seconds)}${timer.variance ? ` ± ${formatSpawn(timer.variance)}` : ""}`))
+    respawn.append(el("span", "", timer.seconds == null ? "Not known" : `${timer.estimate || timer.source === "zone" || timer.source === "log" && timer.seen === 1 ? "~" : ""}${formatSpawn(timer.seconds)}${timer.variance ? ` ± ${formatSpawn(timer.variance)}` : ""}`))
     respawn.append(el("p", "faint", sourceNote(timer.source, timer.seen)))
     if (timer.source === "wiki" && timer.wiki) respawn.title = `Wiki: ${timer.wiki}`
   }
@@ -141,7 +141,7 @@ export function clockText(timer: SpawnTimerView): string {
     case "due":
       return "Should be up"
     default:
-      return `${timer.source === "zone" ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
+      return `${timer.source === "zone" || timer.estimate ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
   }
 }
 
