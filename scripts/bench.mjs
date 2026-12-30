@@ -129,7 +129,7 @@ async function parseThroughput(file, bytes) {
     if (!read.bytesRead) break
     pos += read.bytesRead
     const text = pending + buf.subarray(0, read.bytesRead).toString("utf8")
-    const parts = text.split("\n")
+    const parts = text.split(/\r?\n/)
     pending = parts.pop() ?? ""
     for (const line of parts) {
       lines++

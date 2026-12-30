@@ -84,7 +84,7 @@ function recipesIn(product, text) {
   let oneOf = null
   let oneOfDepth = 0
   const depth = (line) => /^[:*]*/.exec(line)[0].length
-  for (const raw of text.split("\n")) {
+  for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/<[^>]*>/g, " ").trim()
     if (!line) continue
     const top = /^\*?\s*\[\[[^\]]+\]\]\s*(?:\((.*)\))?\s*\??$/.test(line) && (/^\*(?!\*)/.test(line) || /^\[\[/.test(line)) ? line : null
@@ -211,7 +211,7 @@ const zoneName = (text) => linksIn(text)[0]?.label || text.replace(/[[\]{}|']/g,
 function dropped(text) {
   const out = []
   let zone = ""
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const mob = /^\s*[*:]+\s*(.*\[\[.*)$/.exec(line)
     if (mob) {
       for (const link of linksIn(mob[1]).slice(0, 1)) out.push(zone ? `${link.label} (${zone})` : link.label)

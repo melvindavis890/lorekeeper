@@ -22,7 +22,11 @@ const bridge = (window as Window & {
 }).lorekeeper
 bridge?.onSnapshot((next) => {
   snap = next
-  draw()
+  try {
+    draw()
+  } catch {
+    lastPaintKey = ""
+  }
 })
 document.addEventListener("visibilitychange", () => {
   if (!pageIsHidden()) draw()
@@ -36,10 +40,10 @@ window.__setOverlay = (nextMode: string, nextScope?: string) => {
 
 function draw() {
   if (pageIsHidden()) return
+  let paintKey = ""
   if (snap) {
-    const key = overlayPaintKey(snap, panel, mode, scope, lineFilter)
-    if (key === lastPaintKey && document.getElementById("overlay-frame")) return
-    lastPaintKey = key
+    paintKey = overlayPaintKey(snap, panel, mode, scope, lineFilter)
+    if (paintKey === lastPaintKey && document.getElementById("overlay-frame")) return
   }
   document.documentElement.dataset.theme = snap?.theme || "dark"
   const root = document.getElementById("overlay")
@@ -56,6 +60,7 @@ function draw() {
   const slot = frame.querySelector(".overlay-slot")
   if (!slot) return
   slot.replaceChildren(panel === "buffs" ? buffs() : combat())
+  lastPaintKey = paintKey
 }
 
 function dragBar(): HTMLElement {
@@ -201,7 +206,7 @@ function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
     const item = el("li", timer.state === "soon" ? "buff debuff warn" : timer.state === "waiting" ? "buff debuff" : "buff debuff overdue")
     const time = timer.state === "due" ? "Up?" : timer.state === "window" ? "Window" : `${timer.source === "zone" ? "~" : ""}${formatSpawn(timer.remaining ?? 0)}`
     item.append(el("span", "buff-name", timer.mob), el("span", "buff-time", time))
-    if (timer.placeholderFor.length) item.title = `Placeholder for ${timer.placeholderFor.join(", ")}`
+    if (timer.placeholderFor?.length) item.title = `Placeholder for ${timer.placeholderFor.join(", ")}`
     list.append(item)
   }
   box.append(list)

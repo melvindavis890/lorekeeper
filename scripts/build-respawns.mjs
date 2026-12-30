@@ -154,7 +154,7 @@ function sentences(text) {
     .replace(/<s>[\s\S]*?<\/s>/g, " ")
     .replace(/^[ \t]*\|[ \t]*(?:known_loot|common_loot|items_sold|factions|opposing_factions|related_quests?)[ \t]*=[\s\S]*?(?=\n[ \t]*\|[ \t]*[\w ]+=|\n[ \t]*\}\}|$(?![\s\S]))/gim, "")
     .replace(/<br\s*\/?>|<\/?(?:li|ul|p)\b[^>]*>/gi, "\n")
-    .split("\n")
+    .split(/\r?\n/)
     .flatMap((line) => plain(line.replace(/^[ \t]*\|[ \t]*[\w ]+=/, "")).replace(/\b(approx|mins?|secs?|hrs?)\.(?=\s+[a-z\d(])/gi, "$1").split(/(?<=[\w)'"%])[.!]\s+/))
     .filter(Boolean)
 }
@@ -348,7 +348,7 @@ export function buildCatalog(source) {
     if (own) for (const other of namedIn(own, mob)) holds(other, mob)
     const body = mob.text.replace(/\|\s*known_loot[\s\S]*?(?=\n\|\s*[a-z_]+\s*=)/i, "\n")
     // A bullet list under "Place Holders:" belongs to that sentence.
-    const parts = body.replace(/(place ?holders?:?|PHs?:)\s*\n+(?=\*)/gi, "$1 ").replace(/\n\*/g, " ; ").split(/\n|(?<=[a-z)\]'])\.\s+/)
+    const parts = body.replace(/(place ?holders?:?|PHs?:)\s*\r?\n+(?=\*)/gi, "$1 ").replace(/\r?\n\*/g, " ; ").split(/\r?\n|(?<=[a-z)\]'])\.\s+/)
     for (const part of parts) {
       if (NOT.test(part)) continue
       const share = SHARE.exec(part)

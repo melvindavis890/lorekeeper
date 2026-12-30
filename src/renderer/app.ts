@@ -294,6 +294,7 @@ document.addEventListener("visibilitychange", () => {
 })
 noteMainDrawing()
 api?.onAlerts?.((pulse) => {
+  if (!pulse || typeof pulse !== "object") return
   playPending({
     alertTick: pulse.alertTick,
     alertQueue: pulse.alertQueue,
@@ -810,14 +811,14 @@ function sectionBody(s: Snapshot): HTMLElement {
     xp: (row) => progressionView(row, "xp", render),
     motes: (row) => progressionView(row, "motes", render),
     tradeskills: (row) => progressionView(row, "skills", render),
-    worn: (row) => progressionView(row, "gear", render),
+    worn: (row) => progressionView(row, "gear", render, send),
     rates: (row) => farmView(row, send),
     compare: (row) => compareView(row, send, render),
     bows: (row) => bowView(row, send, render),
     spawns: (row) => spawnView(row, send, render),
     upgrades: (row) => upgradeView(row, send),
     deaths: (row) => deathView(row, send),
-    crafting: (row) => craftView(row),
+    crafting: (row) => craftView(row, send),
     patches,
     tells: (row) => tellsView(row, send, render),
     alerts: (row) => mountAlerts(row, send, () => {
@@ -1196,7 +1197,7 @@ function procs(s: Snapshot): HTMLElement {
   const scope = viewingSession ? "Whole log, combat time only." : "Selected fight."
   const value = procValueCard(all, scope)
   if (value) wrap.append(value)
-  if (s.gearProcs.length) wrap.append(gearProcCard(s.gearProcs, all))
+  if (s.gearProcs.length) wrap.append(gearProcCard(s.gearProcs, all, send))
   const spells = spellResistCard(s.meter.spells, all, viewingSession)
   if (spells) wrap.append(spells)
   for (const group of groups) wrap.append(procGroupCard(group, s))
@@ -2521,7 +2522,10 @@ function dps(n: number): string {
 }
 
 function send(cmd: Command) {
-  void api?.command(cmd)
+  void api?.command(cmd)?.catch((reason) => {
+    const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
+    reportRendererError(message)
+  })
 }
 
 function chartCard(s: Snapshot): HTMLElement {
@@ -2873,10 +2877,15 @@ function openItemTip(name: string, x: number, y: number) {
 }
 
 async function requestItemTip(name: string) {
-  const note = await api?.lookupItem?.(name)
-  if (!note || hoverName !== name) return
-  rememberNote(note)
-  paintTip()
+  try {
+    const note = await api?.lookupItem?.(name)
+    if (!note || hoverName !== name) return
+    rememberNote(note)
+    paintTip()
+  } catch (reason) {
+    const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
+    reportRendererError(message)
+  }
 }
 
 function closeItemTip() {

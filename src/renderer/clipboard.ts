@@ -39,8 +39,12 @@ async function copyText(text: string): Promise<boolean> {
     box.style.opacity = "0"
     document.body.append(box)
     box.select()
-    const ok = document.execCommand("copy")
-    box.remove()
-    return ok
+    try {
+      return document.execCommand("copy")
+    } catch {
+      return false
+    } finally {
+      box.remove()
+    }
   }
 }
