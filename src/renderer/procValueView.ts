@@ -1,5 +1,7 @@
 import type { ProcRow, SpellTries } from "../shared/fold"
 import { dpsText, FEW_TRIES, procValue, resistText, rowForGearProc, type GearProc, type Tries } from "../shared/procValue"
+import type { Command } from "../shared/view"
+import { wikiLink } from "./wikiLink"
 
 const ROWS = 20
 
@@ -28,7 +30,7 @@ export function procValueCard(rows: readonly ProcRow[], scope: string): HTMLElem
 }
 
 /** The same numbers, by the exaltation or weapon that carries the proc. */
-export function gearProcCard(gear: readonly GearProc[], rows: readonly ProcRow[]): HTMLElement {
+export function gearProcCard(gear: readonly GearProc[], rows: readonly ProcRow[], send: (cmd: Command) => void): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Your proc exaltations and weapons"), el("p", "faint", "From your inventory export. The log names the proc and not the item, so numbers include any time another item gave you the same proc."))
   const { table, body } = grid(["Proc", "From", "Per minute", "Raid boss resists", "Trash resists", "DPS", "On raid bosses"])
@@ -41,7 +43,7 @@ export function gearProcCard(gear: readonly GearProc[], rows: readonly ProcRow[]
   for (const { proc, row, value } of known) {
     const tr = el("tr", proc.how === "stored" ? "proc-stored" : "")
     const name = el("td")
-    name.append(link(proc.effect, proc.wiki))
+    name.append(wikiLink(proc.effect, proc.wiki, send))
     if (proc.description) name.append(el("p", "faint", proc.description))
     const from = el("td", "", proc.source)
     const notes = [proc.how === "own" ? `Worn, ${proc.on}` : proc.how === "socketed" ? `Exaltation in ${proc.on}` : `Not worn: ${proc.on}`]
@@ -99,16 +101,6 @@ function grid(labels: string[]) {
   const body = el("tbody")
   table.append(thead, body)
   return { table, body }
-}
-
-function link(text: string, href: string): HTMLElement {
-  if (!/^https:\/\/eqlwiki\.com\//.test(href)) return el("b", "", text)
-  const node = document.createElement("a")
-  node.href = href
-  node.target = "_blank"
-  node.rel = "noreferrer"
-  node.textContent = text
-  return node
 }
 
 function scroll(table: HTMLElement): HTMLElement {

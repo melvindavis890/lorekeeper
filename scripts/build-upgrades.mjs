@@ -21,7 +21,7 @@ async function page(title) {
 
 /** Rows of a table as cell text, links and markup removed. */
 function rows(table) {
-  return table.split(/^\|-.*$/m).map((row) => row.split("\n").filter((line) => /^\|(?![-}+])/.test(line)).map((line) => line.slice(1).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").trim()))
+  return table.split(/^\|-.*$/m).map((row) => row.split(/\r?\n/).filter((line) => /^\|(?![-}+])/.test(line)).map((line) => line.slice(1).replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").trim()))
 }
 function table(text, heading, header) {
   const from = text.indexOf(heading)

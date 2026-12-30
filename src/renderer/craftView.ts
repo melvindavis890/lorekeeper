@@ -1,11 +1,12 @@
 import { CRAFT_CAP, type CraftMissing, type CraftRow } from "../shared/crafting"
-import type { Snapshot } from "../shared/view"
+import type { Command, Snapshot } from "../shared/view"
+import { wikiLink } from "./wikiLink"
 
 /** Kept across redraws. */
 let find = ""
 let skill = ""
 
-export function craftView(s: Snapshot): HTMLElement {
+export function craftView(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   const wrap = el("div", "stack")
   const { crafting } = s
   const head = el("section", "card")
@@ -18,8 +19,8 @@ export function craftView(s: Snapshot): HTMLElement {
   if (s.inventoryWhen) head.append(el("p", "faint", `From your inventory export of ${s.inventoryWhen}.${s.inventoryStale ? " It is old. Type /outputfile inventory for a fresh one." : ""}`))
   const lists = el("div", "stack")
   const fill = () => lists.replaceChildren(
-    listCard("Craftable now", crafting.now, crafting.nowTotal, "Nothing you hold makes a full recipe."),
-    listCard("1 away", crafting.away, crafting.awayTotal, "No recipe is one component short.")
+    listCard("Craftable now", crafting.now, crafting.nowTotal, "Nothing you hold makes a full recipe.", send),
+    listCard("1 away", crafting.away, crafting.awayTotal, "No recipe is one component short.", send)
   )
   head.append(filters([...crafting.now, ...crafting.away], fill))
   head.append(el("p", "faint", "Counts loose items in your bags, bank, shared bank, and tradeskill depot. Worn, upgraded (+1 and up), and socketed items are left alone. The forge, kit, or oven is named but not checked, and neither is your skill."))
@@ -65,21 +66,21 @@ function shown(rows: CraftRow[]): CraftRow[] {
   return rows.filter((row) => (!skill || row.skill === skill) && (!text || [row.product, ...row.parts.flatMap((part) => [part.name, ...part.others])].some((name) => name.toLowerCase().includes(text))))
 }
 
-function listCard(title: string, all: CraftRow[], total: number, none: string): HTMLElement {
+function listCard(title: string, all: CraftRow[], total: number, none: string, send: (cmd: Command) => void): HTMLElement {
   const rows = shown(all)
   const card = el("section", "card")
   card.append(el("p", "kicker", `${title} (${rows.length === all.length ? total : rows.length})`))
   if (total > CRAFT_CAP) card.append(el("p", "faint", `The first ${CRAFT_CAP} of ${total} are listed.`))
   if (!rows.length) card.append(el("p", "muted", all.length ? "Nothing matches the filter." : none))
-  for (const row of rows) card.append(recipe(row))
+  for (const row of rows) card.append(recipe(row, send))
   return card
 }
 
-function recipe(row: CraftRow): HTMLElement {
+function recipe(row: CraftRow, send: (cmd: Command) => void): HTMLElement {
   const node = el("div", "craft-row")
   const head = el("div", "spread")
   const title = el("div")
-  title.append(link(row.product, row.url))
+  title.append(wikiLink(row.product, row.url, send))
   const facts = [row.skill, row.trivial == null ? "trivial unknown" : `trivial ${row.trivial}`]
   if (row.stations.length) facts.push(row.stations.join(" or "))
   if (row.yields > 1) facts.push(`makes ${row.yields}`)
@@ -87,7 +88,7 @@ function recipe(row: CraftRow): HTMLElement {
   head.append(title)
   if (row.times) head.append(el("b", "craft-times", `× ${row.times.toLocaleString("en-US")}`))
   node.append(head)
-  if (row.missing) node.append(missing(row.missing))
+  if (row.missing) node.append(missing(row.missing, send))
   const parts = el("p", "craft-parts")
   row.parts.forEach((part, i) => {
     if (i) parts.append(", ")
@@ -100,10 +101,10 @@ function recipe(row: CraftRow): HTMLElement {
   return node
 }
 
-function missing(part: CraftMissing): HTMLElement {
+function missing(part: CraftMissing, send: (cmd: Command) => void): HTMLElement {
   const box = el("div", "craft-missing")
   const top = el("p", "")
-  top.append(`Missing ${part.short} × `, link(part.name, part.url))
+  top.append(`Missing ${part.short} × `, wikiLink(part.name, part.url, send))
   if (part.others.length) top.append(` (or ${part.others.join(", ")})`)
   box.append(top)
   const source = (label: string, rows: string[], more: number) => {
@@ -131,16 +132,6 @@ function rules(): HTMLElement {
   ]) list.append(el("li", "", text))
   card.append(list, el("p", "faint", "Recipes, sources, and patch notes: EverQuest Legends Wiki (eqlwiki.com), CC BY-SA 4.0."))
   return card
-}
-
-function link(text: string, href: string | null): HTMLElement {
-  if (!href) return el("b", "", text)
-  const node = document.createElement("a")
-  node.href = href
-  node.target = "_blank"
-  node.rel = "noreferrer"
-  node.textContent = text
-  return node
 }
 
 function el(tagName: string, className?: string, text?: string): HTMLElement {

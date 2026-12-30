@@ -1,7 +1,8 @@
 import type { GearPick, GearSlotRow, MoteRow, ProgressRow, ProgressSortKey, ProgressSummary, SkillRow } from "../shared/progression"
 import { matchesQuery, perHour, sortProgressRows, tradeskillBoard } from "../shared/progression"
 import { formatDuration, formatXp } from "../shared/text"
-import type { Snapshot } from "../shared/view"
+import type { Command, Snapshot } from "../shared/view"
+import { wikiLink } from "./wikiLink"
 
 type Pane = "xp" | "motes" | "skills" | "gear"
 type Group = "day" | "zone"
@@ -54,7 +55,7 @@ export function progressControlId(group: string, name: string): string {
 }
 
 /** One pane at a time. The sub-tabs under Progress and Gear pick it. */
-export function progressionView(s: Snapshot, pane: Pane, redraw: () => void): HTMLElement {
+export function progressionView(s: Snapshot, pane: Pane, redraw: () => void, send: (cmd: Command) => void = () => undefined): HTMLElement {
   noteProgressCharacter(s.character, s.logPath)
   const key = [
     s.character,
@@ -74,11 +75,11 @@ export function progressionView(s: Snapshot, pane: Pane, redraw: () => void): HT
   ].join("\u0001")
   if (viewNode && viewKey === key) return viewNode
   viewKey = key
-  viewNode = renderProgress(s, pane, redraw)
+  viewNode = renderProgress(s, pane, redraw, send)
   return viewNode
 }
 
-function renderProgress(s: Snapshot, pane: Pane, redraw: () => void): HTMLElement {
+function renderProgress(s: Snapshot, pane: Pane, redraw: () => void, send: (cmd: Command) => void): HTMLElement {
   const data = s.progression
   const wrap = el("div", "stack")
   const head = el("section", "card stack")
@@ -90,7 +91,7 @@ function renderProgress(s: Snapshot, pane: Pane, redraw: () => void): HTMLElemen
   if (pane === "xp") wrap.append(xpPane(data, redraw))
   else if (pane === "motes") wrap.append(motePane(data, redraw))
   else if (pane === "skills") wrap.append(skillPane(data, redraw))
-  else wrap.append(gearPane(data, redraw))
+  else wrap.append(gearPane(data, redraw, send))
   return wrap
 }
 
@@ -327,7 +328,7 @@ function skillCard(row: SkillRow): HTMLElement {
   return card
 }
 
-function gearPane(data: Snapshot["progression"], redraw: () => void): HTMLElement {
+function gearPane(data: Snapshot["progression"], redraw: () => void, send: (cmd: Command) => void): HTMLElement {
   const board = data.gear
   const stack = el("div", "stack")
   if (board.note) stack.append(el("p", "banner", board.note))
@@ -340,7 +341,7 @@ function gearPane(data: Snapshot["progression"], redraw: () => void): HTMLElemen
   if (!board.slots.length) slotCard.append(el("p", "muted", "No inventory export is loaded, so worn slots are unknown."))
   else {
     const grid = el("div", "progress-slots")
-    for (const slot of slots) grid.append(slotTile(slot))
+    for (const slot of slots) grid.append(slotTile(slot, send))
     if (!slots.length) slotCard.append(el("p", "muted", "Nothing matches that filter."))
     else slotCard.append(grid)
   }
@@ -350,18 +351,12 @@ function gearPane(data: Snapshot["progression"], redraw: () => void): HTMLElemen
   return stack
 }
 
-function slotTile(slot: GearSlotRow): HTMLElement {
+function slotTile(slot: GearSlotRow, send: (cmd: Command) => void): HTMLElement {
   const tile = el("div", slot.empty ? "progress-slot empty" : "progress-slot")
   tile.append(el("p", "kicker", slot.label))
   tile.append(el("p", "", slot.empty ? "Empty" : slot.name || "Empty"))
   if (!slot.empty && slot.slots.length) tile.append(el("p", "faint", slot.slots.join(", ")))
-  if (slot.wiki && slot.name) {
-    const link = el("a", "faint", "Wiki") as HTMLAnchorElement
-    link.href = slot.wiki
-    link.target = "_blank"
-    link.rel = "noreferrer"
-    tile.append(link)
-  }
+  if (slot.wiki && slot.name) tile.append(wikiLink("Wiki", slot.wiki, send, "faint"))
   return tile
 }
 

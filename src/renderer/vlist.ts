@@ -5,10 +5,14 @@ export interface LogRow {
 
 const ROW = 28
 let menu: HTMLElement | null = null
+let menuCloser: ((ev: MouseEvent) => void) | null = null
 
 function closeMenu() {
   menu?.remove()
   menu = null
+  if (!menuCloser) return
+  document.removeEventListener("mousedown", menuCloser)
+  menuCloser = null
 }
 
 /** Right-click (and the row button) offer this exact action for lane B to hook. */
@@ -32,9 +36,11 @@ export function openAlertMenu(x: number, y: number, onPick: () => void) {
   const closer = (ev: MouseEvent) => {
     if (menu && ev.target instanceof Node && menu.contains(ev.target)) return
     closeMenu()
-    document.removeEventListener("mousedown", closer)
   }
-  setTimeout(() => document.addEventListener("mousedown", closer), 0)
+  menuCloser = closer
+  setTimeout(() => {
+    if (menuCloser === closer) document.addEventListener("mousedown", closer)
+  }, 0)
 }
 
 /** Spacer height is known before scrollTop is restored, or the browser clamps it to 0. */

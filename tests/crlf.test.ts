@@ -96,7 +96,7 @@ describe("line splitting in the source", () => {
   it("always allows for CRLF", () => {
     // Splitting on a bare \n leaves \r on every line of a Windows checkout. Use /\r?\n/.
     const bare = /\.split\(\s*(?:["'`]\\n|\/\\n)/
-    const found = ["src", "tests"].flatMap((dir) => sources(path.join(ROOT, dir))).flatMap((file) =>
+    const found = ["src", "tests", "scripts"].flatMap((dir) => sources(path.join(ROOT, dir))).flatMap((file) =>
       readFileSync(file, "utf8").split(/\r?\n/).flatMap((line, i) => (bare.test(line) ? [`${path.relative(ROOT, file)}:${i + 1}`] : []))
     )
     expect(found).toEqual([])
