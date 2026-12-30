@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1 - 2026-12-30
+
+- **Fights that start in the same second**: Two pulls that open in the same second now keep separate saved deletes and combines, including when older history is loaded after the newest part of the log. A fight you deleted or combined in an earlier version still covers every fight that shared its old key.
+- **Older history**: Loading the older part of a long log keeps pet damage, the damage split, bow hits, and the current zone tally, so those totals still match the fight list.
+- **Bow counts**: Arrow hits stay counted after old fights are trimmed. Deleting one of those older fights takes its arrows back out, and the smallest and largest arrow are recalculated from the fights that remain.
+- **Damage over time**: A tick that names the spell but no caster is no longer credited to you.
+- **Wiki and update downloads**: Page fetches follow redirects only to the wiki and the official site. An update download stops if the file is larger than a Chronicle build should be.
+- **Tells**: The tell list keeps the newest 8,000 messages, so a very long log cannot grow it without bound.
+- **Chardok respawns**: Timers learn from your own kills. A gap that crosses a zone, a login, or an instance is ignored, and one short gap is shown as an upper bound instead of lengthening the timer. a Reanimated Champion has its own estimate of about 13 minutes and no longer borrows Battle Master Ska`tu's time.
+- **Sweep fixes**: Chat no longer holds a play session open or marks an epic step from a quoted loot line. The fight detail cache stays bounded. Live buff timers ignore a wall-clock jump. The abilities column is labeled Damage / heal. Tell row heights reset when the log changes. A finished log line drops a trailing carriage return. Compare and Bows picks saved under an old fight key move to the new key.
+- **Windows and links**: Wiki links on Crafting, Worn gear, and Procs open in the browser. The preload script keeps one snapshot listener and one alert listener. Overlay paints retry after a failed draw. Copy and command failures are reported instead of disappearing. Wiki and build scripts read Windows line endings, and the source check includes the scripts folder.
+
 ## 1.2.0 - 2026-12-29
 
 - **Archery tracker for Rangers**: Every fight with arrows in it now has an Archery card under Combat > Breakdown. It shows arrow damage, hits and misses, your average arrow, and bow procs by name with procs per minute. Arrows have their own row in the damage split instead of counting as melee.
