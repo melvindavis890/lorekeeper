@@ -907,6 +907,8 @@ th .th-btn {
 .spawn-away { opacity: 0.7; }
 .spawn-paused { opacity: 0.65; }
 .spawn-crawl-on { color: var(--warn); }
+.spawn-crawl-history { margin-top: 12px; }
+.spawn-crawl-history .kicker { margin-bottom: 6px; }
 .overlay-crawl { margin: 4px 0 8px; }
 .spawn-edit { display: flex; gap: 6px; align-items: center; }
 .spawn-edit input { width: 90px; }

@@ -1860,7 +1860,7 @@ export class Host {
     const older = new ProgressionBook(this.character)
     this.historyProgression = older
     const crawl = this.spawns.saved().crawl
-    const spawns = this.makeSpawns({ timers: [], cleared: [], crawl })
+    const spawns = this.makeSpawns({ timers: [], cleared: [], crawl: crawl ? { ...crawl, records: [] } : crawl })
     this.historySpawns = spawns
     const deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = deaths
@@ -3319,7 +3319,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     raceBook: {},
     raidMarks: {},
     fightEdits: { hidden: [], merged: [] },
-    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false }, windows: [] } },
+    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }, windows: [], records: [], suppressAuto: false, suppressZone: "" } },
     spawnBook: emptySpawnBook(),
     upgradeState: defaultUpgradeState(),
     raidReset: { day: 2, hour: 7, minute: 0 },

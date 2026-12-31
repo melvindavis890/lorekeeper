@@ -46,6 +46,11 @@ export function migrateStamps(raw: Row, savedOffset: number) {
       fix(window, "start", time)
       fix(window, "end", time)
     }
+    for (const record of list(crawl.records).map(row)) {
+      fix(record, "start", time)
+      fix(record, "end", time)
+      if (typeof record.id === "string") record.id = key(record.id)
+    }
   }
   for (const mob of Object.values(row(row(raw.spawnBook).gaps)).map(row)) for (const gap of list(mob.gaps).map(row)) fix(gap, "t", time)
 }

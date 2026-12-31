@@ -485,8 +485,9 @@ describe("review fixes for instance timers and crawl mode", () => {
       line("18:20:05", "You have entered Kaesora 4 (Refined)."),
       line("18:21:00", "You have slain Xalgoz!")
     ])
-    expect(spawn.view(at("18:21:10")).crawl.on).toBe(false)
-    expect(spawn.view(at("18:21:10")).timers.map((row) => row.mob)).toEqual(["Xalgoz"])
+    expect(spawn.view(at("18:21:10")).crawl).toMatchObject({ on: true, muted: true, auto: true })
+    expect(spawn.view(at("18:21:10")).timers).toEqual([])
+    expect(spawn.view(at("18:21:10")).crawl.records.some((row) => row.outcome === "abandoned")).toBe(true)
   })
 
   it("leaves dead players and pets out of the crawl kill list", () => {
@@ -520,7 +521,7 @@ describe("review fixes for instance timers and crawl mode", () => {
 
   it("documents that creating or joining a crawl instance ends the previous mute", () => {
     const guide = readFileSync(path.join(__dirname, "..", "USER_GUIDE.md"), "utf8")
-    expect(guide).toContain("Creating or joining a new instance of the crawl's zone ends the previous crawl mute")
+    expect(guide).toContain("Creating or joining a new instance ends the previous crawl")
     expect(guide).toContain("while the Lorekeeper main window is focused")
   })
 
