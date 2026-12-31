@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The app is called Lorekeeper again.
-- **Dungeon Crawl auto-detect:** Creating or joining a dungeon instance turns Dungeon Crawl on, completion records the crawl with Reward Chest motes and fragments, and the Spawns tab shows elapsed time plus a crawl history list. Raid instances do not auto-start. The create and join lines do not say whether a dungeon instance is Normal or a crawl.
+- **Dungeon Crawl auto-detect:** A join invite with no Group or Solo suffix can confirm a crawl. A self-created instance stays pending until the crawl completes or you turn crawl mode on. Group and Solo removals are treated as Normal and are not recorded. The Spawns tab shows elapsed time and crawl history, including difficulty such as D4 Refined.
 
 ## 1.2.1 - 2026-12-30
 

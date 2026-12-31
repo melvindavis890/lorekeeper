@@ -3,8 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Host } from "../src/main/host"
-import { parseLine, parseLog } from "../src/shared/parse"
-import { crawlEligibleZone, emptySpawnBook, respawnCatalog, SpawnTracker } from "../src/shared/spawns"
+import { parseInstanceName, parseLine, parseLog } from "../src/shared/parse"
+import { crawlFromInstanceName, emptySpawnBook, respawnCatalog, SpawnTracker } from "../src/shared/spawns"
 import { describeZone, type ZoneHit } from "../src/shared/zones"
 import { readFileSync } from "node:fs"
 
@@ -25,102 +25,199 @@ function feed(spawn: SpawnTracker, rows: string[], opts: { character?: string; l
     const ev = parseLine(raw)
     if (!ev) continue
     if (ev.kind === "zone") zone = ev.zone
-    spawn.note(ev, { zone, credited: ev.kind === "death", character: opts.character ?? "Rahh", live: opts.live !== false })
+    spawn.note(ev, { zone, credited: ev.kind === "death", character: opts.character ?? "Tessa", live: opts.live !== false })
   }
   return spawn
 }
 
-describe("crawl vs other instances", () => {
-  it("treats raid, outdoor, and city zones as not crawl-eligible", () => {
-    expect(crawlEligibleZone("Karnor's Castle")).toBe(false)
-    expect(crawlEligibleZone("The Field of Bone")).toBe(false)
-    expect(crawlEligibleZone("Cabilis")).toBe(false)
-    expect(crawlEligibleZone("Kaesora")).toBe(true)
-    expect(crawlEligibleZone("The Ruins of Sebilis")).toBe(true)
-    expect(describeZone("Karnor's Castle").kind).toBe("raid")
+const invite = (instance: string, spaces = "        ") =>
+  `Mira has asked you to join the instance: ${instance}.${spaces}Would you like to join? Accepting will incur you a charge or replay timer.`
+
+describe("instance name parsing", () => {
+  it("maps Zone 4 (Refined) and Zone - Group 4 (Refined) to the same zone", () => {
+    expect(parseInstanceName("The Ruins of Sebilis 4 (Refined)")).toMatchObject({
+      zone: "The Ruins of Sebilis",
+      suffix: null,
+      tier: 4,
+      difficulty: "Refined"
+    })
+    expect(parseInstanceName("The Ruins of Sebilis - Group 4 (Refined)")).toMatchObject({
+      zone: "The Ruins of Sebilis",
+      suffix: "group",
+      tier: 4,
+      difficulty: "Refined"
+    })
+  })
+
+  it("parses all five difficulty names", () => {
+    expect(["0 (Normal)", "1 (Awakened)", "2 (Adaptive)", "3 (Fused)", "4 (Refined)"].map((tail) => {
+      const parsed = parseInstanceName(`Kaesora ${tail}`)
+      return `${parsed.tier}:${parsed.difficulty}`
+    })).toEqual(["0:Normal", "1:Awakened", "2:Adaptive", "3:Fused", "4:Refined"])
+  })
+
+  it("parses a multi-space invite and a create line with no instance number", () => {
+    expect(parseLine(line("18:00:00", invite("Kaesora 4 (Refined)", "   ")))).toMatchObject({
+      kind: "instance-invite",
+      name: "Mira",
+      zone: "Kaesora",
+      suffix: null,
+      tier: 4,
+      difficulty: "Refined"
+    })
+    expect(parseLine(line("18:00:00", "Player Tessa creating instance Veeshan's Peak."))).toMatchObject({
+      kind: "instance-create",
+      name: "Tessa",
+      zone: "Veeshan's Peak",
+      id: null
+    })
+  })
+
+  it("does not treat difficulty or tier as a crawl signal", () => {
+    expect(crawlFromInstanceName("Kaesora 4 (Refined)")).toBe(true)
+    expect(crawlFromInstanceName("Kaesora 0 (Normal)")).toBe(true)
+    expect(crawlFromInstanceName("Kaesora - Group 4 (Refined)")).toBe(false)
+    expect(crawlFromInstanceName("The Field of Bone 0 (Normal)")).toBe(false)
+    expect(describeZone("The Field of Bone").kind).toBe("outdoor")
   })
 })
 
 describe("Dungeon Crawl auto-detect", () => {
-  it("auto-starts from the create line and binds on zone-in", () => {
+  it("confirms a crawl from a no-suffix dungeon invite plus the matching add", () => {
     const spawn = feed(tracker(), [
       line("17:59:00", "You have entered Kaesora."),
-      line("18:00:00", "Player Rahh creating instance Kaesora 9657.")
+      line("18:00:00", invite("Kaesora 2 (Adaptive)")),
+      line("18:00:05", "Tessa has been added to Kaesora."),
+      line("18:00:10", "You have entered Kaesora 2 (Adaptive)."),
+      line("18:01:00", "You have slain Xalgoz!")
     ])
-    expect(spawn.view(at("18:00:01")).crawl).toMatchObject({ on: true, armed: true, auto: true })
-    feed(spawn, [line("18:00:10", "You have entered Kaesora 4 (Refined).")])
-    const view = spawn.view(at("18:00:20"))
-    expect(view.crawl).toMatchObject({ on: true, muted: true, auto: true, place: "Kaesora · 4 · Refined" })
-    expect(view.crawl.elapsedMs).toBeGreaterThan(0)
-    expect(view.crawl.records[0]).toMatchObject({ zone: "Kaesora", outcome: "open", auto: true })
+    const view = spawn.view(at("18:01:10"))
+    expect(view.crawl).toMatchObject({ on: true, muted: true, auto: true, pending: false })
+    expect(view.timers).toEqual([])
+    expect(view.crawl.records[0]).toMatchObject({ zone: "Kaesora", outcome: "open", tier: 2, difficulty: "Adaptive" })
   })
 
-  it("auto-starts from the join line", () => {
+  it("does not start a crawl from a Group invite", () => {
     const spawn = feed(tracker(), [
-      line("17:59:00", "You have entered The Field of Bone."),
-      line("18:00:00", "Rahh has been added to Kaesora."),
-      line("18:00:10", "You have entered Kaesora 4 (Refined).")
+      line("18:00:00", invite("Kaesora - Group 4 (Refined)")),
+      line("18:00:05", "Tessa has been added to Kaesora - Group."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!")
     ])
-    expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, muted: true, auto: true, zone: "Kaesora" })
+    const view = spawn.view(at("18:01:10"))
+    expect(view.crawl.on).toBe(false)
+    expect(view.crawl.records).toEqual([])
+    expect(view.timers.map((row) => row.mob)).toEqual(["Xalgoz"])
   })
 
-  it("does not start a crawl for a non-crawl raid instance", () => {
+  it("does not start a crawl from an outdoor invite with no suffix", () => {
     const spawn = feed(tracker(), [
-      line("17:59:00", "You have entered Karnor's Castle."),
-      line("18:00:00", "Player Rahh creating instance Karnor's Castle 9657."),
-      line("18:00:01", "Rahh has been added to Karnor's Castle."),
-      line("18:00:10", "You have entered Karnor's Castle 4 (Refined).")
+      line("18:00:00", invite("The Field of Bone 0 (Normal)")),
+      line("18:00:05", "Tessa has been added to The Field of Bone."),
+      line("18:00:10", "You have entered The Field of Bone.")
     ])
     expect(spawn.view(at("18:00:20")).crawl.on).toBe(false)
     expect(spawn.view(at("18:00:20")).crawl.records).toEqual([])
   })
 
-  it("records a completed crawl with Reward Chest motes and fragments", () => {
+  it("keeps a self-create pending with alerts unmuted, then records completion", () => {
     const spawn = feed(tracker(), [
-      line("18:00:00", "Player Rahh creating instance Kaesora 9657."),
+      line("18:00:00", "Player Tessa creating instance Kaesora 2875."),
       line("18:00:10", "You have entered Kaesora 4 (Refined)."),
-      line("18:30:00", "You have completed the Dungeon Crawl and earned reward loot!"),
-      line("18:30:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
-      line("18:30:00", "You looted 4 Fragment of Major Potential from Reward Chest and stored it in your currency"),
-      line("18:30:01", "You looted a Mote of Major Potential from Reward Chest and stored it in your currency")
+      line("18:01:00", "You have slain Xalgoz!")
     ])
-    const view = spawn.view(at("18:30:10"))
-    expect(view.crawl.on).toBe(false)
-    expect(view.crawl.records).toHaveLength(1)
-    expect(view.crawl.records[0]).toMatchObject({
-      zone: "Kaesora",
-      outcome: "completed",
-      motes: 5,
-      fragments: 4
-    })
-    expect(view.crawl.records[0].durationMs).toBe(at("18:30:00") - at("18:00:00"))
+    const pending = spawn.view(at("18:01:20")).crawl
+    expect(pending).toMatchObject({ on: false, pending: true, pendingZone: "Kaesora", muted: false })
+    expect(pending.elapsedMs).toBeGreaterThan(0)
+    expect(spawn.view(at("18:01:20")).timers.map((row) => row.mob)).toEqual(["Xalgoz"])
+    feed(spawn, [
+      line("18:50:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:50:00", "You gained reward experience from the Dungeon Crawl!"),
+      line("18:50:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("18:50:00", "You looted 4 Fragment of Major Potential from Reward Chest and stored it in your currency")
+    ])
+    const done = spawn.view(at("18:50:10")).crawl
+    expect(done.on).toBe(false)
+    expect(done.records).toHaveLength(1)
+    expect(done.records[0]).toMatchObject({ zone: "Kaesora", outcome: "completed", motes: 4, fragments: 4, tier: 4, difficulty: "Refined" })
   })
 
-  it("records instance removal as abandoned", () => {
+  it("records nothing for a self-create removed with a Solo suffix", () => {
     const spawn = feed(tracker(), [
-      line("18:00:00", "Player Rahh creating instance Kaesora 9657."),
+      line("18:00:00", "Player Tessa creating instance Karnor's Castle 14935."),
+      line("18:00:10", "You have entered Karnor's Castle 4 (Refined)."),
+      line("18:40:00", "Tessa has been removed from Karnor's Castle - Solo.")
+    ])
+    expect(spawn.view(at("18:40:10")).crawl.records).toEqual([])
+    expect(spawn.view(at("18:40:10")).crawl.pending).toBe(false)
+  })
+
+  it("records nothing for a no-number raid create and its Solo removal", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("18:00:10", "You have entered Veeshan's Peak."),
+      line("18:20:00", "Tessa has been removed from Veeshan's Peak - Solo.")
+    ])
+    expect(spawn.view(at("18:20:10")).crawl.records).toEqual([])
+  })
+
+  it("records nothing for a Group removal", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance The Ruins of Sebilis 366."),
+      line("18:00:10", "You have entered The Ruins of Sebilis 4 (Refined)."),
+      line("18:30:00", "Tessa has been removed from The Ruins of Sebilis - Group.")
+    ])
+    expect(spawn.view(at("18:30:10")).crawl.records).toEqual([])
+  })
+
+  it("records nothing when a pending self-create is removed with no suffix and no completion", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 853."),
       line("18:00:10", "You have entered Kaesora 4 (Refined)."),
-      line("18:20:00", "Rahh has been removed from Kaesora.")
+      line("18:40:00", "Tessa has been removed from Kaesora.")
+    ])
+    expect(spawn.view(at("18:40:10")).crawl).toMatchObject({ on: false, pending: false, records: [] })
+  })
+
+  it("records a confirmed crawl removed without completion as abandoned", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", invite("Kaesora 4 (Refined)")),
+      line("18:00:05", "Tessa has been added to Kaesora."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:20:00", "Tessa has been removed from Kaesora.")
     ])
     expect(spawn.view(at("18:20:10")).crawl.on).toBe(false)
-    expect(spawn.view(at("18:20:10")).crawl.records[0]).toMatchObject({ zone: "Kaesora", outcome: "abandoned" })
+    expect(spawn.view(at("18:20:10")).crawl.records[0]).toMatchObject({ zone: "Kaesora", outcome: "abandoned", tier: 4, difficulty: "Refined" })
+  })
+
+  it("lets a manual on confirm a pending instance", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 2875."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined).")
+    ])
+    expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: false, pending: true })
+    spawn.setCrawl(true, at("18:00:30"))
+    expect(spawn.view(at("18:00:40")).crawl).toMatchObject({ on: true, muted: true, pending: false })
   })
 
   it("stops auto-restart after a manual off until the next new instance", () => {
     const spawn = feed(tracker(), [
-      line("18:00:00", "Player Rahh creating instance Kaesora 9657."),
-      line("18:00:01", "Rahh has been added to Kaesora."),
+      line("18:00:00", invite("Kaesora 4 (Refined)")),
+      line("18:00:05", "Tessa has been added to Kaesora."),
       line("18:00:10", "You have entered Kaesora 4 (Refined).")
     ])
     spawn.setCrawl(false, at("18:05:00"))
-    expect(spawn.view(at("18:05:10")).crawl.on).toBe(false)
-    feed(spawn, [line("18:05:20", "Rahh has been added to Kaesora.")])
-    expect(spawn.view(at("18:05:30")).crawl.on).toBe(false)
     feed(spawn, [
-      line("18:20:00", "Player Rahh creating instance Kaesora 7777."),
-      line("18:20:10", "You have entered Kaesora 4 (Refined).")
+      line("18:05:10", invite("Kaesora 4 (Refined)")),
+      line("18:05:15", "Tessa has been added to Kaesora.")
     ])
-    expect(spawn.view(at("18:20:20")).crawl).toMatchObject({ on: true, auto: true, muted: true })
+    expect(spawn.view(at("18:05:20")).crawl.on).toBe(false)
+    feed(spawn, [
+      line("18:40:00", invite("The Ruins of Sebilis 3 (Fused)")),
+      line("18:40:05", "Tessa has been added to The Ruins of Sebilis."),
+      line("18:40:10", "You have entered The Ruins of Sebilis 3 (Fused).")
+    ])
+    expect(spawn.view(at("18:40:20")).crawl).toMatchObject({ on: true, muted: true })
   })
 
   it("still lets a manual toggle start crawl with no detected instance", () => {
@@ -129,10 +226,10 @@ describe("Dungeon Crawl auto-detect", () => {
     expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, armed: true, auto: false })
   })
 
-  it("reads CRLF create, join, complete, and chest lines the same as LF", () => {
+  it("reads CRLF invite, create, complete, and chest lines the same as LF", () => {
     const rows = [
-      line("18:00:00", "Player Rahh creating instance Kaesora 9657."),
-      line("18:00:01", "Rahh has been added to Kaesora."),
+      line("18:00:00", invite("Kaesora 4 (Refined)")),
+      line("18:00:05", "Tessa has been added to Kaesora."),
       line("18:00:10", "You have entered Kaesora 4 (Refined)."),
       line("18:30:00", "You have completed the Dungeon Crawl and earned reward loot!"),
       line("18:30:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency")
@@ -144,9 +241,9 @@ describe("Dungeon Crawl auto-detect", () => {
     let zone: ZoneHit | null = null
     for (const ev of parseLog(crlf)) {
       if (ev.kind === "zone") zone = ev.zone
-      spawn.note(ev, { zone, credited: false, character: "Rahh", live: true })
+      spawn.note(ev, { zone, credited: false, character: "Tessa", live: true })
     }
-    expect(spawn.view(at("18:30:10")).crawl.records[0]).toMatchObject({ outcome: "completed", motes: 4 })
+    expect(spawn.view(at("18:30:10")).crawl.records[0]).toMatchObject({ outcome: "completed", motes: 4, difficulty: "Refined" })
   })
 })
 
@@ -161,7 +258,7 @@ afterEach(() => {
 
 async function boot(text: string, maxRead?: number) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "chron-crawl-auto-"))
-  const file = path.join(dir, "eqlog_Rahh_freeport.txt")
+  const file = path.join(dir, "eqlog_Tessa_freeport.txt")
   writeFileSync(file, text)
   mkdirSync(path.join(dir, "data"), { recursive: true })
   const host = new Host({ userData: path.join(dir, "data"), dataDir: DATA, logPath: file, network: false, maxRead })
@@ -176,7 +273,7 @@ describe("crawl history and live tail", () => {
   it("rebuilds a finished crawl from the log and does not leave crawl mode on", async () => {
     const text = [
       line("18:00:00", "You have entered Kaesora."),
-      line("18:00:01", "Player Rahh creating instance Kaesora 9657."),
+      line("18:00:01", "Player Tessa creating instance Kaesora 9657."),
       line("18:00:10", "You have entered Kaesora 4 (Refined)."),
       line("18:30:00", "You have completed the Dungeon Crawl and earned reward loot!"),
       line("18:30:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
@@ -191,7 +288,7 @@ describe("crawl history and live tail", () => {
   it("does not duplicate a crawl when older history and the live tail both see it", async () => {
     const older = [
       line("17:00:00", "You have entered Kaesora."),
-      line("17:00:01", "Player Rahh creating instance Kaesora 1111."),
+      line("17:00:01", "Player Tessa creating instance Kaesora 1111."),
       line("17:00:10", "You have entered Kaesora 4 (Refined)."),
       line("17:20:00", "You have completed the Dungeon Crawl and earned reward loot!"),
       line("17:20:00", "You looted 2 Mote of Major Potential from Reward Chest and stored it in your currency"),
@@ -199,7 +296,7 @@ describe("crawl history and live tail", () => {
     ].join("\n") + "\n"
     const tail = [
       line("18:00:00", "You have entered Kaesora."),
-      line("18:00:01", "Player Rahh creating instance Kaesora 2222."),
+      line("18:00:01", "Player Tessa creating instance Kaesora 2222."),
       line("18:00:10", "You have entered Kaesora 4 (Refined)."),
       line("18:25:00", "You have completed the Dungeon Crawl and earned reward loot!"),
       line("18:25:00", "You looted 3 Fragment of Major Potential from Reward Chest and stored it in your currency"),

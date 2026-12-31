@@ -485,8 +485,8 @@ describe("review fixes for instance timers and crawl mode", () => {
       line("18:20:05", "You have entered Kaesora 4 (Refined)."),
       line("18:21:00", "You have slain Xalgoz!")
     ])
-    expect(spawn.view(at("18:21:10")).crawl).toMatchObject({ on: true, muted: true, auto: true })
-    expect(spawn.view(at("18:21:10")).timers).toEqual([])
+    expect(spawn.view(at("18:21:10")).crawl.on).toBe(false)
+    expect(spawn.view(at("18:21:10")).timers.map((row) => row.mob)).toEqual(["Xalgoz"])
     expect(spawn.view(at("18:21:10")).crawl.records.some((row) => row.outcome === "abandoned")).toBe(true)
   })
 

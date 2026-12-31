@@ -1,4 +1,4 @@
-import { SPAWN_WARN_MAX, SPAWN_WARN_MIN, formatSpawn, parseSpawnTime, type CrawlRecord, type SpawnSource, type SpawnTimerView, type SpawnView } from "../shared/spawns"
+import { SPAWN_WARN_MAX, SPAWN_WARN_MIN, crawlDifficultyLabel, formatSpawn, parseSpawnTime, type CrawlRecord, type SpawnSource, type SpawnTimerView, type SpawnView } from "../shared/spawns"
 import type { Command, Snapshot } from "../shared/view"
 
 type Send = (cmd: Command) => void
@@ -60,9 +60,18 @@ function header(spawns: SpawnView, send: Send): HTMLElement {
 function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Dungeon Crawl"))
-  const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0, auto: false, startedAt: 0, elapsedMs: 0, records: [] }
+  const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0, auto: false, pending: false, pendingZone: "", startedAt: 0, elapsedMs: 0, records: [] }
   if (!crawl.on) {
-    card.append(el("p", "muted", "Creating or joining a dungeon instance turns Dungeon Crawl on. You can also turn it on before or as you enter. Respawn alerts and new timers stay off until the crawl ends, you leave that instance, three hours pass, or you turn this off."))
+    card.append(el("p", "muted", crawl.pending
+      ? `Watching ${crawl.pendingZone || "this instance"}. Crawl mode stays off until a crawl is confirmed, the crawl completes, or you turn it on. Respawn alerts stay on.`
+      : "A join invite with no Group or Solo suffix can turn Dungeon Crawl on. Creating an instance waits until the crawl completes or you turn crawl mode on. Respawn alerts stay on until then."))
+    if (crawl.pending) {
+      const elapsed = document.createElement("p")
+      elapsed.id = "spawn-crawl-elapsed"
+      elapsed.className = "spawn-clock"
+      elapsed.textContent = formatSpawn(Math.floor((crawl.elapsedMs || 0) / 1000))
+      card.append(el("p", "faint", "Elapsed"), elapsed)
+    }
     const start = document.createElement("button")
     start.type = "button"
     start.id = "spawn-crawl-on"
@@ -104,8 +113,9 @@ function crawlHistory(records: CrawlRecord[]): HTMLElement {
   const body = el("tbody")
   for (const row of records.slice(0, 12)) {
     const tr = el("tr")
+    const difficulty = crawlDifficultyLabel(row.tier, row.difficulty)
     tr.append(
-      el("td", "", row.place || row.zone),
+      el("td", "", `${row.place || row.zone}${difficulty ? ` · ${difficulty}` : ""}`),
       el("td", "faint", `${clockTime(row.start)} · ${formatSpawn(Math.floor((row.durationMs || 0) / 1000))}`),
       el("td", "", row.outcome === "open" ? "In progress" : row.outcome === "completed" ? "Completed" : "Abandoned"),
       el("td", "", `${row.motes} ${row.motes === 1 ? "mote" : "motes"}, ${row.fragments} ${row.fragments === 1 ? "fragment" : "fragments"}`)
