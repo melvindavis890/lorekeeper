@@ -79,7 +79,7 @@ export function comparePicker(pair: Pair, state: CompareState, log: string, send
 export function coverageNote(stats: ParseStats, side: string): string {
   const { fights, detailed } = stats.coverage
   if (detailed >= fights) return ""
-  if (!detailed) return `Side ${side} is an older fight. Chronicle keeps its totals, but not its damage sources, procs, or resists.`
+  if (!detailed) return `Side ${side} is an older fight. Lorekeeper keeps its totals, but not its damage sources, procs, or resists.`
   return `Side ${side}: damage sources, procs, and resists cover ${detailed} of ${fights} fights. Older fights keep totals only.`
 }
 

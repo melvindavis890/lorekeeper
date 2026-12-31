@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The app is called Lorekeeper again.
+
 ## 1.2.1 - 2026-12-30
 
 - **Fights that start in the same second**: Two pulls that open in the same second now keep separate saved deletes and combines, including when older history is loaded after the newest part of the log. A fight you deleted or combined in an earlier version still covers every fight that shared its old key.

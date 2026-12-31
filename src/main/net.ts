@@ -2,7 +2,7 @@ import https from "node:https"
 import { allowedUpdateUrl } from "../shared/update"
 import { APP_VERSION } from "../shared/version"
 
-const AGENT = `Chronicle/${APP_VERSION} (unofficial fan log tracker; low-frequency check)`
+const AGENT = `Lorekeeper/${APP_VERSION} (unofficial fan log tracker; low-frequency check)`
 
 const TEXT_HOSTS = new Set(["www.everquestlegends.com", "everquestlegends.com", "eqlwiki.com"])
 
@@ -18,7 +18,7 @@ export function allowedTextUrl(url: string): boolean {
 
 /** Wiki and patch pages are far smaller. A page past this is not one of them. */
 const TEXT_LIMIT = 32 * 1024 * 1024
-/** An installer past this is not a Chronicle build. Stop before the checksum. */
+/** An installer past this is not a Lorekeeper build. Stop before the checksum. */
 export const BUFFER_LIMIT = 256 * 1024 * 1024
 let bufferLimit = BUFFER_LIMIT
 

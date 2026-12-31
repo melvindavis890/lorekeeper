@@ -1,6 +1,6 @@
-# Releasing Chronicle
+# Releasing Lorekeeper
 
-Chronicle versions follow `package.json`. The copy shown in the app is `APP_VERSION` in `src/shared/version.ts`, and the two must match. `package.json` `"name"` stays `lorekeeper`, and the Windows product name stays Lorekeeper, so the install path and `%APPDATA%\Lorekeeper` user data folder do not move.
+Lorekeeper versions follow `package.json`. The copy shown in the app is `APP_VERSION` in `src/shared/version.ts`, and the two must match. `package.json` `"name"` stays `lorekeeper`, and the Windows product name stays Lorekeeper, so the install path and `%APPDATA%\Lorekeeper` user data folder do not move.
 
 1. Put the release changes on `main`, with the new version in `package.json` and `src/shared/version.ts`.
 2. Start the release one of two ways:

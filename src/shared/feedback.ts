@@ -84,7 +84,7 @@ export function diagnosticsText(input: DiagnosticsInput): string {
   // The host calls the player "You" until a log names a character.
   const character = input.character === "You" ? "" : input.character
   return [
-    `App: Chronicle ${plain(input.appVersion)}`,
+    `App: Lorekeeper ${plain(input.appVersion)}`,
     `System: ${system ? `${osName(system.platform)} ${plain(system.version)} (${plain(system.arch)}), Electron ${plain(system.electron)}` : "unknown"}`,
     `Character: ${plain(character) || "none"}`,
     `Zone: ${plain(input.zone) || "unknown"}`,
@@ -124,7 +124,7 @@ export function reportText(report: FeedbackReport): string {
 export function feedbackIssueUrl(report: FeedbackReport): { url: string; complete: boolean } {
   const url = issueUrl(report, report.body)
   if (url.length <= FEEDBACK_URL_MAX) return { url, complete: true }
-  const note = "This report was too long for a link. In Chronicle, press Copy report text, then paste it here in place of this line."
+  const note = "This report was too long for a link. In Lorekeeper, press Copy report text, then paste it here in place of this line."
   return { url: issueUrl(report, note), complete: false }
 }
 

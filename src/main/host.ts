@@ -674,7 +674,7 @@ export class Host {
       quests: questBoard,
       races: {
         credit: this.raceCredit,
-        note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Chronicle only moves a bar from faction standing lines and from what you type.",
+        note: "Personal faction runs from -2000 to +2000. A consider line also adds race, class, and spells, so Lorekeeper only moves a bar from faction standing lines and from what you type.",
         rows: raceRows
       },
       sky: this.skySnapshot(),
@@ -1262,7 +1262,7 @@ export class Host {
     if (!this.network) {
       if (manual) {
         this.updateStatus = "offline"
-        this.updateDetail = "Chronicle is offline, so it did not check for updates."
+        this.updateDetail = "Lorekeeper is offline, so it did not check for updates."
         this.publish()
       }
       return
@@ -2151,7 +2151,7 @@ export class Host {
       }
       if (this.logPath && !existsSync(this.logPath)) {
         if (!this.readError) {
-          this.readError = "The log file is missing. Chronicle will read it when it comes back."
+          this.readError = "The log file is missing. Lorekeeper will read it when it comes back."
           this.publish()
         }
       }
@@ -2334,7 +2334,7 @@ export class Host {
       emptyBuffs,
       gaps: [
         "Hammer of Souls has no wiki page, so it is missing from the cleric list.",
-        "Spell IDs are published only through level 50. Chronicle matches spells by name.",
+        "Spell IDs are published only through level 50. Lorekeeper matches spells by name.",
         "Buffs the wiki does not list on Buff Lines stay stacking unknown. They are not guessed.",
         "Disc and poison durations are not observable in the log, so they are not timed."
       ]
@@ -3250,7 +3250,7 @@ function findSpellbooks(dir: string, character: string, server: string | null): 
 }
 
 function inventoryPrompt(file: string | null, age: number | null): string | null {
-  if (!file) return "No inventory export found. In game, run /outputfile inventory. Chronicle reads Char_server-Inventory.txt from the folder above Logs."
+  if (!file) return "No inventory export found. In game, run /outputfile inventory. Lorekeeper reads Char_server-Inventory.txt from the folder above Logs."
   if (age !== null && age > STALE_HOURS) return `This inventory export is ${age.toFixed(1)} hours old. Run /outputfile inventory when you want a fresh one.`
   return null
 }
@@ -3261,9 +3261,9 @@ function normalizeClass(input: string): string | null {
 
 const SETTINGS_NOTICE = {
   ok: null,
-  reset: "Your settings file was damaged, so Chronicle restored the defaults. The damaged file was saved as settings.json.broken.",
-  restored: "Your settings file was damaged, so Chronicle went back to its last good copy, settings.json.bak. The damaged file was saved as settings.json.broken.",
-  locked: "Another program is holding your settings file, so Chronicle is running on defaults and will not save changes. Your file is untouched. Close Chronicle and open it again."
+  reset: "Your settings file was damaged, so Lorekeeper restored the defaults. The damaged file was saved as settings.json.broken.",
+  restored: "Your settings file was damaged, so Lorekeeper went back to its last good copy, settings.json.bak. The damaged file was saved as settings.json.broken.",
+  locked: "Another program is holding your settings file, so Lorekeeper is running on defaults and will not save changes. Your file is untouched. Close Lorekeeper and open it again."
 }
 
 function finiteOrNull(value: unknown): number | null {

@@ -591,8 +591,8 @@ function sidebar(): HTMLElement {
   const aside = el("aside", sidebarClass())
   aside.setAttribute("aria-label", "Sections")
   const brand = el("div", "side-brand")
-  const word = el("h1", "word", "Chronicle")
-  const mark = el("span", "word-mark", "Ch")
+  const word = el("h1", "word", "Lorekeeper")
+  const mark = el("span", "word-mark", "Lk")
   brand.append(word, mark)
   brand.append(el("p", "tagline", "an unofficial log tracker"))
   aside.append(brand, characterBlock(), sectionNav(), sidePin())
@@ -652,7 +652,7 @@ function versionLine(): HTMLElement {
   line.append(version)
   if (snap?.updateStatus === "available" && snap.updateVersion && !snap.updateDismissed) {
     const badge = el("span", "update-badge", "Update")
-    badge.title = `Chronicle ${snap.updateVersion} is available`
+    badge.title = `Lorekeeper ${snap.updateVersion} is available`
     line.append(badge)
   }
   return line
@@ -727,7 +727,7 @@ function panel(): HTMLElement {
   const main = el("main", "main")
   main.id = "main"
   if (!snap) {
-    main.append(el("p", "", "Chronicle is getting ready."))
+    main.append(el("p", "", "Lorekeeper is getting ready."))
     return main
   }
   // Above the notices, so one coming or going does not move the sub-tabs under the pointer.
@@ -912,7 +912,7 @@ function footer(): HTMLElement {
   const foot = el("footer", "foot")
   foot.textContent = snap
     ? `${snap.disclaimer} Spell lists, ranks, quest steps, raid targets, and item uses credit the EverQuest Legends Wiki, CC BY-SA 4.0.`
-    : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool."
+    : "EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool."
   return foot
 }
 
@@ -1861,7 +1861,7 @@ function highlight(text: string, q: string): HTMLElement {
 function updateBanner(s: Snapshot): HTMLElement | null {
   if (s.updateStatus !== "available" || !s.updateVersion || s.updateDismissed) return null
   const block = el("div", "banner")
-  block.append(el("strong", "", `Chronicle ${s.updateVersion} is available`))
+  block.append(el("strong", "", `Lorekeeper ${s.updateVersion} is available`))
   if (s.updateNotes) {
     const notes = s.updateNotes.length > 700 ? `${s.updateNotes.slice(0, 700)}…` : s.updateNotes
     block.append(el("p", "note", notes))
@@ -1924,7 +1924,7 @@ function loot(s: Snapshot): HTMLElement {
   }))
   wrap.append(el("p", "", lootCountLine(s.coin, view.entries, view.items)))
   if (!s.loot.length) {
-    wrap.append(el("p", "muted", "No loot lines in this log yet. Chronicle keeps drops, sales, depot moves, and collection turn-ins."))
+    wrap.append(el("p", "muted", "No loot lines in this log yet. Lorekeeper keeps drops, sales, depot moves, and collection turn-ins."))
     lootViewKey = key
     lootViewNode = wrap
     return wrap
@@ -2188,7 +2188,7 @@ function settings(s: Snapshot): HTMLElement {
   notes.append(el("p", "faint", s.epics.credit))
   notes.append(el("p", "faint", `${s.patches.credit} ${s.patches.timeNote}`))
   about.append(notes)
-  about.append(el("p", "faint", "If Chronicle hits a problem, a note is saved on this computer. Nothing is sent out."))
+  about.append(el("p", "faint", "If Lorekeeper hits a problem, a note is saved on this computer. Nothing is sent out."))
   const help = el("div", "row")
   help.append(button("Send feedback or report a bug", () => showSection("feedback"), "primary"))
   help.append(button("Open crash notes", () => send({ type: "open-crash-notes" }), "ghost"))
@@ -2263,7 +2263,7 @@ function overlayOpacityField(s: Snapshot): HTMLElement {
 function updateCard(s: Snapshot): HTMLElement {
   const card = el("section", "card stack")
   card.append(el("p", "kicker", "Updates"))
-  card.append(el("h2", "", `Chronicle ${s.appVersion}`))
+  card.append(el("h2", "", `Lorekeeper ${s.appVersion}`))
   const row = el("div", "row")
   row.append(button(s.updateCheck ? "Auto-check is on" : "Auto-check is off", () => send({ type: "set-update-check", on: !s.updateCheck }), s.updateCheck ? "primary" : "ghost"))
   row.append(button(s.updateStatus === "checking" ? "Checking…" : "Check for updates", () => send({ type: "check-update" }), "ghost"))
@@ -2278,8 +2278,8 @@ function updateCard(s: Snapshot): HTMLElement {
   tray.append(trayBox, document.createTextNode(" Minimize to tray on close"))
   card.append(tray)
   card.append(el("p", "faint", s.minimizeToTray
-    ? "Closing the window hides Chronicle. The tray icon can show it again or quit."
-    : "Closing the window quits Chronicle and closes the overlays."))
+    ? "Closing the window hides Lorekeeper. The tray icon can show it again or quit."
+    : "Closing the window quits Lorekeeper and closes the overlays."))
   const statusLine = updateStatusLine(s)
   card.append(el("p", "faint", statusLine))
   if (s.updateDetail && s.updateDetail !== statusLine) card.append(el("p", "", s.updateDetail))
@@ -2312,18 +2312,18 @@ function historyCard(s: Snapshot): HTMLElement {
 
 function updateStatusLine(s: Snapshot): string {
   if (s.updateStatus === "checking") return "Checking for updates…"
-  if (s.updateStatus === "available" && s.updateVersion) return `Chronicle ${s.updateVersion} is available.`
+  if (s.updateStatus === "available" && s.updateVersion) return `Lorekeeper ${s.updateVersion} is available.`
   if (s.updateStatus === "current") return "You're on the latest release."
   if (s.updateStatus === "none") return "No release has been published yet."
   if (s.updateStatus === "limited") return "GitHub is rate-limiting update checks. Try again in a few minutes."
   if (s.updateStatus === "offline") return "Could not check for updates."
-  return "Chronicle checks GitHub for a newer release."
+  return "Lorekeeper checks GitHub for a newer release."
 }
 
 function emptyLog(s: Snapshot): HTMLElement {
   const card = el("section", "card stack")
   card.append(el("p", "kicker", "Choose a log"))
-  card.append(el("p", "", "Chronicle tails eqlog_Name_server.txt. It can follow whichever file in the folder was written last."))
+  card.append(el("p", "", "Lorekeeper tails eqlog_Name_server.txt. It can follow whichever file in the folder was written last."))
   card.append(el("p", "faint", `On Windows the usual folder is ${DEFAULT_LOG_DIR}`))
   card.append(el("p", "faint", `Looking in ${s.logDir}`))
   const buttons = el("div", "row")

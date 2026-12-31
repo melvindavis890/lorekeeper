@@ -521,7 +521,7 @@ describe("review fixes for instance timers and crawl mode", () => {
   it("documents that creating or joining a crawl instance ends the previous mute", () => {
     const guide = readFileSync(path.join(__dirname, "..", "USER_GUIDE.md"), "utf8")
     expect(guide).toContain("Creating or joining a new instance of the crawl's zone ends the previous crawl mute")
-    expect(guide).toContain("while the Chronicle main window is focused")
+    expect(guide).toContain("while the Lorekeeper main window is focused")
   })
 
   it("fails the mute check if due() still reports a crawl spawn", () => {

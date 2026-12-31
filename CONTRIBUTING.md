@@ -1,6 +1,6 @@
 # Contributing
 
-Chronicle is Electron and TypeScript, compiled as CommonJS. `npm run typecheck`, `npm test`, and `npm run build` must pass before a branch is merged. Pull requests run all three on Windows and Linux. `npm run build` bundles the renderer without checking its types, so only the typecheck sees those errors. Do not commit game logs or inventory exports.
+Lorekeeper is Electron and TypeScript, compiled as CommonJS. `npm run typecheck`, `npm test`, and `npm run build` must pass before a branch is merged. Pull requests run all three on Windows and Linux. `npm run build` bundles the renderer without checking its types, so only the typecheck sees those errors. Do not commit game logs or inventory exports.
 
 ## Where a change goes
 

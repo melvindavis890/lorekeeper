@@ -185,7 +185,7 @@ function intro(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
   card.append(el("p", "", "Each rule listens to the log. Charm break, death, mez broke, mez wearing off, and mob about to respawn start on. The rest stay quiet until you enable them. A cooldown stops one rule from talking over every line."))
   card.append(slider("Master volume", s.alertVolume, 0, 100, (value) => send({ type: "set-alert-volume", volume: value })))
   card.append(speechPicker(s, send))
-  card.append(el("p", "faint", "The four tones were synthesized for Chronicle. Speech uses a voice installed on this computer. Preview plays a sample and ignores the cooldown."))
+  card.append(el("p", "faint", "The four tones were synthesized for Lorekeeper. Speech uses a voice installed on this computer. Preview plays a sample and ignores the cooldown."))
   return card
 }
 
@@ -208,7 +208,7 @@ function speechPicker(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
       name: "Preview",
       action: "speech",
       sound: "chime",
-      speech: "Chronicle. Charm broke.",
+      speech: "Lorekeeper. Charm broke.",
       volume: Math.max(0, Math.min(1, s.alertVolume / 100)),
       voice: null,
       rate: null
@@ -226,7 +226,7 @@ function speechPicker(s: Snapshot, send: (cmd: Command) => void): HTMLElement {
     wrap.append(el("p", "faint", "No speech voices are installed on this computer."))
   }
   if (saved.missing && s.speech.voice) {
-    const extra = names.length === 0 ? " No speech voices are installed." : " Chronicle is using the system voice."
+    const extra = names.length === 0 ? " No speech voices are installed." : " Lorekeeper is using the system voice."
     wrap.append(el("p", "faint", `${s.speech.voice} is not installed on this computer.${extra}`))
   }
   return wrap
@@ -349,7 +349,7 @@ function triggerFields(draft: AlertRule, s: Snapshot): HTMLElement {
       list.append(option)
     }
     wrap.append(list)
-    wrap.append(el("p", "faint", "Leave this blank to match any buff fade Chronicle knows, including a custom fade line."))
+    wrap.append(el("p", "faint", "Leave this blank to match any buff fade Lorekeeper knows, including a custom fade line."))
     return wrap
   }
   if (trigger.type === "common") {
