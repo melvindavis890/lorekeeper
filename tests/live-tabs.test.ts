@@ -293,4 +293,28 @@ describe("live ticks keep the open tab current", () => {
       api.command = before
     }
   })
+
+  it("copies an epic location, and a live hit does not redraw the steps", async () => {
+    const copied: string[] = []
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text) } } })
+    const press = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("#main button")].find((node) => node.textContent === label)?.click()
+    const host = await start(["[Tue Dec 08 20:00:00 2026] You have entered Neriak - Foreign Quarter.", "[Tue Dec 08 20:00:01 2026] You slash a rat for 10 points of damage."])
+    show("epics")
+    press("All classes")
+    await host.command({ type: "set-epic-scope", scope: "all" })
+    send(host, true)
+    const chips = [...document.querySelectorAll<HTMLButtonElement>("#main .waypoint")]
+    expect(new Set(chips.map((chip) => chip.closest(".step"))).size).toBe(29)
+    expect(new Set(chips.map((chip) => chip.id)).size).toBe(chips.length)
+    const chip = chips.find((node) => node.closest("li")?.textContent?.startsWith("Scout Vyrak")) as HTMLButtonElement
+    chip.click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(copied).toEqual(["/way 248, 4204, 32"])
+    expect(chip.textContent).toContain("Copied")
+    inner(host).ingestLine("[Tue Dec 08 20:00:02 2026] You slash a rat for 25 points of damage.", true)
+    send(host)
+    expect(document.getElementById(chip.id)).toBe(chip)
+    press("Your classes")
+  })
 })
