@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The app is called Lorekeeper again.
+- **Click a location to copy it**: Locations in epic steps are now buttons. One click copies the same `/way` command the EverQuest Legends Wiki copies, such as `/way 248, 4204, 32`. In game, press Enter, then Ctrl+V. Steps with no coordinates in the guide stay plain text.
 
 ## 1.2.1 - 2026-12-30
 
