@@ -464,9 +464,9 @@ describe("replay timers, re-read, and raid binding", () => {
   it("starts the three hour raid limit at the zone-in", () => {
     const spawn = feed(tracker(), [
       line("18:00:00", "Player Tessa creating instance Veeshan's Peak."),
-      line("20:30:00", "You have entered Veeshan's Peak - Solo.")
+      line("18:05:00", "You have entered Veeshan's Peak - Solo.")
     ])
-    expect(spawn.view(at("21:10:00")).crawl.raidMuted).toBe(true)
+    expect(spawn.view(at("21:02:00")).crawl.raidMuted).toBe(true)
   })
 
   it("confirms a crawl when the create is in older history and the zone-in is in the tail", () => {
@@ -477,20 +477,127 @@ describe("replay timers, re-read, and raid binding", () => {
     expect(live.view(at("17:00:20")).crawl).toMatchObject({ on: true, muted: true, pending: false })
   })
 
-  it("does not let an older Solo removal cancel a newer crawl", () => {
+  it("does not let a Solo removal cancel a crawl confirmed by a no-suffix zone-in", () => {
     const spawn = feed(tracker(), [
       line("18:00:00", "Player Tessa creating instance Kaesora 10."),
-      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
-      line("17:00:00", "Tessa has been removed from Kaesora - Solo.")
+      line("18:00:01", "Tessa has been removed from Kaesora - Solo."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined).")
     ])
     expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, muted: true })
+    feed(spawn, [line("18:10:00", "Tessa has been removed from Kaesora - Solo.")])
+    expect(spawn.view(at("18:10:10")).crawl).toMatchObject({ on: true, muted: true })
   })
 
   it("shows the instance place on a crawl started by hand before the zone-in", () => {
-    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora.")])
+    const spawn = feed(tracker(), [
+      line("18:00:00", "You have entered Kaesora."),
+      line("18:00:02", "Player Tessa creating instance Kaesora 12.")
+    ])
     spawn.setCrawl(true, at("18:00:05"))
+    expect(spawn.view(at("18:00:06")).crawl.records[0]?.place || "").not.toContain("Refined")
     feed(spawn, [line("18:00:10", "You have entered Kaesora 4 (Refined).")])
     expect(spawn.view(at("18:00:20")).crawl.records[0]?.place).toBe("Kaesora · 4 · Refined")
+  })
+
+  it("does not let a leftover raid hold mute the next Group instance or crawl", () => {
+    const left = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora."),
+      line("18:00:10", "You have entered Kaesora - Solo 2 (Adaptive)."),
+      line("18:20:00", "You have entered Cabilis.")
+    ])
+    feed(left, [
+      line("18:50:00", "Tessa has been added to Kaesora - Group."),
+      line("18:50:10", "You have entered Kaesora - Group 2 (Adaptive)."),
+      line("18:51:00", "You have slain Xalgoz!")
+    ])
+    expect(left.view(at("18:51:10")).crawl).toMatchObject({ raidMuted: false, on: false })
+    expect(left.view(at("18:51:10")).timers.some((row) => row.mob === "Xalgoz")).toBe(true)
+
+    const crawl = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora."),
+      line("18:00:10", "You have entered Kaesora - Solo."),
+      line("18:20:00", "You have entered Cabilis."),
+      line("18:50:00", "Tessa has been added to Kaesora."),
+      line("18:50:10", "You have entered Kaesora 4 (Refined).")
+    ])
+    expect(crawl.view(at("18:50:20")).crawl).toMatchObject({ on: true, muted: true, raidMuted: false })
+
+    const never = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora."),
+      line("21:10:00", "Tessa has been added to Kaesora - Group."),
+      line("21:10:10", "You have entered Kaesora - Group 2 (Adaptive)."),
+      line("21:11:00", "You have slain Xalgoz!")
+    ])
+    never.view(at("21:11:10"))
+    expect(never.view(at("21:11:10")).crawl.raidMuted).toBe(false)
+    expect(never.view(at("21:11:10")).timers.some((row) => row.mob === "Xalgoz")).toBe(true)
+  })
+
+  it("starts timers in a later Normal instance with the same label as a finished raid", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora."),
+      line("18:00:10", "You have entered Kaesora - Solo 2 (Adaptive)."),
+      line("18:05:00", "You have slain Xalgoz!"),
+      line("18:10:00", "Tessa has been removed from Kaesora - Solo."),
+      line("18:20:00", "Player Tessa creating instance Kaesora 44."),
+      line("18:20:10", "You have entered Kaesora - Solo 2 (Adaptive)."),
+      line("18:21:00", "You have slain Xalgoz!")
+    ])
+    expect(spawn.view(at("18:21:10")).timers.some((row) => row.mob === "Xalgoz")).toBe(true)
+  })
+
+  it("does not keep a raid window open when the create is in history and the removal is in the tail", () => {
+    const older = feed(tracker(), [
+      line("17:00:00", "Player Tessa creating instance Kaesora."),
+      line("17:00:10", "You have entered Kaesora - Solo 2 (Adaptive)."),
+      line("17:05:00", "You have slain Xalgoz!")
+    ], { live: false })
+    const live = feed(tracker(), [
+      line("17:10:00", "Tessa has been removed from Kaesora - Solo."),
+      line("17:20:00", "Player Tessa creating instance Kaesora 55."),
+      line("17:20:10", "You have entered Kaesora - Solo 2 (Adaptive)."),
+      line("17:21:00", "You have slain Xalgoz!")
+    ])
+    live.absorb(older)
+    expect(live.view(at("17:21:10")).timers.some((row) => row.mob === "Xalgoz")).toBe(true)
+  })
+
+  it("keeps crawl mute when the zone-in is long after the create", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("20:30:00", "You have entered Kaesora 4 (Refined).")
+    ])
+    expect(spawn.view(at("21:05:00")).crawl).toMatchObject({ on: true, muted: true })
+  })
+
+  it("clears the raid manual-off flag when a later instance is joined", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("18:00:10", "You have entered Veeshan's Peak - Solo.")
+    ])
+    spawn.setCrawl(false, at("18:05:00"))
+    feed(spawn, [
+      line("18:10:00", "Tessa has been added to Kaesora."),
+      line("18:10:10", "You have entered Kaesora - Solo."),
+      line("18:20:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("18:20:10", "You have entered Veeshan's Peak - Solo."),
+      line("18:20:12", "You cannot leave this Raid instance while in combat.")
+    ])
+    expect(spawn.view(at("18:20:20")).crawl.raidMuted).toBe(true)
+  })
+
+  it("does not restore raid mute from history after a manual off", () => {
+    const older = feed(tracker(), [
+      line("17:00:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("17:00:10", "You have entered Veeshan's Peak - Solo.")
+    ], { live: false })
+    const live = feed(tracker(), [
+      line("17:30:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("17:30:10", "You have entered Veeshan's Peak - Solo.")
+    ])
+    live.setCrawl(false, at("17:31:00"))
+    live.absorb(older)
+    expect(live.view(at("18:00:10")).crawl.raidMuted).toBe(false)
   })
 
   it("does not rewrite settings for plain combat lines", async () => {
@@ -502,6 +609,14 @@ describe("replay timers, re-read, and raid binding", () => {
     await host.whenIdle()
     await new Promise((resolve) => setTimeout(resolve, 1200))
     expect(readFileSync(settings, "utf8")).toBe(before)
+  })
+
+  it("keeps a bare raid zone-in muted after the raid message through the host", async () => {
+    const { host, file } = await boot(`${recent(40_000)} You have entered The Dreadlands.\n`)
+    appendFileSync(file, `${recent(20_000)} Player Tessa creating instance Veeshan's Peak.\n${recent(15_000)} You have entered Veeshan's Peak.\n${recent(14_000)} You cannot leave this Raid instance while in combat.\n`)
+    await vi.waitFor(() => {
+      expect(host.snapshot().spawns.crawl).toMatchObject({ raidInstance: true, raidMuted: true, records: [] })
+    }, { timeout: 6000 })
   })
 })
 

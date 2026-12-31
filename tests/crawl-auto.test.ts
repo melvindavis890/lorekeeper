@@ -421,7 +421,7 @@ describe("crawl history and live tail", () => {
     ].join("\n") + "\n"
     const tail = [
       line("18:00:00", "Player Tessa creating instance Karnor's Castle 14935."),
-      line("18:00:10", "You have entered Karnor's Castle 4 (Refined)."),
+      line("18:00:10", "You have entered Karnor's Castle - Solo 4 (Refined)."),
       line("18:20:00", "Tessa has been removed from Karnor's Castle - Solo."),
       line("18:21:00", "You have entered Cabilis.")
     ].join("\n") + "\n"
