@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.3 - 2026-12-31
 
-- **Dungeon Crawl auto-detect:** After your create or add line, a zone-in with tier 0–4, a known difficulty, and no Group or Solo suffix confirms a crawl. A self-created instance stays pending until that zone-in, the crawl completes, or you turn crawl mode on. Group and Solo removals are treated as Normal and are not recorded. Outdoor and city instances are not crawls. The Spawns tab shows elapsed time and crawl history, including difficulty such as D4 Refined.
-- **Instance zone-in:** After your create or add line, a zone-in with a tier and no Solo or Group suffix confirms a crawl. A Solo or Group suffix is treated as Normal.
-- **Raid instance mute:** A create line with no instance number, or a raid-instance message, pauses respawn timers after you zone into that instance. The pause ends when you leave, when you are removed, when you create another instance, after three hours, or when you resume respawn timers. Raid instances are not saved in crawl history.
+- **Dungeon Crawl auto-detect**: After you create or join an instance, Dungeon Crawl starts when you zone in. A zone-in whose name has a tier and no Group or Solo suffix is a crawl. A Solo or Group instance is a normal run, and respawn alerts stay on until the crawl is confirmed. Outdoor and city instances are not crawls. The Dungeon Crawl toggle still turns crawl mode on or off yourself.
+- **Raid instance mute**: Inside a raid instance, respawn timers and spawn-soon alerts pause. The pause waits until you zone in, so camping the open-world zone does not mute them. Use **Resume respawn timers** to turn them back on. A raid instance is not saved in crawl history.
+- **Crawl history**: The Spawns tab lists each crawl with the zone, difficulty, start, duration, whether it was completed or abandoned, and the Reward Chest motes and fragments.
 
 ## 1.2.2 - 2026-12-31
 
