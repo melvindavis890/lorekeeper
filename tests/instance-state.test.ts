@@ -77,4 +77,12 @@ describe("instance state machine", () => {
     expect(state.crawlOn).toBe(crawl)
     expect(raidMuted(state)).toBe(raid)
   })
+
+  it("keeps a manual armed crawl when a no-suffix removal arrives before the bind", () => {
+    let state = nextInstanceState(emptyMachineState(), { kind: "manual", t: 1, on: true, now: 1 }).state
+    state = { ...state, crawlZone: "Kaesora" }
+    state = nextInstanceState(state, { kind: "remove", t: 2, zone: "Kaesora", suffix: null }).state
+    expect(state.crawlOn).toBe(true)
+    expect(state.crawlArmed).toBe(true)
+  })
 })

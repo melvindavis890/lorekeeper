@@ -31,10 +31,10 @@ export function classifyInstance(input: {
   return "crawl"
 }
 
-/** A raid that is created and never entered ends after this long. */
-export const RAID_ENTER_MS = 10 * 60 * 1000
-/** Crawl and entered-raid mutes last this long from the zone-in. */
+/** Crawl, entered-raid, and never-entered raid holds last this long. */
 export const INSTANCE_HOLD_MS = 3 * 60 * 60 * 1000
+/** A raid that is created and never entered ends after this long. */
+export const RAID_ENTER_MS = INSTANCE_HOLD_MS
 const RAID_ADD_MS = 2 * 60 * 1000
 
 export interface InstanceIdentity {
@@ -192,6 +192,7 @@ function bindCrawl(state: MachineState, t: number, effects: InstanceEffect[]) {
   state.crawlArmed = false
   state.crawlPlace = state.place
   state.crawlZone = state.zone
+  clearPending(state)
   if (state.crawlAuto || !state.crawlActivatedAt) state.crawlActivatedAt = t
   if (!state.crawlStartT) state.crawlStartT = t
   effects.push({ type: "bind-crawl", place: state.place, zone: state.zone, t })
@@ -351,6 +352,7 @@ export function nextInstanceState(prev: MachineState, event: InstanceEvent, with
     if (!zone) return { state, effects: [] }
     if (state.crawlOn && state.crawlAuto && (!state.crawlZone || sameZone(state.crawlZone, zone))) endCrawl(state, event.t, "abandoned", effects)
     if (state.pendingZone && sameZone(state.pendingZone, zone)) clearPending(state)
+    if (state.raidOn && state.raidZone && !sameZone(state.raidZone, zone)) endRaid(state, event.t, effects)
     state.raidOn = true
     state.raidZone = zone
     state.raidCreateT = state.raidCreateT || event.t
@@ -387,7 +389,7 @@ export function nextInstanceState(prev: MachineState, event: InstanceEvent, with
     state.suppressRaid = false
     state.suppressZone = ""
     state.suppressAt = 0
-    if (state.pendingZone) startCrawl(state, state.pendingT || event.t, false, effects)
+    if (state.pendingZone) startCrawl(state, event.now, false, effects)
     else {
       state.crawlOn = true
       state.crawlArmed = true

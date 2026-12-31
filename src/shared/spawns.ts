@@ -716,6 +716,10 @@ export class SpawnTracker {
   /** Log time of the last real zone line. */
   private lastZoneT = 0
   private machine: MachineState = emptyMachineState()
+  /** Instance lines from this read, replayed by absorb when older history is joined. */
+  private instanceSteps: { event: Parameters<typeof nextInstanceState>[1]; live: boolean }[] = []
+  /** True when crawl state was restored from disk, so absorb must keep the live hold. */
+  private loadedCrawl = false
   /** Latest create/add/remove per zone, so older history cannot revive cleared instance timers. */
   private instanceCut = new Map<string, { zone: string; t: number }>()
 
@@ -806,7 +810,9 @@ export class SpawnTracker {
   setCrawl(on: boolean, now: number, zone: ZoneHit | null = this.zone, bind = true) {
     if (bind && zone) this.applyZone(keepInstanceZone(this.zone, zone) ?? zone)
     this.pullMachine()
-    const result = nextInstanceState(this.machine, { kind: "manual", t: this.lastT || now, on, now, bind })
+    const event = { kind: "manual" as const, t: this.lastT || now, on, now, bind }
+    this.instanceSteps.push({ event, live: true })
+    const result = nextInstanceState(this.machine, event)
     const closingPlace = this.crawl.place
     if (result.effects.length) this.applyEffects(result.effects, closingPlace)
     this.pushMachine(result.state)
@@ -859,6 +865,17 @@ export class SpawnTracker {
     this.recordsView = null
     this.crawl = next.hold.on ? { ...next.hold, restored: fromDisk || next.hold.restored } : { ...CRAWL_OFF }
     if (this.crawl.on && !this.crawl.armed && this.crawl.place) this.openCrawlWindow()
+    this.loadedCrawl = Boolean(
+      next.countedThrough
+      || next.records.length
+      || next.hold.on
+      || next.raid?.on
+      || next.pending
+      || next.suppressAuto
+      || next.suppressRaid
+      || next.windows.length
+      || (next.raidWindows && next.raidWindows.length)
+    )
     this.pullMachine()
   }
 
@@ -994,6 +1011,7 @@ export class SpawnTracker {
     }
     else if (ev.kind === "xp" && ev.reward === "the Dungeon Crawl") event = { kind: "crawl-xp", t: ev.t }
     if (!event) return false
+    if (effects) this.instanceSteps.push({ event, live: ctx.live !== false })
     const closingPlace = this.crawl.place
     const result = nextInstanceState(this.machine, event, effects)
     if (effects) this.applyEffects(result.effects, closingPlace)
@@ -1015,25 +1033,22 @@ export class SpawnTracker {
   private applyEffects(effects: InstanceEffect[], closingPlace = this.crawl.place) {
     for (const effect of effects) {
       if (effect.type === "clear-timers") this.clearInstanceTimers(effect.zone, effect.t)
-      else if (effect.type === "open-crawl" || effect.type === "bind-crawl") {
-        if (effect.type === "bind-crawl") {
-          this.crawl.on = true
-          this.crawl.place = effect.place
-          this.crawl.zone = effect.zone
-          this.crawl.armed = false
-        }
-        if (effect.type === "open-crawl") {
-          this.crawl.on = true
-          this.crawl.startT = effect.t
-          this.crawl.zone = effect.zone
-          this.crawl.auto = effect.auto
-        }
+      else if (effect.type === "bind-crawl") {
+        this.crawl.on = true
+        this.crawl.place = effect.place
+        this.crawl.zone = effect.zone
+        this.crawl.armed = false
         this.openCrawlWindow()
-        this.openCrawlRecord(this.crawl.startT || effect.t, this.crawl.auto)
+      } else if (effect.type === "open-crawl") {
+        this.crawl.on = true
+        this.crawl.startT = effect.t
+        this.crawl.zone = effect.zone
+        this.crawl.auto = effect.auto
+        this.openCrawlRecord(effect.t, effect.auto)
       } else if (effect.type === "close-crawl") {
         if (closingPlace) this.closeCrawlWindow(closingPlace, effect.t)
         this.closeCrawlRecord(effect.t, effect.outcome)
-      } else if (effect.type === "open-raid-window") this.openRaidWindow()
+      } else if (effect.type === "open-raid-window") this.openRaidWindow(effect.place, effect.zone, effect.t)
       else if (effect.type === "close-raid-window") {
         for (const row of this.raidWindows) if (row.end === 0 && sameSpawnZone(row.zone, effect.zone)) row.end = effect.t || row.start
       }
@@ -1117,13 +1132,13 @@ export class SpawnTracker {
     return this.crawlWindows.some((row) => row.place === place && t >= row.start && (row.end === 0 || t <= row.end))
   }
 
-  private openRaidWindow() {
-    if (!this.raid?.place) return
-    if (this.raidWindows.some((row) => row.end === 0 && row.place === this.raid?.place)) return
+  private openRaidWindow(place = this.raid?.place || "", zone = this.raid?.zone || "", t = this.raid?.activatedAt || this.lastT) {
+    if (!place) return
+    if (this.raidWindows.some((row) => row.end === 0 && row.place === place)) return
     this.raidWindows.push({
-      place: this.raid.place,
-      zone: this.raid.zone,
-      start: this.raid.activatedAt || this.lastT,
+      place,
+      zone,
+      start: t || this.lastT,
       end: 0
     })
     this.raidWindows.sort((a, b) => a.start - b.start)
@@ -1372,6 +1387,10 @@ export class SpawnTracker {
       if (!have || cut.t > have.t) this.instanceCut.set(zoneKey, cut)
     }
     for (const cut of this.instanceCut.values()) this.dropInstanceRows(cut.zone, cut.t)
+    if (!this.loadedCrawl) {
+      this.replayJoinedHistory(older)
+      return
+    }
     this.mergeCrawlRecords(older.crawlRecords)
     if (!this.suppressAuto && older.suppressAuto) {
       this.suppressAuto = older.suppressAuto
@@ -1408,6 +1427,75 @@ export class SpawnTracker {
     }
     if (this.crawl.on && this.lastCrawlComplete && this.lastCrawlComplete >= (this.crawl.startT || 0)) {
       this.endCrawl(this.lastCrawlComplete, "completed")
+    }
+    this.flushChestWait()
+    if (!this.crawl.on) {
+      for (const row of this.crawlRecords) {
+        if (row.end === 0) {
+          row.end = row.start
+          row.durationMs = 0
+          row.outcome = "abandoned"
+        }
+      }
+      this.touchRecords()
+    }
+    this.syncCrawlPlace(true)
+  }
+
+  /** First launch: older history plus this tail, using the same transition as a single read. */
+  private replayJoinedHistory(older: SpawnTracker) {
+    older.pullMachine()
+    const tailZone = this.zone
+    const tailPlace = this.place
+    const tailZoneT = this.lastZoneT
+    const tailRecords = this.crawlRecords.map((row) => ({ ...row }))
+    this.crawlRecords = older.crawlRecords.map((row) => ({ ...row }))
+    this.touchRecords()
+    this.suppressAuto = older.suppressAuto
+    this.suppressRaid = older.suppressRaid
+    this.suppressZone = older.suppressZone
+    this.suppressAt = older.suppressAt
+    this.pendingInstance = older.pendingInstance ? { ...older.pendingInstance } : null
+    this.pendingInvite = older.pendingInvite ? { ...older.pendingInvite } : null
+    this.raid = older.raid ? { ...older.raid } : null
+    this.crawl = { ...older.crawl }
+    this.crawlWindows = older.crawlWindows.map((row) => ({ ...row }))
+    this.raidWindows = older.raidWindows.map((row) => ({ ...row }))
+    this.machine = { ...older.machine, identity: older.machine.identity ? { ...older.machine.identity } : null }
+    if (!tailZone && older.zone) this.applyZone(older.zone)
+    for (const step of this.instanceSteps) {
+      if (step.event.kind === "zone") this.applyZone(step.event.zone)
+      const expired = nextInstanceState(this.machine, { kind: "expire", t: step.event.t })
+      if (expired.effects.length) this.applyEffects(expired.effects, this.crawl.place)
+      this.pushMachine(expired.state)
+      const closingPlace = this.crawl.place
+      const result = nextInstanceState(this.machine, step.event, true)
+      this.applyEffects(result.effects, closingPlace)
+      this.pushMachine(result.state)
+      if (step.event.kind === "complete") {
+        this.ensureCompletedRecord(step.event.t)
+        this.closeCrawlRecord(step.event.t, "completed")
+        this.flushChestWait()
+      }
+      if (step.event.kind === "raid-message") {
+        const zone = this.raid?.zone || ""
+        this.crawlRecords = this.crawlRecords.filter((row) => !(sameSpawnZone(row.zone, zone) && (row.end === 0 || row.outcome === "abandoned" && row.end === step.event.t)))
+        this.touchRecords()
+      }
+    }
+    if (tailZone) this.applyZone(tailZone)
+    else if (tailPlace) this.place = tailPlace
+    this.lastZoneT = tailZoneT || this.lastZoneT
+    this.pullMachine()
+    this.timers = this.timers.filter((timer) => !this.inCrawlWindow(timer.place, timer.diedAt) && !this.inRaidWindow(timer.place, timer.diedAt))
+    for (const row of tailRecords) {
+      const match = this.crawlRecords.find((have) => sameSpawnZone(have.zone, row.zone) && have.start <= (row.end || row.start) && row.start <= (have.end || Number.POSITIVE_INFINITY))
+      if (!match) continue
+      if (row.motes > match.motes || row.fragments > match.fragments) {
+        match.motes = Math.max(match.motes, row.motes)
+        match.fragments = Math.max(match.fragments, row.fragments)
+        this.touchRecords()
+      }
     }
     this.flushChestWait()
     if (!this.crawl.on) {
