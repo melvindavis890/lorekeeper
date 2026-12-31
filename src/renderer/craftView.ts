@@ -13,7 +13,7 @@ export function craftView(s: Snapshot, send: (cmd: Command) => void): HTMLElemen
   head.append(el("p", "kicker", "Crafting"), el("h2", "", "What your bags can make"))
   wrap.append(head)
   if (!crafting.ready) {
-    head.append(el("p", "muted", "Type /outputfile inventory in game. Chronicle matches your bags and bank against the wiki's tradeskill recipes."))
+    head.append(el("p", "muted", "Type /outputfile inventory in game. Lorekeeper matches your bags and bank against the wiki's tradeskill recipes."))
     return wrap
   }
   if (s.inventoryWhen) head.append(el("p", "faint", `From your inventory export of ${s.inventoryWhen}.${s.inventoryStale ? " It is old. Type /outputfile inventory for a fresh one." : ""}`))

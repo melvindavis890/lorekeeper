@@ -15,7 +15,7 @@ import { parseTimestamp } from "../src/shared/text"
 
 const ROOT = path.join(__dirname, "..")
 const DATA = path.join(ROOT, "data")
-const UPDATE_URL = "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Chronicle.exe"
+const UPDATE_URL = "https://github.com/melvindavis890/lorekeeper/releases/download/v1.2.0/Lorekeeper.exe"
 
 const hosts: { host: Host; dir: string }[] = []
 

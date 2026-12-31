@@ -202,7 +202,7 @@ function header(s: Snapshot, send: (cmd: Command) => void, redraw: () => void): 
   card.append(el("p", "", view.messages.length
     ? `${view.messages.length} ${view.messages.length === 1 ? "tell" : "tells"} with ${view.threads.length} ${view.threads.length === 1 ? "player" : "players"}: ${incoming} in, ${outgoing} out.`
     : "Tells from the log appear here as they arrive."))
-  card.append(el("p", "faint", "The log is the only source. Chronicle does not send tells, and it does not read the game window."))
+  card.append(el("p", "faint", "The log is the only source. Lorekeeper does not send tells, and it does not read the game window."))
 
   const hide = document.createElement("label")
   hide.className = "row tell-hide-pets"

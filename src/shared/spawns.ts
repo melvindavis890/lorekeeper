@@ -373,7 +373,7 @@ export interface SpawnContext {
   /** Active character from the log name. Instance lines for anyone else are ignored. */
   character?: string
   /**
-   * Live tail after Chronicle is following the log. Historical replay leaves this
+   * Live tail after Lorekeeper is following the log. Historical replay leaves this
    * false so an old crawl completion cannot shut a mode the player just turned on.
    */
   live?: boolean

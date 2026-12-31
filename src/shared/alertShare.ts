@@ -258,7 +258,7 @@ function openShare(text: string): { ok: true; value: Record<string, unknown> } |
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "That share string is damaged or incomplete." }
   const row = value as Record<string, unknown>
-  if (row.v !== 1) return { ok: false, error: "This share string is from a newer Chronicle." }
+  if (row.v !== 1) return { ok: false, error: "This share string is from a newer Lorekeeper." }
   if (row.k !== "rules" && row.k !== "rule" && row.k !== "setup") return { ok: false, error: "That share string is damaged or incomplete." }
   return { ok: true, value: row }
 }
@@ -266,7 +266,7 @@ function openShare(text: string): { ok: true; value: Record<string, unknown> } |
 function shareError(text: string): string {
   const trimmed = text.trim()
   if (!trimmed) return "Paste a share string first."
-  if (!trimmed.includes(PREFIX)) return "This is not a Chronicle share string."
+  if (!trimmed.includes(PREFIX)) return "This is not a Lorekeeper share string."
   return "That share string is damaged or incomplete."
 }
 

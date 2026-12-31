@@ -62,6 +62,21 @@ export function planOverlayClose(opts: { quitting: boolean; closingForApp: boole
   return { hide: !opts.quitting && !opts.closingForApp }
 }
 
+/**
+ * Folder name under Electron's appData path. productName is Lorekeeper today, so
+ * this matches the default, and pinning it keeps `%APPDATA%\Lorekeeper` if the
+ * display name ever changes again.
+ */
+export const USER_DATA_FOLDER = "Lorekeeper"
+
+/** Default settings directory. `--user-data` and screenshot runs still override it. */
+export function defaultUserDataDir(
+  appData: string,
+  join: (left: string, right: string) => string = path.join
+): string {
+  return join(appData, USER_DATA_FOLDER)
+}
+
 /** Electron rejects a relative userData path. Absolute paths stay absolute. */
 export function resolveUserDataPath(
   input: string,

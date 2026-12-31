@@ -23,7 +23,7 @@ function header(s: Snapshot, upgrades: UpgradeView): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Upgrades"), el("h2", "", "Mote and +11 planner"))
   if (!upgrades.ready) {
-    card.append(el("p", "muted", "Type /outputfile inventory in game. Chronicle reads your gear, motes, and fragments from that file."))
+    card.append(el("p", "muted", "Type /outputfile inventory in game. Lorekeeper reads your gear, motes, and fragments from that file."))
     return card
   }
   if (s.inventoryWhen) card.append(el("p", "faint", `From your inventory export of ${s.inventoryWhen}.${s.inventoryStale ? " It is old. Type /outputfile inventory for a fresh one." : ""}`))

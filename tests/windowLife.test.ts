@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { focusTarget, planMainClose, planOverlayClose, resolveUserDataPath } from "../src/main/windowLife"
+import { defaultUserDataDir, focusTarget, planMainClose, planOverlayClose, resolveUserDataPath, USER_DATA_FOLDER } from "../src/main/windowLife"
 
 describe("window close", () => {
   it("quits and closes overlays when the window closes", () => {
@@ -19,6 +20,22 @@ describe("window close", () => {
     expect(planOverlayClose({ quitting: false, closingForApp: false })).toEqual({ hide: true })
     expect(planOverlayClose({ quitting: true, closingForApp: false })).toEqual({ hide: false })
     expect(planOverlayClose({ quitting: false, closingForApp: true })).toEqual({ hide: false })
+  })
+
+  it("keeps the user data folder name Lorekeeper", () => {
+    expect(USER_DATA_FOLDER).toBe("Lorekeeper")
+    expect(defaultUserDataDir("C:\\Users\\Ada\\AppData\\Roaming", path.win32.join)).toBe("C:\\Users\\Ada\\AppData\\Roaming\\Lorekeeper")
+    expect(defaultUserDataDir("/home/ada/.config", path.posix.join)).toBe("/home/ada/.config/Lorekeeper")
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { name: string; productName: string }
+    expect(pkg.name).toBe("lorekeeper")
+    expect(pkg.productName).toBe("Lorekeeper")
+    const builder = readFileSync("electron-builder.yml", "utf8")
+    expect(builder).toMatch(/^appId: com\.projectauthors\.lorekeeper$/m)
+    expect(builder).toMatch(/^productName: Lorekeeper$/m)
+    expect(builder).toContain("shortcutName: Lorekeeper")
+    expect(builder).toContain("uninstallDisplayName: Lorekeeper")
+    const main = readFileSync("src/main/main.ts", "utf8")
+    expect(main).toContain('defaultUserDataDir(app.getPath("appData"))')
   })
 
   it("resolves a relative user-data path on Windows and on POSIX", () => {

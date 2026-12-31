@@ -38,7 +38,7 @@ export function feedbackView(s: Snapshot, redraw: () => void): HTMLElement {
 
   const card = el("section", "card stack")
   card.append(el("p", "kicker", "Feedback"), el("h2", "", "Report a bug or suggest something"))
-  card.append(el("p", "muted", "Chronicle opens a filled-in issue on GitHub in your browser. You read it over and send it there with your GitHub account. Issues are public, and nothing is sent from this window."))
+  card.append(el("p", "muted", "Lorekeeper opens a filled-in issue on GitHub in your browser. You read it over and send it there with your GitHub account. Issues are public, and nothing is sent from this window."))
 
   const type = document.createElement("select")
   type.id = "feedback-type"

@@ -1,12 +1,12 @@
-# Chronicle
+# Lorekeeper
 
 **An unofficial log tracker and DPS meter for EverQuest Legends.**
 
-Chronicle is a Windows desktop app that reads the EverQuest Legends (EQL) chat and combat log while you play. It shows a live DPS meter, fight breakdowns, proc, loot, leveling, epic, raid, and alert tracking, and small always-on-top overlays.
+Lorekeeper is a Windows desktop app that reads the EverQuest Legends (EQL) chat and combat log while you play. It shows a live DPS meter, fight breakdowns, proc, loot, leveling, epic, raid, and alert tracking, and small always-on-top overlays.
 
-EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
+EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is an unofficial fan tool and is not made by, endorsed by, or affiliated with Daybreak.
 
-The window, tray, and on-screen copy say Chronicle. Downloads and one-click updates still come from [melvindavis890/lorekeeper](https://github.com/melvindavis890/lorekeeper). The installer and portable build stay `Lorekeeper-Setup.exe` and `Lorekeeper.exe`, and Windows keeps settings in `%APPDATA%\Lorekeeper`, so a v1.0.3 install updates in place and keeps saved settings, logs, and window positions. The updater still checks `https://api.github.com/repos/melvindavis890/lorekeeper/releases/latest`.
+Downloads and one-click updates come from [melvindavis890/lorekeeper](https://github.com/melvindavis890/lorekeeper). The installer and portable build are `Lorekeeper-Setup.exe` and `Lorekeeper.exe`, and Windows keeps settings in `%APPDATA%\Lorekeeper`, so an existing install updates in place and keeps saved settings, logs, and window positions. The updater checks `https://api.github.com/repos/melvindavis890/lorekeeper/releases/latest`.
 
 ## Features
 
@@ -71,13 +71,13 @@ Each file has a matching `.sha256` checksum file. The Windows build is not code-
 ## Quick start
 
 1. In game, type `/log on` so EverQuest Legends writes your log.
-2. Start Chronicle. It looks in:
+2. Start Lorekeeper. It looks in:
 
    `C:\Users\Public\Daybreak Game Company\Installed Games\EverQuest Legends\Logs`
 
    and follows the log that was written last. If your game is installed somewhere else, use **Choose log folder** in Settings.
 3. In game, type `/outputfile inventory` to write `Name_server-Inventory.txt` in the install folder (the folder above `Logs`). Epics, Plane of Sky, and Inventory use this file.
-4. Type `/who` in game so Chronicle can confirm your three classes and level.
+4. Type `/who` in game so Lorekeeper can confirm your three classes and level.
 5. Use **Overlays** to show the DPS and buff overlays. EverQuest Legends needs to run in borderless windowed mode for overlays to sit on top of the game.
 
 See [USER_GUIDE.md](USER_GUIDE.md) for every section and setting.
@@ -102,7 +102,7 @@ Releases are built by `.github/workflows/release.yml` when a `vX.Y.Z` tag is pus
 
 ## Updates
 
-Chronicle checks the public GitHub Releases for a newer version when it starts, at most once every 6 hours, and whenever you press **Check for updates**. A newer version shows a banner with **Update now** and **Later**. The download is checked against the published SHA256 before it replaces anything, and the previous version is restored if the new one does not start. Settings and your log choice are kept.
+Lorekeeper checks the public GitHub Releases for a newer version when it starts, at most once every 6 hours, and whenever you press **Check for updates**. A newer version shows a banner with **Update now** and **Later**. The download is checked against the published SHA256 before it replaces anything, and the previous version is restored if the new one does not start. Settings and your log choice are kept.
 
 ## License
 
@@ -113,8 +113,8 @@ Wiki-derived data files are not MIT. They stay under CC BY-SA 4.0 (see below and
 ## Data credits
 
 - **EverQuest Legends Wiki.** Spell lists, ranks, buff stacking, buff log lines, procs, epic quest steps, Kunark key quests, the quest index, exaltations, race unlocks, raid targets, Plane of Sky tests, alternate advancement notes, item uses, upgrade costs, tradeskill recipes, and respawn times come from the [EverQuest Legends Wiki](https://eqlwiki.com). That text is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit the EverQuest Legends Wiki and keep these data files under that license.
-- **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Chronicle fetches them on your computer and shows only titles, dates, short excerpts, and links back to the full article, in line with Daybreak's terms for quoting. Full note text is not bundled.
+- **Patch notes.** Patch notes are linked from the official [EverQuest Legends patch notes](https://www.everquestlegends.com/patch-notes). Lorekeeper fetches them on your computer and shows only titles, dates, short excerpts, and links back to the full article, in line with Daybreak's terms for quoting. Full note text is not bundled.
 - **Daybreak pages.** Official EverQuest Legends pages were used for reward names, the level cap, and Reincarnation facts.
 - **Inspiration.** [everquest-companion](https://github.com/jmoyers/everquest-companion) by Josh Moyers inspired the idea of a desktop log tracker. None of its code, text, assets, or name are used here.
 
-**Disclaimer:** Chronicle is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Chronicle is not affiliated with or endorsed by Daybreak.
+**Disclaimer:** Lorekeeper is an unofficial fan tool. EverQuest and EverQuest Legends are trademarks of Daybreak Game Company. Lorekeeper is not affiliated with or endorsed by Daybreak.

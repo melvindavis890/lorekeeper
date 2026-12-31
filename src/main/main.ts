@@ -7,7 +7,7 @@ import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
 import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
-import { allowAppNavigation, blockNewWindow, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
+import { allowAppNavigation, blockNewWindow, defaultUserDataDir, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import { readCommand, trustedSender, type IpcSender } from "./ipcGuard"
 import type { Command, CommandAck } from "../shared/view"
@@ -36,6 +36,7 @@ const userData = arg("--user-data")
 if (userData) app.setPath("userData", resolveUserDataPath(userData))
 else if (alertShots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-alert-shots"))
 else if (shots) app.setPath("userData", path.join(app.getPath("temp"), "lorekeeper-shots"))
+else app.setPath("userData", defaultUserDataDir(app.getPath("appData")))
 
 const ACK: CommandAck = { ok: true }
 const REFUSED: CommandAck = { ok: false }
@@ -401,10 +402,10 @@ function installTray(
     const image = loadTrayImage()
     if (image.isEmpty()) return false
     tray = new Tray(image)
-    tray.setToolTip("Chronicle")
+    tray.setToolTip("Lorekeeper")
     paintTray = () => {
       trayMenu = Menu.buildFromTemplate([
-        { label: "Show Chronicle", click: () => showMain(main) },
+        { label: "Show Lorekeeper", click: () => showMain(main) },
         {
           label: "Overlays",
           type: "checkbox",
@@ -423,7 +424,7 @@ function installTray(
         { label: "Reset overlay positions", click: () => overlays.reset() },
         { label: "Check for updates", click: () => { void host.run({ type: "check-update" }) } },
         { type: "separator" },
-        { label: "Quit Chronicle", click: () => app.quit() }
+        { label: "Quit Lorekeeper", click: () => app.quit() }
       ])
       if (tray && !tray.isDestroyed()) tray.setContextMenu(trayMenu)
     }
@@ -457,7 +458,7 @@ function createMain(): BrowserWindow {
     height: 860,
     minWidth: 1180,
     minHeight: 720,
-    title: "Chronicle",
+    title: "Lorekeeper",
     backgroundColor: "#14110e",
     autoHideMenuBar: true,
     webPreferences: prefs()
@@ -493,7 +494,7 @@ function createOverlay(host: Host, panel: OverlayPanel): BrowserWindow {
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: !host.overlayLocked,
-    title: panel === "dps" ? "Chronicle DPS" : "Chronicle buffs",
+    title: panel === "dps" ? "Lorekeeper DPS" : "Lorekeeper buffs",
     backgroundColor: "#14110e",
     webPreferences: prefs()
   })

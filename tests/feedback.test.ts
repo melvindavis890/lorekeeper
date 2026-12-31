@@ -98,7 +98,7 @@ describe("path sanitizing", () => {
 describe("diagnostics", () => {
   it("lists the version, system, character, and session, one per line", () => {
     expect(diagnosticsText(facts()).split(/\r?\n/)).toEqual([
-      "App: Chronicle 1.1.0",
+      "App: Lorekeeper 1.1.0",
       "System: Windows 10.0.22631 (x64), Electron 33.2.1",
       "Character: Rahh",
       "Zone: Field of Bone",

@@ -1,4 +1,4 @@
-# Chronicle - EQL Epic Weapons dataset
+# Lorekeeper - EQL Epic Weapons dataset
 
 ## Re-running the scraper
 
