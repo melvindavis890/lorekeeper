@@ -25,7 +25,12 @@ export function waypointCommand(location: string): string {
   return `/way ${numbers.map((part) => part.trim()).join(", ")}`
 }
 
-/** Split text around its locations. Joining every `text` gives the input back unchanged. */
+/**
+ * Split text around its locations. Joining every `text` gives the input back unchanged.
+ *
+ * Left plain on purpose: an unlabeled pair with no sign ("at 300, 400") and numbers split by spaces
+ * ("(248 4204)"). No bundled step uses either, and both also match ordinary amounts.
+ */
 export function splitWaypoints(text: string): WaypointPart[] {
   const parts: WaypointPart[] = []
   let from = 0

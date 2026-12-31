@@ -741,6 +741,25 @@ mark { background: transparent; color: var(--copper); font-weight: 700; }
   color: var(--copper-ink);
   font-weight: 600;
 }
+/* Shown next to the button when a copy fails. One click highlights all of it. */
+.waypoint-manual {
+  margin: 0 6px;
+  padding: 3px 8px;
+  border: 1px dashed var(--warn);
+  border-radius: 6px;
+  color: var(--ink);
+  user-select: all;
+  cursor: text;
+}
+.sr-only {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .step-check { display: flex; gap: 8px; align-items: flex-start; }
 .step-check input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--copper); flex: 0 0 auto; }
 .tick { display: inline-block; width: 1.2em; color: var(--faint); }

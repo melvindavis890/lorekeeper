@@ -1609,7 +1609,10 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   box.checked = step.done
   box.setAttribute("aria-label", `${step.done ? "Checked" : "Not checked"}: ${step.title}`)
   box.addEventListener("change", () => send({ type: "toggle-epic", className, step: step.n, done: box.checked }))
-  title.append(box, `${step.n}. `, waypointText(step.title, `${box.id}-title`))
+  // The heading is a flex row, so the words and any location button share one span.
+  const words = el("span", "", `${step.n}. `)
+  words.append(waypointText(step.title, `${box.id}-title`))
+  title.append(box, words)
   block.append(title)
   const tags = el("p", "")
   if (step.autoReason === "reward") tags.append(tag("Reward is in inventory", "good"))

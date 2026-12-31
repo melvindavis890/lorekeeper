@@ -315,6 +315,36 @@ describe("live ticks keep the open tab current", () => {
     inner(host).ingestLine("[Tue Dec 08 20:00:02 2026] You slash a rat for 25 points of damage.", true)
     send(host)
     expect(document.getElementById(chip.id)).toBe(chip)
+
+    // A press must not reach the step's checkbox, and no key handler may swallow Enter or Space.
+    const step = (id: string) => (document.getElementById(id) as HTMLElement).closest(".step") as HTMLElement
+    const paladin = step("epic-step-paladin-7")
+    const box = paladin.querySelector("input") as HTMLInputElement
+    const inTitle = paladin.querySelector("h3 .waypoint") as HTMLButtonElement
+    // The heading is a flex row, so the checkbox and one span must be its only children.
+    expect([...(paladin.querySelector("h3") as HTMLElement).childNodes].map((node) => node.nodeName)).toEqual(["INPUT", "SPAN"])
+    expect(paladin.querySelector("h3")?.textContent).toMatch(/^7\. Tell peasant woman in West Freeport at -190, -725 "I will take/)
+    for (const key of ["Enter", " "]) {
+      expect(inTitle.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))).toBe(true)
+      expect(inTitle.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }))).toBe(true)
+    }
+    inTitle.click()
+    const inHow = step("epic-step-shadow-knight-3").querySelector(":scope > p .waypoint") as HTMLButtonElement
+    inHow.click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(copied.slice(1)).toEqual(["/way -190, -725", "/way 565, 63"])
+    expect(box.checked).toBe(false)
+
+    // A real change to the step data does redraw, with the new location.
+    const guides = (host as unknown as { guides: { class: string; steps: { n: number; bullets?: string[] }[] }[]; epicCache: unknown })
+    const vyrak = guides.guides.find((guide) => guide.class === "Beastlord")?.steps.find((row) => row.n === 6)
+    if (vyrak) vyrak.bullets = ["Scout Vyrak (1, 2, 3)"]
+    guides.epicCache = null
+    send(host, true)
+    const moved = document.getElementById(chip.id) as HTMLButtonElement
+    expect(moved).not.toBe(chip)
+    expect(moved.getAttribute("aria-label")).toBe("Copy /way 1, 2, 3")
     press("Your classes")
   })
 })
