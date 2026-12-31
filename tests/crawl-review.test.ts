@@ -902,6 +902,93 @@ describe("review 4 raid windows, pending, and history splits", () => {
     expect(spawn.view(at("21:10:20")).crawl).toMatchObject({ on: true, muted: true })
   })
 
+  it("saves the crawl tier from the zone-in, not from the previous instance", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "You have entered Karnor's Castle - Solo 2 (Adaptive)."),
+      line("18:00:10", "Player Tessa creating instance Kaesora 12."),
+      line("18:01:00", "You have entered Kaesora 4 (Refined)."),
+      line("18:10:00", "You have completed the Dungeon Crawl and earned reward loot!")
+    ])
+    expect(spawn.view(at("18:10:10")).crawl.records[0]).toMatchObject({ zone: "Kaesora", tier: 4, difficulty: "Refined", outcome: "completed" })
+  })
+
+  it("leaves an unfinished crawl abandoned when the next crawl in that zone finishes", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:10:00", "You have entered Cabilis."),
+      line("18:40:00", "Tessa has been added to Kaesora."),
+      line("18:40:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:50:00", "You have completed the Dungeon Crawl and earned reward loot!")
+    ])
+    const records = spawn.view(at("18:50:10")).crawl.records
+    expect(records).toHaveLength(2)
+    expect(records.find((row) => row.start === at("18:00:00"))).toMatchObject({ outcome: "abandoned", durationMs: at("18:40:00") - at("18:00:00") })
+    expect(records.find((row) => row.start === at("18:40:00"))).toMatchObject({ outcome: "completed" })
+  })
+
+  it("keeps chest loot on the crawl when history ends inside it and the tail leaves", () => {
+    const older = feed(tracker(), [
+      line("17:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("17:00:10", "You have entered Kaesora 4 (Refined).")
+    ], { live: false })
+    const live = feed(tracker(), [
+      line("17:25:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("17:25:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("17:26:00", "You have entered Cabilis.")
+    ])
+    live.absorb(older)
+    const records = live.view(at("17:26:10")).crawl.records
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ zone: "Kaesora", outcome: "completed", motes: 4 })
+  })
+
+  it("drops a crawl kill after history and the tail are joined", () => {
+    const older = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12.")
+    ], { live: false })
+    const live = feed(tracker(), [
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!"),
+      line("18:10:00", "You have completed the Dungeon Crawl and earned reward loot!")
+    ])
+    live.absorb(older)
+    expect(live.view(at("18:10:10")).timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+  })
+
+  it("puts each Reward Chest on the crawl that earned it", () => {
+    const older = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:20:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:20:00", "You looted 2 Mote of Major Potential from Reward Chest and stored it in your currency")
+    ], { live: false })
+    const live = feed(tracker(), [
+      line("18:30:00", "Player Tessa creating instance Kaesora 22."),
+      line("18:30:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:45:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:45:00", "You looted 3 Mote of Major Potential from Reward Chest and stored it in your currency")
+    ])
+    live.absorb(older)
+    const records = live.view(at("18:45:10")).crawl.records
+    expect(records.find((row) => row.start === at("18:00:00"))?.motes).toBe(2)
+    expect(records.find((row) => row.start === at("18:30:00"))?.motes).toBe(3)
+  })
+
+  it("caps an abandoned crawl duration at three hours", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined).")
+    ])
+    spawn.setLogReplay(true)
+    spawn.view(at("22:10:00"))
+    spawn.setLogReplay(false)
+    spawn.view(at("22:10:00"))
+    const row = spawn.view(at("22:10:10")).crawl.records[0]
+    expect(row.outcome).toBe("abandoned")
+    expect(row.durationMs).toBeLessThanOrEqual(3 * 60 * 60 * 1000)
+  })
+
   it("keeps a manual armed crawl after a no-suffix removal", () => {
     const spawn = feed(tracker(), [line("17:59:00", "You have entered Kaesora.")])
     spawn.setCrawl(true, at("17:59:10"))

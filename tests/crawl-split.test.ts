@@ -42,7 +42,9 @@ function snap(spawn: SpawnTracker, clock: string) {
       durationMs: row.durationMs,
       outcome: row.outcome,
       motes: row.motes,
-      auto: row.auto
+      auto: row.auto,
+      tier: row.tier,
+      difficulty: row.difficulty
     })),
     timers: view.timers.map((row) => row.mob).sort()
   }
@@ -132,6 +134,66 @@ const sequences: { name: string; rows: string[]; clock: string }[] = [
       line("17:25:00", "You looted 2 Mote of Major Potential from Reward Chest and stored it in your currency"),
       line("17:26:00", "Tessa has been removed from Kaesora.")
     ]
+  },
+  {
+    name: "a zone line after the crawl finishes",
+    clock: "17:27:00",
+    rows: [
+      line("17:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("17:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("17:25:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("17:25:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("17:26:00", "You have entered Cabilis.")
+    ]
+  },
+  {
+    name: "a crawl kill, a Solo removal, and the finish",
+    clock: "18:12:00",
+    rows: [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:00", "You have slain Xalgoz!"),
+      line("18:02:00", "Tessa has been removed from Kaesora - Solo."),
+      line("18:10:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:11:00", "You have entered Cabilis.")
+    ]
+  },
+  {
+    name: "two crawls in a row in the same zone",
+    clock: "18:50:00",
+    rows: [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:20:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:20:00", "You looted 2 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("18:21:00", "You have entered Cabilis."),
+      line("18:30:00", "Player Tessa creating instance Kaesora 22."),
+      line("18:30:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:45:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("18:45:00", "You looted 3 Mote of Major Potential from Reward Chest and stored it in your currency")
+    ]
+  },
+  {
+    name: "a create from inside another tiered instance",
+    clock: "18:02:00",
+    rows: [
+      line("18:00:00", "You have entered Karnor's Castle - Solo 2 (Adaptive)."),
+      line("18:00:10", "Player Tessa creating instance Kaesora 12."),
+      line("18:01:00", "You have entered Kaesora 4 (Refined)."),
+      line("18:01:30", "You have completed the Dungeon Crawl and earned reward loot!")
+    ]
+  },
+  {
+    name: "an unfinished crawl, then a join and finish in the same zone",
+    clock: "18:55:00",
+    rows: [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:10:00", "You have entered Cabilis."),
+      line("18:40:00", "Tessa has been added to Kaesora."),
+      line("18:40:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:50:00", "You have completed the Dungeon Crawl and earned reward loot!")
+    ]
   }
 ]
 
@@ -144,7 +206,7 @@ describe("history and restart splits", () => {
       live.absorb(older)
       expect(snap(live, clock), `absorb split ${cut}`).toEqual(once)
 
-      const saved = feed(tracker(), rows).saved()
+      const saved = feed(tracker(), rows.slice(0, cut)).saved()
       const again = tracker(saved)
       feed(again, rows)
       expect(snap(again, clock), `restart split ${cut}`).toEqual(once)
