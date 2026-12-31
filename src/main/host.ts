@@ -1875,7 +1875,8 @@ export class Host {
         suppressRaid: false,
         countedThrough: 0,
         countedSeq: 0,
-        suppressAt: 0
+        suppressAt: 0,
+        raidWindows: []
       } : crawl
     })
     this.historySpawns = spawns
@@ -3350,7 +3351,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     raceBook: {},
     raidMarks: {},
     fightEdits: { hidden: [], merged: [] },
-    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }, windows: [], records: [], suppressAuto: false, suppressZone: "", pending: null, invite: null, raid: null, suppressRaid: false, countedThrough: 0, countedSeq: 0, suppressAt: 0 } },
+    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }, windows: [], records: [], suppressAuto: false, suppressZone: "", pending: null, invite: null, raid: null, suppressRaid: false, countedThrough: 0, countedSeq: 0, suppressAt: 0, raidWindows: [] } },
     spawnBook: emptySpawnBook(),
     upgradeState: defaultUpgradeState(),
     raidReset: { day: 2, hour: 7, minute: 0 },

@@ -7,7 +7,7 @@ import { thinOverlaySnapshot } from "../src/main/overlaySnapshot"
 import { parseLine, parseLog } from "../src/shared/parse"
 import { classifyInstance, CRAWL_RECORD_CAP, emptySpawnBook, respawnCatalog, SpawnTracker } from "../src/shared/spawns"
 import { type ZoneHit } from "../src/shared/zones"
-import { overlayPaintKey } from "../src/renderer/paintSkip"
+import { overlayPaintKey, snapshotPaintKey } from "../src/renderer/paintSkip"
 import { readFileSync } from "node:fs"
 import type { Snapshot } from "../src/shared/view"
 
@@ -319,14 +319,14 @@ describe("paint keys and record cap", () => {
       debuffs: [],
       classes: [],
       whoClasses: [],
+      alerts: [],
+      logs: [],
+      tells: { messages: [], threads: [] },
       logPath: "eqlog_Tessa_freeport.txt"
     } as unknown as Snapshot
     const later = { ...snap, spawns: { ...snap.spawns, crawl: { ...crawl, elapsedMs: 9000 } } }
     expect(overlayPaintKey(later, "buffs", "damage", "fight", "all")).toBe(overlayPaintKey(snap, "buffs", "damage", "fight", "all"))
-    const spawnsKey = (view: Snapshot) => JSON.stringify(view.spawns, (key, value) => key === "elapsedMs" ? 0 : value)
-    expect(spawnsKey(later)).toBe(spawnsKey(snap))
-    expect(readFileSync(path.join(__dirname, "..", "src", "renderer", "paintSkip.ts"), "utf8")).toContain('key === "elapsedMs"')
-    expect(readFileSync(path.join(__dirname, "..", "src", "renderer", "paintSkip.ts"), "utf8")).not.toContain("elapsedMs ?? 0")
+    expect(snapshotPaintKey(later, "spawns")).toBe(snapshotPaintKey(snap, "spawns"))
     const thin = thinOverlaySnapshot({ ...snap, theme: "dark", overlayLocked: false, fileLive: true, berserk: null } as Snapshot)
     expect(thin.spawns.crawl.records).toEqual([])
   })
@@ -366,3 +366,147 @@ describe("host raid mute control", () => {
     expect(host.snapshot().spawns.crawl).toMatchObject({ raidMuted: false, raidInstance: false, on: false, records: [] })
   })
 })
+
+describe("replay timers, re-read, and raid binding", () => {
+  const recent = (ago: number) => {
+    const d = new Date(Date.now() - ago)
+    const [day, month, date] = d.toString().split(" ")
+    return `[${day} ${month} ${date} ${d.toTimeString().slice(0, 8)} ${d.getFullYear()}]`
+  }
+
+  it("keeps cleared instance and raid timers cleared after a restart", async () => {
+    const normal = [
+      `${recent(180_000)} You have entered Karnor's Castle - Solo 4 (Refined).`,
+      `${recent(170_000)} You have slain Drusella Sathir!`,
+      `${recent(160_000)} Tessa has been removed from Karnor's Castle - Solo.`,
+      `${recent(150_000)} You have entered Cabilis.`
+    ].join("\n") + "\n"
+    const first = await boot(normal)
+    expect(first.host.snapshot().spawns.timers.filter((row) => row.mob === "Drusella Sathir")).toEqual([])
+    first.host.flushSettings()
+    first.host.close()
+    const again = await restart(first.dir, first.file)
+    expect(again.snapshot().spawns.timers.filter((row) => row.mob === "Drusella Sathir")).toEqual([])
+
+    const raid = [
+      `${recent(180_000)} Player Tessa creating instance Veeshan's Peak.`,
+      `${recent(178_000)} Tessa has been added to Veeshan's Peak.`,
+      `${recent(170_000)} You have entered Veeshan's Peak - Solo 2 (Adaptive).`,
+      `${recent(160_000)} You have slain Xalgoz!`,
+      `${recent(150_000)} Tessa has been removed from Veeshan's Peak - Solo.`,
+      `${recent(140_000)} You have entered Cabilis.`
+    ].join("\r\n") + "\r\n"
+    const raidBoot = await boot(raid)
+    expect(raidBoot.host.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+    raidBoot.host.flushSettings()
+    raidBoot.host.close()
+    const raidAgain = await restart(raidBoot.dir, raidBoot.file)
+    expect(raidAgain.snapshot().spawns.timers.filter((row) => row.mob === "Xalgoz")).toEqual([])
+  })
+
+  it("does not double chest loot or re-arm a manual off when the same log is read again", async () => {
+    const text = [
+      `${recent(180_000)} Player Tessa creating instance Kaesora 2875.`,
+      `${recent(170_000)} You have entered Kaesora 4 (Refined).`,
+      `${recent(120_000)} You have completed the Dungeon Crawl and earned reward loot!`,
+      `${recent(120_000)} You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency`
+    ].join("\n") + "\n"
+    const { host, file } = await boot(text)
+    expect(host.snapshot().spawns.crawl.records[0]).toMatchObject({ motes: 4 })
+    await host.command({ type: "select-log", path: file })
+    await host.whenIdle()
+    await host.whenHistoryIdle()
+    expect(host.snapshot().spawns.crawl.records[0]).toMatchObject({ motes: 4 })
+    await host.command({ type: "follow-newest", on: true })
+    await host.whenIdle()
+    await host.whenHistoryIdle()
+    expect(host.snapshot().spawns.crawl.records[0]).toMatchObject({ motes: 4 })
+
+    const open = [
+      `${recent(90_000)} Player Tessa creating instance Kaesora 99.`,
+      `${recent(80_000)} You have entered Kaesora 4 (Refined).`
+    ].join("\n") + "\n"
+    const manual = await boot(open)
+    await manual.host.command({ type: "spawn-crawl", on: false })
+    await manual.host.command({ type: "select-log", path: manual.file })
+    await manual.host.whenIdle()
+    await manual.host.whenHistoryIdle()
+    expect(manual.host.snapshot().spawns.crawl.on).toBe(false)
+  })
+
+  it("does not bind raid mute on a bare open-world zone-in before the raid", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "You have entered Kaesora."),
+      line("18:01:00", "Player Tessa creating instance Kaesora."),
+      line("18:02:00", "You have entered Cabilis."),
+      line("18:03:00", "You have entered Kaesora."),
+      line("18:04:00", "You have slain Xalgoz!")
+    ])
+    const view = spawn.view(at("18:04:10"))
+    expect(view.crawl).toMatchObject({ raidMuted: false, on: false })
+    expect(view.timers.some((row) => row.mob === "Xalgoz" && !row.paused)).toBe(true)
+    feed(spawn, [line("18:05:00", "You have entered Kaesora - Solo.")])
+    expect(spawn.view(at("18:05:10")).crawl.raidMuted).toBe(true)
+  })
+
+  it("resumes raid mute after dying and zoning back into the same raid", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("18:00:10", "You have entered Veeshan's Peak - Solo 2 (Adaptive)."),
+      line("18:05:00", "You have entered Cabilis."),
+      line("18:06:00", "You have entered Veeshan's Peak - Solo 2 (Adaptive)."),
+      line("18:07:00", "You have slain Venril Sathir!")
+    ])
+    expect(spawn.view(at("18:07:10")).crawl).toMatchObject({ raidMuted: true, records: [] })
+    expect(spawn.view(at("18:07:10")).timers).toEqual([])
+  })
+
+  it("starts the three hour raid limit at the zone-in", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Veeshan's Peak."),
+      line("20:30:00", "You have entered Veeshan's Peak - Solo.")
+    ])
+    expect(spawn.view(at("21:10:00")).crawl.raidMuted).toBe(true)
+  })
+
+  it("confirms a crawl when the create is in older history and the zone-in is in the tail", () => {
+    const older = feed(tracker(), [line("17:00:01", "Player Tessa creating instance Kaesora 1111.")], { live: false })
+    const live = feed(tracker(), [line("17:00:10", "You have entered Kaesora 4 (Refined).")])
+    live.absorb(older)
+    live.reconcileCrawl(describeZoneSafe("Kaesora 4 (Refined)"))
+    expect(live.view(at("17:00:20")).crawl).toMatchObject({ on: true, muted: true, pending: false })
+  })
+
+  it("does not let an older Solo removal cancel a newer crawl", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 10."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("17:00:00", "Tessa has been removed from Kaesora - Solo.")
+    ])
+    expect(spawn.view(at("18:00:20")).crawl).toMatchObject({ on: true, muted: true })
+  })
+
+  it("shows the instance place on a crawl started by hand before the zone-in", () => {
+    const spawn = feed(tracker(), [line("18:00:00", "You have entered Kaesora.")])
+    spawn.setCrawl(true, at("18:00:05"))
+    feed(spawn, [line("18:00:10", "You have entered Kaesora 4 (Refined).")])
+    expect(spawn.view(at("18:00:20")).crawl.records[0]?.place).toBe("Kaesora · 4 · Refined")
+  })
+
+  it("does not rewrite settings for plain combat lines", async () => {
+    const { host, file, dir } = await boot(`${recent(30_000)} You have entered Crushbone.\n`)
+    host.flushSettings()
+    const settings = path.join(dir, "data", "settings.json")
+    const before = readFileSync(settings, "utf8")
+    appendFileSync(file, `${recent(5_000)} You try to slash a rat, but miss!\n`)
+    await host.whenIdle()
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(readFileSync(settings, "utf8")).toBe(before)
+  })
+})
+
+function describeZoneSafe(raw: string) {
+  return parseLine(`${stamp("18:00:00")} You have entered ${raw}.`)!.kind === "zone"
+    ? (parseLine(`${stamp("18:00:00")} You have entered ${raw}.`) as { zone: ZoneHit }).zone
+    : null
+}
