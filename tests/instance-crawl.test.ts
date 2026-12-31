@@ -482,7 +482,7 @@ describe("review fixes for instance timers and crawl mode", () => {
     spawn.setCrawl(true, at("18:00:10"))
     feed(spawn, [
       line("18:20:00", "Player Rahh creating instance Kaesora 7777."),
-      line("18:20:05", "You have entered Kaesora 4 (Refined)."),
+      line("18:20:05", "You have entered Kaesora - Solo 4 (Refined)."),
       line("18:21:00", "You have slain Xalgoz!")
     ])
     expect(spawn.view(at("18:21:10")).crawl.on).toBe(false)

@@ -133,6 +133,8 @@ export type LogEvent =
     })
   /** Reliable Dungeon Crawl end signal. Reward XP stays a separate `xp` event. */
   | (LogEventBase & { kind: "crawl-complete" })
+  /** `You cannot leave this Raid instance while in combat.` or the gather-party raid line. */
+  | (LogEventBase & { kind: "raid-instance" })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -167,6 +169,7 @@ const INSTANCE_REMOVE = /^([A-Z][a-z]+) has been removed from (.+)\.$/
 /** Any run of spaces may sit between the instance name and `Would you like to join`. */
 const INSTANCE_INVITE = /^([A-Z][a-z]+) has asked you to join the instance: (.+)\.\s+Would you like to join\?/
 const CRAWL_COMPLETE = /^You have completed the Dungeon Crawl and earned reward loot!$/
+const RAID_INSTANCE = /^(?:You cannot leave this Raid instance while in combat\.|You cannot use gather party while in a raid instance\.)$/
 /** Corpse loot names the mob. Dungeon Crawl loot names Reward Chest, with no `'s corpse`. */
 const LOOT_SOURCE = String.raw`(?:Reward Chest|(.+)'s corpse)`
 const LOOT_DASH = new RegExp(String.raw`^--You have looted (?:(\d+) )?(.+) from ${LOOT_SOURCE}\.--$`)
@@ -370,6 +373,7 @@ export function parseLine(line: string): LogEvent | null {
     }
   }
   if (CRAWL_COMPLETE.test(body)) return { ...base, kind: "crawl-complete" }
+  if (RAID_INSTANCE.test(body)) return { ...base, kind: "raid-instance" }
 
   const stance = STANCE.exec(body)
   if (stance) return { ...base, kind: "stance", name: stance[1].toLowerCase() }

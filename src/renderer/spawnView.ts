@@ -60,7 +60,9 @@ function header(spawns: SpawnView, send: Send): HTMLElement {
 function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
   const card = el("section", "card")
   card.append(el("p", "kicker", "Dungeon Crawl"))
-  const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0, auto: false, pending: false, pendingZone: "", startedAt: 0, elapsedMs: 0, records: [] }
+  const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0, auto: false, pending: false, pendingZone: "", startedAt: 0, elapsedMs: 0, records: [], raidInstance: false, raidMuted: false, raidZone: "" }
+  if (crawl.raidMuted) card.append(el("p", "spawn-crawl-on", "Raid instance: respawn timers paused"))
+  else if (crawl.raidInstance) card.append(el("p", "muted", `Raid instance in ${crawl.raidZone}. Respawn timers resume when you leave it.`))
   if (!crawl.on) {
     card.append(el("p", "muted", crawl.pending
       ? `Watching ${crawl.pendingZone || "this instance"}. Crawl mode stays off until a crawl is confirmed, the crawl completes, or you turn it on. Respawn alerts stay on.`

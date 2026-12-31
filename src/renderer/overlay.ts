@@ -182,6 +182,7 @@ function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
   const crawl = spawns?.crawl
   const box = el("div", "spawn-rows")
   const on = crawl?.on === true
+  if (crawl?.raidMuted) box.append(el("p", "kicker", "Raid instance: respawn timers paused"))
   if (on) {
     const row = el("p", "kicker", crawl.muted ? "Dungeon Crawl" : crawl.armed ? "Dungeon Crawl armed" : "Dungeon Crawl paused")
     box.append(row)
@@ -194,7 +195,7 @@ function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
     void bridge?.command({ type: "spawn-crawl", on: !on })
   })
   box.append(toggle)
-  if (on && crawl.muted) {
+  if ((on && crawl.muted) || crawl?.raidMuted) {
     box.append(el("p", "faint overlay-note", "Respawn timers are paused."))
     return box
   }
