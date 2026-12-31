@@ -3,9 +3,9 @@
 ## Unreleased
 
 - The app is called Lorekeeper again.
-- **Dungeon Crawl auto-detect:** A join invite with no Group or Solo suffix can confirm a crawl. A self-created instance stays pending until the crawl completes or you turn crawl mode on. Group and Solo removals are treated as Normal and are not recorded. The Spawns tab shows elapsed time and crawl history, including difficulty such as D4 Refined.
+- **Dungeon Crawl auto-detect:** After your create or add line, a zone-in with tier 0–4, a known difficulty, and no Group or Solo suffix confirms a crawl. A self-created instance stays pending until that zone-in, the crawl completes, or you turn crawl mode on. Group and Solo removals are treated as Normal and are not recorded. Outdoor and city instances are not crawls. The Spawns tab shows elapsed time and crawl history, including difficulty such as D4 Refined.
 - **Instance zone-in:** After your create or add line, a zone-in with a tier and no Solo or Group suffix confirms a crawl. A Solo or Group suffix is treated as Normal.
-- **Raid instance mute:** A create line with no instance number, or a raid-instance message, pauses respawn timers until you leave. Raid instances are not saved in crawl history.
+- **Raid instance mute:** A create line with no instance number, or a raid-instance message, pauses respawn timers after you zone into that instance. The pause ends when you leave, when you are removed, when you create another instance, after three hours, or when you resume respawn timers. Raid instances are not saved in crawl history.
 
 ## 1.2.1 - 2026-12-30
 

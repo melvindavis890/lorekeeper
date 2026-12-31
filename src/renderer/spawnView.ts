@@ -48,8 +48,12 @@ function header(spawns: SpawnView, send: Send): HTMLElement {
   const crawlBox = document.createElement("input")
   crawlBox.type = "checkbox"
   crawlBox.id = "spawn-crawl"
-  crawlBox.checked = Boolean(spawns.crawl?.on)
-  crawlBox.addEventListener("change", () => send({ type: "spawn-crawl", on: crawlBox.checked }))
+  const raidOn = spawns.crawl?.raidMuted === true || spawns.crawl?.raidInstance === true
+  crawlBox.checked = Boolean(spawns.crawl?.on || raidOn)
+  crawlBox.addEventListener("change", () => {
+    if (!crawlBox.checked) send({ type: "spawn-crawl", on: false })
+    else if (!raidOn) send({ type: "spawn-crawl", on: true })
+  })
   crawl.append(crawlBox, document.createTextNode(" Dungeon Crawl"))
   crawl.title = "Ctrl+Shift+D while the Lorekeeper window is focused"
   row.append(lead, here, crawl)
@@ -62,24 +66,35 @@ function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
   card.append(el("p", "kicker", "Dungeon Crawl"))
   const crawl = spawns.crawl ?? { on: false, armed: false, paused: false, muted: false, place: "", zone: "", activatedAt: 0, auto: false, pending: false, pendingZone: "", startedAt: 0, elapsedMs: 0, records: [], raidInstance: false, raidMuted: false, raidZone: "" }
   if (crawl.raidMuted) card.append(el("p", "spawn-crawl-on", "Raid instance: respawn timers paused"))
-  else if (crawl.raidInstance) card.append(el("p", "muted", `Raid instance in ${crawl.raidZone}. Respawn timers resume when you leave it.`))
+  else if (crawl.raidInstance) card.append(el("p", "muted", `Raid instance in ${crawl.raidZone}. Respawn timers pause when you zone in, and resume when you leave.`))
+  if (crawl.raidMuted || crawl.raidInstance) {
+    const resume = document.createElement("button")
+    resume.type = "button"
+    resume.id = "spawn-raid-off"
+    resume.textContent = "Resume respawn timers"
+    resume.addEventListener("click", () => send({ type: "spawn-crawl", on: false }))
+    card.append(resume)
+  }
   if (!crawl.on) {
     card.append(el("p", "muted", crawl.pending
-      ? `Watching ${crawl.pendingZone || "this instance"}. Crawl mode stays off until a crawl is confirmed, the crawl completes, or you turn it on. Respawn alerts stay on.`
-      : "A join invite with no Group or Solo suffix can turn Dungeon Crawl on. Creating an instance waits until the crawl completes or you turn crawl mode on. Respawn alerts stay on until then."))
+      ? `Watching ${crawl.pendingZone || "this instance"}. Crawl mode stays off until the zone-in confirms a crawl, the crawl completes, or you turn it on. Respawn alerts stay on.`
+      : "After you create or join an instance, a zone-in with a tier and no Group or Solo suffix turns Dungeon Crawl on. A Solo or Group suffix is a Normal instance. Respawn alerts stay on until a crawl is confirmed."))
     if (crawl.pending) {
       const elapsed = document.createElement("p")
       elapsed.id = "spawn-crawl-elapsed"
       elapsed.className = "spawn-clock"
-      elapsed.textContent = formatSpawn(Math.floor((crawl.elapsedMs || 0) / 1000))
+      elapsed.dataset.started = String(crawl.startedAt || 0)
+      elapsed.textContent = crawlElapsed(crawl.startedAt)
       card.append(el("p", "faint", "Elapsed"), elapsed)
     }
-    const start = document.createElement("button")
-    start.type = "button"
-    start.id = "spawn-crawl-on"
-    start.textContent = "Start Dungeon Crawl"
-    start.addEventListener("click", () => send({ type: "spawn-crawl", on: true }))
-    card.append(start)
+    if (!crawl.raidInstance) {
+      const start = document.createElement("button")
+      start.type = "button"
+      start.id = "spawn-crawl-on"
+      start.textContent = "Start Dungeon Crawl"
+      start.addEventListener("click", () => send({ type: "spawn-crawl", on: true }))
+      card.append(start)
+    }
   } else {
     const where = crawl.armed
       ? "Armed. It will bind to the next instance you enter."
@@ -90,7 +105,8 @@ function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
     const elapsed = document.createElement("p")
     elapsed.id = "spawn-crawl-elapsed"
     elapsed.className = "spawn-clock"
-    elapsed.textContent = formatSpawn(Math.floor((crawl.elapsedMs || 0) / 1000))
+    elapsed.dataset.started = String(crawl.startedAt || 0)
+    elapsed.textContent = crawlElapsed(crawl.startedAt)
     card.append(el("p", "faint", "Elapsed"), elapsed)
     const stop = document.createElement("button")
     stop.type = "button"
@@ -101,6 +117,19 @@ function crawlCard(spawns: SpawnView, send: Send): HTMLElement {
   }
   card.append(crawlHistory(crawl.records ?? []))
   return card
+}
+
+function crawlElapsed(startedAt: number): string {
+  if (!startedAt) return formatSpawn(0)
+  return formatSpawn(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)))
+}
+
+/** Update only the crawl clock. The Spawns tab does not redraw for this tick. */
+export function tickCrawlElapsed(now = Date.now()) {
+  const elapsed = document.getElementById("spawn-crawl-elapsed")
+  const started = Number(elapsed?.dataset.started || 0)
+  if (!elapsed || !started) return
+  elapsed.textContent = formatSpawn(Math.max(0, Math.floor((now - started) / 1000)))
 }
 
 function crawlHistory(records: CrawlRecord[]): HTMLElement {

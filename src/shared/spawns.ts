@@ -186,6 +186,12 @@ export interface CrawlSaved {
   invite?: PendingInvite | null
   raid?: RaidHold | null
   suppressRaid?: boolean
+  /** Log time of the last crawl, raid, record, or loot line already applied. */
+  countedThrough?: number
+  /** How many timestamped lines at `countedThrough` were already applied. */
+  countedSeq?: number
+  /** Log time when a manual off started suppressing auto-detect. */
+  suppressAt?: number
 }
 
 export interface RaidHold {
@@ -194,6 +200,10 @@ export interface RaidHold {
   place: string
   startT: number
   activatedAt: number
+  /** Instance number from the create line. Raid creates have none. */
+  createId: number | null
+  /** True after the zone-in that entered this raid instance. */
+  entered: boolean
 }
 
 export interface PendingInstance {
@@ -444,7 +454,10 @@ export function readCrawlSaved(value: unknown): CrawlSaved {
     pending: readPendingInstance(raw.pending),
     invite: readPendingInvite(raw.invite),
     raid: readRaidHold(raw.raid),
-    suppressRaid: raw.suppressRaid === true
+    suppressRaid: raw.suppressRaid === true,
+    countedThrough: Number.isFinite(raw.countedThrough) ? Number(raw.countedThrough) : 0,
+    countedSeq: Number.isFinite(raw.countedSeq) ? Math.max(0, Number(raw.countedSeq)) : 0,
+    suppressAt: Number.isFinite(raw.suppressAt) ? Number(raw.suppressAt) : 0
   }
 }
 
@@ -456,7 +469,9 @@ function readRaidHold(value: unknown): RaidHold | null {
     zone: raw.zone,
     place: typeof raw.place === "string" ? raw.place : "",
     startT: Number.isFinite(raw.startT) ? Number(raw.startT) : 0,
-    activatedAt: Number.isFinite(raw.activatedAt) ? Number(raw.activatedAt) : 0
+    activatedAt: Number.isFinite(raw.activatedAt) ? Number(raw.activatedAt) : 0,
+    createId: Number.isFinite(raw.createId) ? Number(raw.createId) : null,
+    entered: raw.entered === true || (typeof raw.place === "string" && raw.place.length > 0)
   }
 }
 
@@ -553,33 +568,67 @@ export interface CrawlHold {
 
 const CRAWL_OFF: CrawlHold = { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }
 
+export type InstanceClass = "raid" | "crawl" | "normal" | "undecided"
+
+const CRAWL_DIFFICULTIES = new Set(["Normal", "Awakened", "Adaptive", "Fused", "Refined"])
+
 /**
- * UNVERIFIED, from a small sample of one player's log:
- * After the player's own create or add, the next instance zone-in decides.
- * A tier and no ` - Solo` / ` - Group` suffix is a crawl. A Solo or Group suffix is Normal.
- * Open world has neither a tier nor a suffix. Outdoor and city zones are not crawls.
- * Raid mode is separate and wins over a Solo suffix on the zone-in.
- * Invite names use the same suffix rule as a secondary signal.
+ * UNVERIFIED, from a small sample of one player's log.
+ * One place for Normal, crawl, and raid:
+ * - A raid message, or the player's own create with no instance number, is a raid.
+ * - A Solo or Group suffix is Normal.
+ * - After the player's own create or add, a zone-in with tier 0–4, a known difficulty,
+ *   and no suffix is a crawl, unless the zone is outdoor or a city.
+ * - Open world, or a zone-in with no tier yet, stays undecided.
+ * Invite names use the same suffix, tier, and outdoor rule as a secondary signal.
  */
+export function classifyInstance(input: {
+  created?: boolean
+  createId?: number | null
+  raidMessage?: boolean
+  zoneIn?: string | null
+  suffix?: "group" | "solo" | null
+  tier?: number | null
+  difficulty?: string | null
+  zone?: string | null
+}): InstanceClass {
+  if (input.raidMessage) return "raid"
+  if (input.created && input.createId == null) return "raid"
+  const parsed = input.zoneIn ? parseInstanceName(input.zoneIn) : null
+  const suffix = input.suffix ?? parsed?.suffix ?? null
+  const tier = input.tier ?? parsed?.tier ?? null
+  const difficulty = input.difficulty ?? parsed?.difficulty ?? null
+  const zone = input.zone || parsed?.zone || ""
+  if (suffix) return "normal"
+  if (input.created && !input.zoneIn) return "undecided"
+  if (tier == null) return "undecided"
+  if (tier < 0 || tier > 4 || !difficulty || !CRAWL_DIFFICULTIES.has(difficulty)) return "undecided"
+  const kind = describeZone(zone).kind
+  if (kind === "outdoor" || kind === "city") return "normal"
+  return "crawl"
+}
+
 export function crawlFromInstanceName(instance: string): boolean {
-  const parsed = parseInstanceName(instance)
-  if (parsed.suffix || parsed.tier == null) return false
-  const kind = describeZone(parsed.zone).kind
-  return kind !== "outdoor" && kind !== "city"
+  return classifyInstance({ zoneIn: instance }) === "crawl"
 }
 
 export function crawlFromZone(zone: ZoneHit): boolean {
-  return crawlFromInstanceName(zone.raw)
+  return classifyInstance({
+    zoneIn: zone.raw,
+    suffix: zone.scope === "Group" ? "group" : zone.scope === "Solo" ? "solo" : null,
+    tier: zone.tier,
+    difficulty: zone.difficulty,
+    zone: zone.base
+  }) === "crawl"
 }
 
 /**
  * UNVERIFIED, small sample: a raid create has no instance number.
  * `Player Name creating instance Veeshan's Peak.` starts raid mute.
  * A numbered create does not, including a numbered plane create.
- * The zone list is not used: a no-number create mutes whatever the zone.
  */
 export function raidFromCreate(id: number | null): boolean {
-  return id == null
+  return classifyInstance({ created: true, createId: id }) === "raid"
 }
 
 export function crawlDifficultyLabel(tier: number | null, difficulty: string | null): string {
@@ -669,8 +718,19 @@ export class SpawnTracker {
   private pendingInvite: PendingInvite | null = null
   private raid: RaidHold | null = null
   private suppressRaid = false
+  private suppressAt = 0
   /** Last log timestamp seen, used as the crawl window clock. */
   private lastT = 0
+  private countedThrough = 0
+  private countedSeq = 0
+  private replaying = false
+  private replaySeq = 0
+  /** True while the host is reading the log, so crawl expiry uses log time. */
+  private logReplay = false
+  private recordsView: CrawlRecord[] | null = null
+  private recordsRev = 0
+  private lastCrawlComplete = 0
+  private chestWait: { t: number; item: string; count: number }[] = []
   /** Latest create/add/remove per zone, so older history cannot revive cleared instance timers. */
   private instanceCut = new Map<string, { zone: string; t: number }>()
 
@@ -693,26 +753,50 @@ export class SpawnTracker {
   }
 
   crawlRecordsView(): CrawlRecord[] {
-    return this.crawlRecords.map((row) => ({ ...row })).reverse()
+    if (!this.recordsView) this.recordsView = this.crawlRecords.map((row) => ({ ...row })).reverse()
+    return this.recordsView
+  }
+
+  crawlRecordsRevision(): number {
+    return this.recordsRev
+  }
+
+  /** Host sets this while the log is being read, so a snapshot cannot expire a crawl on the PC clock. */
+  setLogReplay(on: boolean) {
+    this.logReplay = on
   }
 
   note(ev: LogEvent, ctx: SpawnContext) {
     if (!ev.t) return
     if (ctx.character) this.character = ctx.character
     if (ev.t > this.lastT) this.lastT = ev.t
+    const skipCounted = this.skipCounted(ev.t)
     this.expireCrawl(ev.t)
     if (ev.kind === "login") this.visit++
     if (ev.kind === "zone") {
       this.visit++
       this.applyZone(ctx.zone)
-      if (this.pendingInstance && ctx.zone && sameSpawnZone(this.pendingInstance.zone, spawnZone(ctx.zone))) {
+      if (!skipCounted && this.pendingInstance && ctx.zone && sameSpawnZone(this.pendingInstance.zone, spawnZone(ctx.zone))) {
         this.pendingInstance.place = this.place
       }
-      this.decideZoneIn(ev.t)
+      if (!skipCounted) this.decideZoneIn(ev.t)
       this.syncCrawlPlace(ctx.live === true || this.crawl.auto)
-      this.syncRaidPlace()
+      if (!skipCounted) this.noteRaidZone()
+      else this.syncRaidPlace()
     } else {
       this.applyZone(keepInstanceZone(this.zone, ctx.zone))
+    }
+    if (skipCounted) {
+      this.markCounted(ev.t)
+      if (ev.kind === "death") {
+        if (/^you$/i.test(ev.victim)) return
+        if (this.zone) this.died(ev, this.zone, ctx.credited)
+        else if (this.homeless.length < 400) this.homeless.push({ event: ev, credited: ctx.credited })
+      } else if (ev.kind === "damage" || ev.kind === "miss" || ev.kind === "resist") {
+        this.alive(ev.source, ev.t)
+        this.alive(ev.target, ev.t)
+      } else if (ev.kind === "cast") this.alive(ev.source, ev.t)
+      return
     }
     if (ev.kind === "instance-invite") {
       this.pendingInvite = {
@@ -723,29 +807,36 @@ export class SpawnTracker {
         difficulty: ev.difficulty,
         instance: ev.instance
       }
+      this.markCounted(ev.t)
       return
     }
     if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove") {
       this.onInstance(ev, ctx)
+      this.markCounted(ev.t)
       return
     }
     if (ev.kind === "raid-instance") {
-      const zone = this.zone ? spawnZone(this.zone) : this.pendingInstance?.zone || ""
-      if (zone) this.startRaidMute(ev.t, zone)
+      const zone = this.zone ? spawnZone(this.zone) : this.pendingInstance?.zone || this.raid?.zone || ""
+      if (zone) this.startRaidMute(ev.t, zone, true)
+      this.markCounted(ev.t)
       return
     }
     if (ev.kind === "crawl-complete") {
       this.onCrawlComplete(ctx.live === true, ev.t)
+      this.markCounted(ev.t)
       return
     }
     if (ev.kind === "xp" && ev.reward === "the Dungeon Crawl") {
-      this.confirmPending(ev.t)
+      if (!this.raid?.on) this.confirmPending(ev.t)
+      this.markCounted(ev.t)
       return
     }
     if (ev.kind === "loot") {
       this.onCrawlLoot(ev)
+      this.markCounted(ev.t)
       return
     }
+    this.markCounted(ev.t)
     if (ev.kind === "death") {
       if (/^you$/i.test(ev.victim)) return
       if (this.zone) this.died(ev, this.zone, ctx.credited)
@@ -764,17 +855,22 @@ export class SpawnTracker {
       if (this.crawl.on) {
         this.suppressAuto = true
         this.suppressZone = this.crawl.zone || this.pendingInstance?.zone || ""
+        this.suppressAt = this.lastT || now
       }
       if (this.raid?.on) {
         this.suppressRaid = true
+        this.suppressZone = this.raid.zone
+        this.suppressAt = this.lastT || now
         this.raid = null
       }
       if (this.crawl.on) this.endCrawl(this.lastT || now, "abandoned")
       else this.dropPending()
       return
     }
+    if (this.raid?.on) return
     this.suppressAuto = false
     this.suppressZone = ""
+    this.suppressAt = 0
     if (bind && zone) this.applyZone(keepInstanceZone(this.zone, zone) ?? zone)
     if (this.pendingInstance && !this.pendingInstance.confirmed) {
       this.confirmPending(this.pendingInstance.t, false)
@@ -800,7 +896,10 @@ export class SpawnTracker {
       pending: this.pendingInstance ? { ...this.pendingInstance } : null,
       invite: this.pendingInvite ? { ...this.pendingInvite } : null,
       raid: this.raid ? { ...this.raid } : null,
-      suppressRaid: this.suppressRaid
+      suppressRaid: this.suppressRaid,
+      countedThrough: this.countedThrough,
+      countedSeq: this.countedSeq,
+      suppressAt: this.suppressAt
     }
   }
 
@@ -819,6 +918,12 @@ export class SpawnTracker {
     this.pendingInvite = next.invite ?? null
     this.raid = next.raid ?? null
     this.suppressRaid = next.suppressRaid === true
+    this.countedThrough = next.countedThrough ?? 0
+    this.countedSeq = next.countedSeq ?? 0
+    this.suppressAt = next.suppressAt ?? 0
+    this.replaying = fromDisk && this.countedThrough > 0
+    this.replaySeq = 0
+    this.recordsView = null
     this.crawl = next.hold.on ? { ...next.hold, restored: fromDisk || next.hold.restored } : { ...CRAWL_OFF }
     if (this.crawl.on && !this.crawl.armed && this.crawl.place) this.openCrawlWindow()
   }
@@ -831,8 +936,11 @@ export class SpawnTracker {
   }
 
   crawlView(now: number): CrawlView {
-    this.expireCrawl(now)
+    this.expireCrawl(this.expiryNow(now))
     const muted = this.crawlMuted()
+    const startedAt = this.crawl.on
+      ? (this.crawl.startT || this.crawl.activatedAt)
+      : this.pendingInstance && !this.pendingInstance.confirmed ? this.pendingInstance.t : 0
     return {
       on: this.crawl.on,
       armed: this.crawl.on && this.crawl.armed,
@@ -844,15 +952,8 @@ export class SpawnTracker {
       auto: this.crawl.on && this.crawl.auto,
       pending: Boolean(this.pendingInstance && !this.pendingInstance.confirmed && !this.crawl.on),
       pendingZone: this.pendingInstance && !this.crawl.on ? this.pendingInstance.zone : "",
-      startedAt: this.crawl.on
-        ? (this.crawl.startT || this.crawl.activatedAt)
-        : this.pendingInstance && !this.pendingInstance.confirmed ? this.pendingInstance.t : 0,
-      elapsedMs: (() => {
-        const start = this.crawl.on
-          ? (this.crawl.startT || this.crawl.activatedAt)
-          : this.pendingInstance && !this.pendingInstance.confirmed ? this.pendingInstance.t : 0
-        return start ? Math.max(0, now - start) : 0
-      })(),
+      startedAt,
+      elapsedMs: startedAt ? Math.max(0, now - startedAt) : 0,
       records: this.crawlRecordsView(),
       raidInstance: this.raid?.on === true,
       raidMuted: this.raidMuted(),
@@ -865,7 +966,7 @@ export class SpawnTracker {
   }
 
   private raidMuted(place = this.place): boolean {
-    return Boolean(this.raid?.on && this.raid.place && place === this.raid.place)
+    return Boolean(this.raid?.on && this.raid.entered && this.raid.place && place === this.raid.place)
   }
 
   private timersMuted(place = this.place): boolean {
@@ -873,11 +974,31 @@ export class SpawnTracker {
   }
 
   private syncRaidPlace() {
+    if (!this.raid?.on || !this.raid.entered || !this.zone) return
+    if (!sameSpawnZone(spawnZone(this.zone), this.raid.zone)) return
+    if (this.raid.place && this.place !== this.raid.place && !zoneIsInstanced(this.zone)) return
+    if (zoneIsInstanced(this.zone) || this.raid.place === this.place || !this.raid.place) this.raid.place = this.place
+  }
+
+  /** Bind raid mute to this instance, and end it when the zone-in leaves that instance. */
+  private noteRaidZone() {
     if (!this.raid?.on || !this.zone) return
-    if (!this.raid.zone || sameSpawnZone(spawnZone(this.zone), this.raid.zone)) {
-      this.raid.zone = this.raid.zone || spawnZone(this.zone)
-      this.raid.place = this.place
+    const here = spawnZone(this.zone)
+    if (!sameSpawnZone(here, this.raid.zone)) {
+      if (this.raid.entered) this.raid = null
+      return
     }
+    if (!zoneIsInstanced(this.zone)) {
+      if (!this.raid.entered) {
+        this.raid.entered = true
+        this.raid.place = this.place
+        return
+      }
+      this.raid = null
+      return
+    }
+    this.raid.entered = true
+    this.raid.place = this.place
   }
 
   /** The zone-in after a create or add decides crawl vs Normal. Raid mute ignores a Solo suffix. */
@@ -886,21 +1007,57 @@ export class SpawnTracker {
     const pending = this.pendingInstance
     if (!pending || pending.confirmed) return
     if (!sameSpawnZone(pending.zone, spawnZone(this.zone))) return
-    if (this.zone.scope) {
+    const kind = classifyInstance({
+      zoneIn: this.zone.raw,
+      suffix: this.zone.scope === "Group" ? "group" : this.zone.scope === "Solo" ? "solo" : null,
+      tier: this.zone.tier,
+      difficulty: this.zone.difficulty,
+      zone: this.zone.base
+    })
+    if (kind === "normal") {
       this.dropPending()
       return
     }
-    if (crawlFromZone(this.zone)) {
+    if (kind === "crawl") {
       pending.tier = this.zone.tier
       pending.difficulty = this.zone.difficulty
       this.confirmPending(t)
     }
   }
 
-  private startRaidMute(t: number, zone: string) {
+  private startRaidMute(t: number, zone: string, fromMessage = false, createId: number | null = null) {
     if (this.suppressRaid) return
-    this.raid = { on: true, zone, place: "", startT: t, activatedAt: t }
-    this.syncRaidPlace()
+    this.dropRaidCrawl(zone)
+    const already = this.raid?.on && sameSpawnZone(this.raid.zone, zone) ? this.raid : null
+    this.raid = {
+      on: true,
+      zone,
+      place: already?.place || "",
+      startT: already?.startT || t,
+      activatedAt: already?.activatedAt || t,
+      createId: already?.createId ?? createId,
+      entered: already?.entered === true
+    }
+    if (fromMessage && this.zone && sameSpawnZone(spawnZone(this.zone), zone) && (zoneIsInstanced(this.zone) || already?.entered)) {
+      this.raid.entered = true
+      this.raid.place = this.place
+    } else if (!fromMessage) {
+      this.raid.entered = false
+      this.raid.place = ""
+    }
+  }
+
+  private dropRaidCrawl(zone: string) {
+    const pendingZone = this.pendingInstance?.zone || ""
+    const crawlZone = this.crawl.zone || pendingZone
+    if (this.crawl.on && this.crawl.auto && (!crawlZone || sameSpawnZone(crawlZone, zone))) {
+      this.crawlRecords = this.crawlRecords.filter((row) => !(row.end === 0 && sameSpawnZone(row.zone, zone)))
+      this.recordsView = null
+      this.recordsRev++
+      if (this.crawl.place) this.closeCrawlWindow(this.crawl.place, this.lastT)
+      this.crawl = { ...CRAWL_OFF }
+    }
+    if (this.pendingInstance && sameSpawnZone(this.pendingInstance.zone, zone)) this.dropPending()
   }
 
   private applyZone(zone: ZoneHit | null) {
@@ -908,11 +1065,45 @@ export class SpawnTracker {
     this.place = zone ? zoneLabel(zone) : ""
   }
 
+  private expiryNow(now: number): number {
+    if (this.logReplay && this.lastT) return this.lastT
+    return now
+  }
+
   private expireCrawl(now: number) {
+    if (this.suppressAt && now && now - this.suppressAt >= CRAWL_MS) {
+      this.suppressAuto = false
+      this.suppressZone = ""
+      this.suppressRaid = false
+      this.suppressAt = 0
+    }
     if (this.pendingInstance && !this.pendingInstance.confirmed && now && now - this.pendingInstance.t >= CRAWL_MS) this.dropPending()
     if (this.raid?.on && now && this.raid.activatedAt && now - this.raid.activatedAt >= CRAWL_MS) this.raid = null
     if (!this.crawl.on || !now || !this.crawl.activatedAt) return
     if (now - this.crawl.activatedAt >= CRAWL_MS) this.endCrawl(this.lastT || now, "abandoned")
+  }
+
+  private skipCounted(t: number): boolean {
+    if (!this.replaying || !this.countedThrough) return false
+    if (t > this.countedThrough) {
+      this.replaying = false
+      return false
+    }
+    if (t < this.countedThrough) return true
+    this.replaySeq++
+    if (this.replaySeq <= this.countedSeq) return true
+    this.replaying = false
+    return false
+  }
+
+  private markCounted(t: number) {
+    if (this.replaying) return
+    if (t > this.countedThrough) {
+      this.countedThrough = t
+      this.countedSeq = 1
+      return
+    }
+    if (t === this.countedThrough) this.countedSeq++
   }
 
   private endCrawl(endT: number, outcome: CrawlOutcome = "abandoned") {
@@ -985,11 +1176,13 @@ export class SpawnTracker {
 
   private onCrawlComplete(live: boolean, t: number) {
     if (this.crawl.on && !this.crawlCompleteApplies(live, t)) return
+    this.lastCrawlComplete = t
     if (!this.crawl.on) this.confirmPending(t)
     this.ensureCompletedRecord(t)
     if (this.crawl.on) this.endCrawl(t, "completed")
     else this.closeCrawlRecord(t, "completed")
     this.dropPending()
+    this.flushChestWait()
   }
 
   private onInstance(ev: Extract<LogEvent, { kind: "instance-create" | "instance-add" | "instance-remove" }>, ctx: SpawnContext) {
@@ -998,16 +1191,30 @@ export class SpawnTracker {
     const live = ctx.live === true
     if (ev.kind === "instance-remove") {
       if (this.raid?.on && sameSpawnZone(this.raid.zone, ev.zone)) this.raid = null
+      if (this.suppressAuto && this.suppressZone && sameSpawnZone(this.suppressZone, ev.zone)) {
+        this.suppressAuto = false
+        this.suppressZone = ""
+        this.suppressAt = 0
+      }
+      if (this.suppressRaid && this.suppressZone && sameSpawnZone(this.suppressZone, ev.zone)) {
+        this.suppressRaid = false
+        this.suppressZone = ""
+        this.suppressAt = 0
+      }
       const zone = this.crawl.zone || this.pendingInstance?.zone || ""
-      if (ev.suffix) {
-        if (!zone || sameSpawnZone(zone, ev.zone)) {
+      const removed = classifyInstance({ suffix: ev.suffix, zone: ev.zone })
+      if (removed === "normal") {
+        if (this.crawl.on && this.crawl.armed && !this.crawl.auto) return
+        if (zone && sameSpawnZone(zone, ev.zone)) {
           this.crawlRecords = this.crawlRecords.filter((row) => !(row.end === 0 && sameSpawnZone(row.zone, ev.zone)))
+          this.touchRecords()
           if (this.crawl.on && this.crawl.place) this.closeCrawlWindow(this.crawl.place, ev.t)
           this.crawl = { ...CRAWL_OFF }
           this.dropPending()
         }
         return
       }
+      if (this.crawl.on && this.crawl.armed && !this.crawl.auto) return
       if (this.crawl.on && (this.crawl.auto || this.crawlEventApplies(live, ev.t)) && zone && sameSpawnZone(zone, ev.zone)) {
         this.endCrawl(ev.t, "abandoned")
         return
@@ -1015,6 +1222,7 @@ export class SpawnTracker {
       if (this.pendingInstance && !this.pendingInstance.confirmed && sameSpawnZone(this.pendingInstance.zone, ev.zone)) this.dropPending()
       return
     }
+    if (ev.kind === "instance-add" && this.raid?.on && sameSpawnZone(this.raid.zone, ev.zone)) return
     if (this.raid?.on) this.raid = null
     if (this.crawl.on && !this.crawl.armed) {
       const applies = this.crawl.auto || this.crawlEventApplies(live, ev.t)
@@ -1026,12 +1234,12 @@ export class SpawnTracker {
       this.suppressAuto = false
       this.suppressZone = ""
       this.suppressRaid = false
-      if (raidFromCreate(ev.id)) {
-        this.startRaidMute(ev.t, ev.zone)
+      this.suppressAt = 0
+      if (classifyInstance({ created: true, createId: ev.id, zone: ev.zone }) === "raid") {
+        this.startRaidMute(ev.t, ev.zone, false, ev.id)
         return
       }
-      const kind = describeZone(ev.zone).kind
-      if (kind === "outdoor" || kind === "city") return
+      if (classifyInstance({ zone: ev.zone, tier: 0, difficulty: "Normal" }) === "normal") return
       this.beginPending(ev.t, ev.zone, null, null)
       return
     }
@@ -1042,9 +1250,12 @@ export class SpawnTracker {
     if (this.suppressAuto && this.suppressZone && sameSpawnZone(this.suppressZone, ev.zone)) return
     this.suppressAuto = false
     this.suppressZone = ""
+    this.suppressAt = 0
     // Invite is secondary. The next instance zone-in confirms or drops the pending crawl.
     this.beginPending(invite?.t ?? ev.t, ev.zone, invite?.tier ?? null, invite?.difficulty ?? null)
-    if (invite?.suffix) this.dropPending()
+    if (invite && classifyInstance({ suffix: invite.suffix, tier: invite.tier, difficulty: invite.difficulty, zone: invite.zone, zoneIn: invite.instance }) === "normal") {
+      this.dropPending()
+    }
   }
 
   private beginPending(t: number, zone: string, tier: number | null, difficulty: string | null) {
@@ -1052,7 +1263,7 @@ export class SpawnTracker {
   }
 
   private confirmPending(t: number, auto = true) {
-    if (this.crawl.on) return
+    if (this.crawl.on || this.raid?.on) return
     const pending = this.pendingInstance
     if (!pending) return
     pending.confirmed = true
@@ -1075,9 +1286,25 @@ export class SpawnTracker {
     const kind = currencyKind(ev.item)
     if (!kind) return
     const row = this.lootRecord(ev.t)
-    if (!row) return
+    if (!row) {
+      if (this.chestWait.length < 20) this.chestWait.push({ t: ev.t, item: ev.item, count: ev.count })
+      return
+    }
     if (kind === "mote") row.motes += ev.count
     else row.fragments += ev.count
+    this.touchRecords()
+  }
+
+  private flushChestWait() {
+    const waiting = this.chestWait.splice(0)
+    for (const row of waiting) {
+      const kind = currencyKind(row.item)
+      const record = this.lootRecord(row.t)
+      if (!kind || !record) continue
+      if (kind === "mote") record.motes += row.count
+      else record.fragments += row.count
+      this.touchRecords()
+    }
   }
 
   private lootRecord(t: number): CrawlRecord | null {
@@ -1103,6 +1330,7 @@ export class SpawnTracker {
       this.closeCrawlRecord(start, "abandoned")
     }
     if (this.crawlRecords.some((row) => row.id === id)) return
+    if (this.raid?.on) return
     this.crawlRecords.push({
       id,
       zone,
@@ -1118,6 +1346,7 @@ export class SpawnTracker {
       difficulty: this.pendingInstance?.difficulty ?? (this.zone?.difficulty ?? null)
     })
     this.trimCrawlRecords()
+    this.touchRecords()
   }
 
   private closeCrawlRecord(endT: number, outcome: CrawlOutcome) {
@@ -1128,12 +1357,25 @@ export class SpawnTracker {
     open.outcome = outcome === "open" ? "abandoned" : outcome
     if (this.crawl.place) open.place = this.crawl.place
     this.trimCrawlRecords()
+    this.touchRecords()
   }
 
   private ensureCompletedRecord(t: number) {
+    if (this.raid?.on) return
     if (this.crawlRecords.some((row) => row.end === 0)) return
     const zone = this.crawl.zone || this.pendingInstance?.zone || (this.zone ? spawnZone(this.zone) : "")
     if (!zone) return
+    const cut = this.instanceCut.get(spawnZoneKey(zone))
+    for (let i = this.crawlRecords.length - 1; i >= 0; i--) {
+      const row = this.crawlRecords[i]
+      if (row.outcome !== "abandoned" || !sameSpawnZone(row.zone, zone)) continue
+      if (cut && cut.t > row.end) break
+      row.end = 0
+      row.durationMs = 0
+      row.outcome = "open"
+      this.touchRecords()
+      return
+    }
     const start = this.crawl.startT || this.pendingInstance?.t || t
     const id = crawlRecordId(start, zone)
     if (this.crawlRecords.some((row) => row.id === id || (row.outcome === "completed" && row.end === t && sameSpawnZone(row.zone, zone)))) return
@@ -1151,10 +1393,19 @@ export class SpawnTracker {
       tier: this.pendingInstance?.tier ?? (this.zone?.tier ?? null),
       difficulty: this.pendingInstance?.difficulty ?? (this.zone?.difficulty ?? null)
     })
+    this.touchRecords()
+  }
+
+  private touchRecords() {
+    this.recordsView = null
+    this.recordsRev++
   }
 
   private trimCrawlRecords() {
-    if (this.crawlRecords.length > CRAWL_RECORD_CAP) this.crawlRecords = this.crawlRecords.slice(-CRAWL_RECORD_CAP)
+    if (this.crawlRecords.length > CRAWL_RECORD_CAP) {
+      this.crawlRecords = this.crawlRecords.slice(-CRAWL_RECORD_CAP)
+      this.touchRecords()
+    }
   }
 
   private mergeCrawlRecords(older: CrawlRecord[]) {
@@ -1162,7 +1413,7 @@ export class SpawnTracker {
       const same = this.crawlRecords.find((have) =>
         have.id === row.id
         || (have.start === row.start && sameSpawnZone(have.zone, row.zone))
-        || (sameSpawnZone(have.zone, row.zone) && have.start <= (row.end || row.start) && row.start <= (have.end || have.start) && (have.end === 0 || row.end === 0 || Math.abs(have.end - row.end) < 1000))
+        || (sameSpawnZone(have.zone, row.zone) && have.start <= (row.end || Number.POSITIVE_INFINITY) && row.start <= (have.end || Number.POSITIVE_INFINITY) && (have.end === 0 || row.end === 0 || Math.abs(have.end - row.end) < 1000))
       )
       if (!same) {
         this.crawlRecords.push({ ...row })
@@ -1191,6 +1442,7 @@ export class SpawnTracker {
     }
     this.crawlRecords.sort((a, b) => a.start - b.start)
     this.trimCrawlRecords()
+    this.touchRecords()
   }
 
   /** Drop timers from earlier instances of this zone. Open-world rows for the same name stay. */
@@ -1249,17 +1501,31 @@ export class SpawnTracker {
     if (!this.pendingInvite && older.pendingInvite) this.pendingInvite = { ...older.pendingInvite }
     if (!this.raid?.on && older.raid?.on) {
       const cut = this.instanceCut.get(spawnZoneKey(older.raid.zone))
-      if (!(cut && older.raid.startT && cut.t >= older.raid.startT)) this.raid = { ...older.raid }
+      if (!(cut && older.raid.startT && cut.t > older.raid.startT)) this.raid = { ...older.raid }
     }
     this.syncRaidPlace()
     if (!this.crawl.on && older.crawl.on) {
       const zone = older.crawl.zone || older.pendingInstance?.zone || ""
       const cut = zone ? this.instanceCut.get(spawnZoneKey(zone)) : undefined
       const finished = this.crawlRecords.some((row) => row.end > 0 && sameSpawnZone(row.zone, zone) && row.start >= (older.crawl.startT || 0) - 1000)
-      if (!finished && !(cut && older.crawl.startT && cut.t >= older.crawl.startT)) {
+      if (!finished && !(cut && older.crawl.startT && cut.t > older.crawl.startT)) {
         this.crawl = { ...older.crawl }
         this.crawlWindows = [...older.crawlWindows.map((row) => ({ ...row })), ...this.crawlWindows]
       }
+    }
+    if (this.crawl.on && this.lastCrawlComplete && this.lastCrawlComplete >= (this.crawl.startT || 0)) {
+      this.endCrawl(this.lastCrawlComplete, "completed")
+    }
+    this.flushChestWait()
+    if (!this.crawl.on) {
+      for (const row of this.crawlRecords) {
+        if (row.end === 0) {
+          row.end = row.start
+          row.durationMs = 0
+          row.outcome = "abandoned"
+        }
+      }
+      this.touchRecords()
     }
     this.syncCrawlPlace(true)
   }
@@ -1496,7 +1762,7 @@ export class SpawnTracker {
 
   /** Timers that just came inside the warning time. Each is given once. */
   due(now: number): SpawnNotice[] {
-    this.expireCrawl(now)
+    this.expireCrawl(this.expiryNow(now))
     if (this.timersMuted()) return []
     const out: SpawnNotice[] = []
     const warnMs = this.book.warnSec * 1000
@@ -1521,7 +1787,6 @@ export class SpawnTracker {
 
   /** A countdown is close enough that the screen should tick. */
   ticking(now: number): boolean {
-    if (this.crawl.on || this.raid?.on || (this.pendingInstance && !this.pendingInstance.confirmed)) return true
     return this.timers.some((timer) => Math.abs(this.dueAt(timer) - now) < 60 * 60_000)
   }
 
@@ -1566,7 +1831,7 @@ export class SpawnTracker {
   }
 
   view(now: number): SpawnView {
-    this.expireCrawl(now)
+    this.expireCrawl(this.expiryNow(now))
     this.prune(now)
     const muted = this.timersMuted()
     const timers = this.timers.map((timer): SpawnTimerView => {

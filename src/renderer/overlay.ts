@@ -182,17 +182,18 @@ function spawnRows(spawns: OverlaySnap["spawns"]): HTMLElement | null {
   const crawl = spawns?.crawl
   const box = el("div", "spawn-rows")
   const on = crawl?.on === true
+  const raid = crawl?.raidMuted === true || crawl?.raidInstance === true
   if (crawl?.raidMuted) box.append(el("p", "kicker", "Raid instance: respawn timers paused"))
   if (on) {
     const row = el("p", "kicker", crawl.muted ? "Dungeon Crawl" : crawl.armed ? "Dungeon Crawl armed" : "Dungeon Crawl paused")
     box.append(row)
   }
-  const toggle = el("button", "texty overlay-crawl", on ? "End crawl" : "Dungeon Crawl") as HTMLButtonElement
+  const toggle = el("button", "texty overlay-crawl", raid && !on ? "Resume respawn timers" : on ? "End crawl" : "Dungeon Crawl") as HTMLButtonElement
   toggle.type = "button"
   toggle.id = "overlay-crawl"
-  toggle.title = on ? "Turn Dungeon Crawl mode off" : "Turn Dungeon Crawl mode on"
+  toggle.title = raid && !on ? "Turn raid mute off" : on ? "Turn Dungeon Crawl mode off" : "Turn Dungeon Crawl mode on"
   toggle.addEventListener("click", () => {
-    void bridge?.command({ type: "spawn-crawl", on: !on })
+    void bridge?.command({ type: "spawn-crawl", on: raid || on ? false : true })
   })
   box.append(toggle)
   if ((on && crawl.muted) || crawl?.raidMuted) {

@@ -42,6 +42,14 @@ export function migrateStamps(raw: Row, savedOffset: number) {
     }
     const crawl = row(spawns.crawl)
     fix(row(crawl.hold), "startT", time)
+    fix(crawl, "countedThrough", time)
+    fix(crawl, "suppressAt", time)
+    if (crawl.raid) {
+      fix(row(crawl.raid), "startT", time)
+      fix(row(crawl.raid), "activatedAt", time)
+    }
+    if (crawl.pending) fix(row(crawl.pending), "t", time)
+    if (crawl.invite) fix(row(crawl.invite), "t", time)
     for (const window of list(crawl.windows).map(row)) {
       fix(window, "start", time)
       fix(window, "end", time)

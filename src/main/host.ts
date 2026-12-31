@@ -706,7 +706,7 @@ export class Host {
       hiddenFights: hidden.length,
       compare: this.compareState(listed, active, this.comparePick),
       bows: this.bowState(rows, active),
-      spawns: this.spawns.view(this.wallClock()),
+      spawns: this.spawnView(),
       upgrades: this.upgradeView(),
       gearProcs: this.gearProcs(),
       deaths: this.deaths.view(this.deathPick),
@@ -1860,7 +1860,24 @@ export class Host {
     const older = new ProgressionBook(this.character)
     this.historyProgression = older
     const crawl = this.spawns.saved().crawl
-    const spawns = this.makeSpawns({ timers: [], cleared: [], crawl: crawl ? { ...crawl, records: [] } : crawl })
+    const spawns = this.makeSpawns({
+      timers: [],
+      cleared: [],
+      crawl: crawl ? {
+        hold: crawl.hold.on && !crawl.hold.auto ? crawl.hold : { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false },
+        windows: crawl.windows,
+        records: [],
+        suppressAuto: false,
+        suppressZone: "",
+        pending: null,
+        invite: null,
+        raid: null,
+        suppressRaid: false,
+        countedThrough: 0,
+        countedSeq: 0,
+        suppressAt: 0
+      } : crawl
+    })
     this.historySpawns = spawns
     const deaths = new DeathRecorder(this.character, this.links.fades)
     this.historyDeaths = deaths
@@ -1953,7 +1970,10 @@ export class Host {
       return
     }
     session.apply(ev)
-    if (this.historySpawns) this.noteSpawn(this.historySpawns, session, ev, false)
+    if (this.historySpawns) {
+      this.historySpawns.setLogReplay(true)
+      this.noteSpawn(this.historySpawns, session, ev, false)
+    }
     this.historyProgression?.note(ev)
     if (this.historyFarm) this.noteFarm(this.historyFarm, session, ev)
     this.feedHistory(session, timers, casts, ev)
@@ -2203,9 +2223,20 @@ export class Host {
     return Math.max(this.lastT, Date.now())
   }
 
+  /** Crawl expiry follows the log while it is being read, and the PC clock after that. */
+  private spawnClock(): number {
+    if (this.reading || this.firstRead != null || this.historyLoading || this.readBusy) return this.lastT || this.wallClock()
+    return this.wallClock()
+  }
+
+  private spawnView() {
+    this.spawns.setLogReplay(this.reading || this.firstRead != null || this.historyLoading || this.readBusy)
+    return this.spawns.view(this.wallClock())
+  }
+
   private warnSpawns() {
     if (!this.alertsArmed || this.firstRead || this.readBusy || this.historyLoading) return
-    for (const notice of this.spawns.due(this.wallClock())) {
+    for (const notice of this.spawns.due(this.spawnClock())) {
       this.considerAlert(`${notice.mob} can respawn soon.`, null, null, notice)
     }
   }
@@ -3319,7 +3350,7 @@ function loadSettings(file: string): { settings: Persisted; notice: string | nul
     raceBook: {},
     raidMarks: {},
     fightEdits: { hidden: [], merged: [] },
-    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }, windows: [], records: [], suppressAuto: false, suppressZone: "", pending: null, invite: null, raid: null, suppressRaid: false } },
+    spawnTimers: { timers: [], cleared: [], crawl: { hold: { on: false, armed: false, place: "", zone: "", activatedAt: 0, startT: 0, restored: false, auto: false }, windows: [], records: [], suppressAuto: false, suppressZone: "", pending: null, invite: null, raid: null, suppressRaid: false, countedThrough: 0, countedSeq: 0, suppressAt: 0 } },
     spawnBook: emptySpawnBook(),
     upgradeState: defaultUpgradeState(),
     raidReset: { day: 2, hour: 7, minute: 0 },
