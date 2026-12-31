@@ -68,7 +68,7 @@ import { craftView } from "./craftView"
 import { deathView } from "./deathView"
 import { captureOpenedTellUnread, clearOpenedTellUnread, markTellsRead, tellUnreadCount, tellsView } from "./tellsView"
 import { upgradeView } from "./upgradeView"
-import { copyButton } from "./clipboard"
+import { copyButton, waypointText } from "./clipboard"
 import { feedbackView } from "./feedbackView"
 import { discordParse } from "../shared/compare"
 import { MERGED_ID } from "../shared/fightEdits"
@@ -1617,7 +1617,10 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   box.checked = step.done
   box.setAttribute("aria-label", `${step.done ? "Checked" : "Not checked"}: ${step.title}`)
   box.addEventListener("change", () => send({ type: "toggle-epic", className, step: step.n, done: box.checked }))
-  title.append(box, document.createTextNode(`${step.n}. ${step.title}`))
+  // The heading is a flex row, so the words and any location button share one span.
+  const words = el("span", "", `${step.n}. `)
+  words.append(waypointText(step.title, `${box.id}-title`))
+  title.append(box, words)
   block.append(title)
   const tags = el("p", "")
   if (step.autoReason === "reward") tags.append(tag("Reward is in inventory", "good"))
@@ -1632,10 +1635,18 @@ function stepBlock(className: string, step: Snapshot["epics"]["classes"][number]
   if (step.zone || step.npc) block.append(el("p", "muted", [step.zone, step.npc].filter(Boolean).join(" · ")))
   if (step.bullets.length) {
     const list = el("ul", "bullets")
-    for (const bullet of step.bullets) list.append(el("li", "", bullet))
+    step.bullets.forEach((bullet, index) => {
+      const item = el("li")
+      item.append(waypointText(bullet, `${box.id}-b${index}`))
+      list.append(item)
+    })
     block.append(list)
   }
-  if (step.instructions) block.append(el("p", "", step.instructions))
+  if (step.instructions) {
+    const how = el("p")
+    how.append(waypointText(step.instructions, `${box.id}-how`))
+    block.append(how)
+  }
   for (const noteText of step.notes) block.append(el("p", "faint", noteText))
   for (const item of step.items) {
     const owned = !item.ambiguous && item.have >= item.need

@@ -473,7 +473,6 @@ describe("replay timers, re-read, and raid binding", () => {
     const older = feed(tracker(), [line("17:00:01", "Player Tessa creating instance Kaesora 1111.")], { live: false })
     const live = feed(tracker(), [line("17:00:10", "You have entered Kaesora 4 (Refined).")])
     live.absorb(older)
-    live.reconcileCrawl(describeZoneSafe("Kaesora 4 (Refined)"))
     expect(live.view(at("17:00:20")).crawl).toMatchObject({ on: true, muted: true, pending: false })
   })
 

@@ -702,6 +702,64 @@ mark { background: transparent; color: var(--copper); font-weight: 700; }
 /* Epics checklist */
 .epic-progress { height: 8px; border-radius: 999px; background: var(--bg-sink); overflow: hidden; }
 .epic-progress span { display: block; height: 100%; background: var(--good); }
+
+/* A location that copies the wiki's /way command. Large on purpose, so it is easy to hit. */
+.waypoint {
+  position: relative;
+  min-width: 116px;
+  min-height: 34px;
+  margin: 2px;
+  padding: 4px 12px;
+  border: 1px solid var(--copper);
+  border-radius: 8px;
+  background: var(--bg-sink);
+  color: var(--copper);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.waypoint-value { text-decoration: underline; text-underline-offset: 3px; }
+/* Copy icon: two sheets drawn with borders, so no font has to have the symbol. */
+.waypoint-value::after {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 10px;
+  margin: 0 4px 0 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow: 3px -3px 0 -1.5px var(--bg-sink), 3px -3px 0 0 currentColor;
+}
+.waypoint:hover { background: var(--bg-raise); }
+.waypoint:focus-visible { outline: 2px solid var(--copper); outline-offset: 1px; }
+.waypoint-said:not(:empty) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--copper);
+  color: var(--copper-ink);
+  font-weight: 600;
+}
+/* Shown next to the button when a copy fails. One click highlights all of it. */
+.waypoint-manual {
+  margin: 0 6px;
+  padding: 3px 8px;
+  border: 1px dashed var(--warn);
+  border-radius: 6px;
+  color: var(--ink);
+  user-select: all;
+  cursor: text;
+}
+.sr-only {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .step-check { display: flex; gap: 8px; align-items: flex-start; }
 .step-check input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--copper); flex: 0 0 auto; }
 .tick { display: inline-block; width: 1.2em; color: var(--faint); }

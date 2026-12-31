@@ -84,6 +84,25 @@ app.whenReady().then(async () => {
   }
   const tabs = ["meter", "breakdown", "compare", "bows", "drops", "tells", "spawns", "deaths", "epics", "inventory", "alerts", "patches", "settings"]
   for (const tab of tabs) await js(`window.__showTab(${JSON.stringify(tab)})`)
+  // Paladin step 7 has a location in its title. Real keys, since unit tests cannot press a button with one.
+  await js("window.__showTab('epics'); [...document.querySelectorAll('#main button')].find((b) => b.textContent === 'All classes').click()")
+  const chip = "document.getElementById('epic-step-paladin-7-title-way-1')"
+  check("a step title has a location button", await until(() => js(`Boolean(${chip})`)))
+  await js(`(() => { for (let f = ${chip}.closest('details'); f; f = f.parentElement.closest('details')) f.open = true; ${chip}.scrollIntoView({ block: 'center' }) })()`)
+  check("the title is one flex item beside its checkbox", await js(`(() => { const h = ${chip}.closest('h3'); return h.childNodes.length === 2 && getComputedStyle(h.lastChild).display !== 'inline' && h.scrollWidth <= h.clientWidth })()`))
+  main.show()
+  main.focus()
+  main.webContents.focus()
+  for (const keyCode of ["Enter", "Space"]) {
+    await js(`window.__clicks = 0; ${chip}.addEventListener('click', () => { window.__clicks++ }, { once: true }); ${chip}.focus()`)
+    main.webContents.sendInputEvent({ type: "keyDown", keyCode })
+    if (keyCode === "Enter") main.webContents.sendInputEvent({ type: "char", keyCode: "\r" })
+    main.webContents.sendInputEvent({ type: "keyUp", keyCode })
+    check(`${keyCode} presses the location button`, await until(() => js("window.__clicks === 1")))
+    check(`${keyCode} copies the wiki's command`, await until(() => js("document.getElementById('copy-status').textContent === 'Copied /way -190, -725'")), await js("document.getElementById('copy-status').textContent"))
+    check(`${keyCode} leaves the checkbox and focus alone`, await js(`!document.getElementById('epic-step-paladin-7').checked && document.activeElement === ${chip}`))
+    await until(() => js("document.getElementById('copy-status').textContent === ''"))
+  }
   await js("window.__showTab('breakdown'); window.__setBreakdown('zone')")
   check("Breakdown lists the lines", await until(() => js("document.getElementById('main').textContent.includes('for 40 points')")))
   finish()
