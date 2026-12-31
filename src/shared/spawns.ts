@@ -1254,8 +1254,9 @@ export class SpawnTracker {
     const open = this.crawlRecords.find((row) => row.end === 0)
     if (!open) return
     open.end = endT || open.start
-    open.durationMs = Math.max(0, open.end - open.start)
     open.outcome = outcome === "open" ? "abandoned" : outcome
+    if (open.outcome === "abandoned" && open.end - open.start > CRAWL_MS) open.end = open.start + CRAWL_MS
+    open.durationMs = Math.max(0, open.end - open.start)
     if (this.crawl.place) open.place = this.crawl.place
     this.trimCrawlRecords()
     this.touchRecords()
@@ -1443,6 +1444,10 @@ export class SpawnTracker {
           row.durationMs = 0
           row.outcome = "abandoned"
         }
+        if (row.outcome === "abandoned" && row.end - row.start > CRAWL_MS) {
+          row.end = row.start + CRAWL_MS
+          row.durationMs = CRAWL_MS
+        }
       }
       this.touchRecords()
     }
@@ -1469,6 +1474,8 @@ export class SpawnTracker {
     this.crawlWindows = older.crawlWindows.map((row) => ({ ...row }))
     this.raidWindows = older.raidWindows.map((row) => ({ ...row }))
     this.machine = { ...older.machine, identity: older.machine.identity ? { ...older.machine.identity } : null }
+    const mergedCuts = this.instanceCut
+    this.instanceCut = new Map(older.instanceCut)
     if (older.zone) this.applyZone(older.zone)
     for (const step of this.instanceSteps) {
       if ("loot" in step) {
@@ -1498,6 +1505,7 @@ export class SpawnTracker {
       }
     }
     if (this.lastT) this.expireCrawl(this.lastT)
+    this.instanceCut = mergedCuts
     if (tailZone) this.applyZone(tailZone)
     else if (tailPlace) this.place = tailPlace
     this.lastZoneT = tailZoneT || this.lastZoneT
@@ -1510,6 +1518,10 @@ export class SpawnTracker {
           row.end = row.start
           row.durationMs = 0
           row.outcome = "abandoned"
+        }
+        if (row.outcome === "abandoned" && row.end - row.start > CRAWL_MS) {
+          row.end = row.start + CRAWL_MS
+          row.durationMs = CRAWL_MS
         }
       }
       this.touchRecords()

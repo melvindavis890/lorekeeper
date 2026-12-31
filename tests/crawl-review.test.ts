@@ -984,9 +984,58 @@ describe("review 4 raid windows, pending, and history splits", () => {
     spawn.view(at("22:10:00"))
     spawn.setLogReplay(false)
     spawn.view(at("22:10:00"))
-    const row = spawn.view(at("22:10:10")).crawl.records[0]
-    expect(row.outcome).toBe("abandoned")
-    expect(row.durationMs).toBeLessThanOrEqual(3 * 60 * 60 * 1000)
+    const row = spawn.saved().crawl?.records[0]
+    expect(row?.outcome).toBe("abandoned")
+    expect(row?.end).toBe((row?.start || 0) + 3 * 60 * 60 * 1000)
+    expect(row?.durationMs).toBe(3 * 60 * 60 * 1000)
+  })
+
+  it("keeps one completed row when a crawl over three hours finishes before the history join", () => {
+    const older = feed(tracker(), [line("17:50:00", "You have entered Cabilis.")], { live: false })
+    const live = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("21:30:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("21:30:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("21:31:00", "Tessa has been removed from Kaesora.")
+    ])
+    live.absorb(older)
+    const records = live.saved().crawl?.records ?? []
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ outcome: "completed", motes: 4, durationMs: at("21:30:00") - at("18:00:00") })
+  })
+
+  it("does not reopen an earlier abandoned crawl when a later manual crawl finishes", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined).")
+    ])
+    spawn.setCrawl(false, at("18:10:00"))
+    spawn.setCrawl(true, at("18:20:00"))
+    feed(spawn, [line("18:40:00", "You have completed the Dungeon Crawl and earned reward loot!")])
+    const records = spawn.saved().crawl?.records ?? []
+    expect(records.find((row) => row.start === at("18:00:00"))?.outcome).toBe("abandoned")
+    expect(records.filter((row) => row.outcome === "completed")).toHaveLength(1)
+  })
+
+  it("does not complete a crawl that was already ended by a removal", () => {
+    const spawn = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 11."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("18:30:00", "Tessa has been removed from Kaesora."),
+      line("18:40:00", "You have completed the Dungeon Crawl and earned reward loot!")
+    ])
+    expect(spawn.saved().crawl?.records[0]).toMatchObject({ outcome: "abandoned", end: at("18:30:00") })
+  })
+
+  it("expires a crawl during the history join when the tail has only a later combat line", () => {
+    const older = feed(tracker(), [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined).")
+    ], { live: false })
+    const live = feed(tracker(), [line("21:10:00", "You have slain Xalgoz!")])
+    live.absorb(older)
+    expect(live.saved().crawl?.hold.on).toBe(false)
   })
 
   it("keeps a manual armed crawl after a no-suffix removal", () => {

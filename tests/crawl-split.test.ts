@@ -194,6 +194,17 @@ const sequences: { name: string; rows: string[]; clock: string }[] = [
       line("18:40:10", "You have entered Kaesora 4 (Refined)."),
       line("18:50:00", "You have completed the Dungeon Crawl and earned reward loot!")
     ]
+  },
+  {
+    name: "a crawl finished more than three hours after the zone-in",
+    clock: "21:32:00",
+    rows: [
+      line("18:00:00", "Player Tessa creating instance Kaesora 12."),
+      line("18:00:10", "You have entered Kaesora 4 (Refined)."),
+      line("21:30:00", "You have completed the Dungeon Crawl and earned reward loot!"),
+      line("21:30:00", "You looted 4 Mote of Major Potential from Reward Chest and stored it in your currency"),
+      line("21:31:00", "Tessa has been removed from Kaesora.")
+    ]
   }
 ]
 
