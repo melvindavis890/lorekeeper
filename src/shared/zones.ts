@@ -69,7 +69,8 @@ export const NAMED_MOBS: NamedMob[] = [
   { name: "Trakanon", zone: "Trakanon's Teeth", role: "Named", source: "Trakanon deals damage in the sample log. The official expansion page does not name him." }
 ]
 
-const DIFFICULTIES = new Set(["Awakened", "Adaptive", "Fused", "Refined"])
+/** D0 is written `Normal` on instance invite lines. D1–D4 keep the wiki names. */
+const DIFFICULTIES = new Set(["Normal", "Awakened", "Adaptive", "Fused", "Refined"])
 
 export interface ZoneHit {
   raw: string

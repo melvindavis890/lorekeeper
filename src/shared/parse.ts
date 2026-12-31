@@ -115,14 +115,26 @@ export type LogEvent =
       message: string
       direction: "in" | "out"
     })
-  /** `Player Rahh creating instance Karnor's Castle 9657.` */
-  | (LogEventBase & { kind: "instance-create"; name: string; zone: string; id: number })
-  /** `Rahh has been added to The Ruins of Sebilis.` */
-  | (LogEventBase & { kind: "instance-add"; name: string; zone: string })
-  /** `Rahh has been removed from Karnor's Castle.` */
-  | (LogEventBase & { kind: "instance-remove"; name: string; zone: string })
+  /** `Player Rahh creating instance Karnor's Castle 9657.` The number is absent on some raid creates. */
+  | (LogEventBase & { kind: "instance-create"; name: string; zone: string; id: number | null })
+  /** `Rahh has been added to The Ruins of Sebilis.` ` - Group` / ` - Solo` is stripped from `zone`. */
+  | (LogEventBase & { kind: "instance-add"; name: string; zone: string; suffix: "group" | "solo" | null })
+  /** `Rahh has been removed from Karnor's Castle.` ` - Group` / ` - Solo` is stripped from `zone`. */
+  | (LogEventBase & { kind: "instance-remove"; name: string; zone: string; suffix: "group" | "solo" | null })
+  /** `Mira has asked you to join the instance: The Ruins of Sebilis 4 (Refined).  Would you like to join? ...` */
+  | (LogEventBase & {
+      kind: "instance-invite"
+      name: string
+      instance: string
+      zone: string
+      suffix: "group" | "solo" | null
+      tier: number | null
+      difficulty: string | null
+    })
   /** Reliable Dungeon Crawl end signal. Reward XP stays a separate `xp` event. */
   | (LogEventBase & { kind: "crawl-complete" })
+  /** `You cannot leave this Raid instance while in combat.` or the gather-party raid line. */
+  | (LogEventBase & { kind: "raid-instance" })
 
 const LINE = /^\[([A-Za-z]{3} [A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\] (.*)$/
 
@@ -151,10 +163,13 @@ const DEATH_SELF = /^You have been slain(?: by (.+?))?[.!]*$/i
 const DEATH = /^(.+) has been slain by (.+)!$/
 const ZONE = /^You have entered (.+)\.$/
 const LOGIN = /^Welcome to EverQuest(?: Legends)?!/
-const INSTANCE_CREATE = /^Player ([A-Z][a-z]+) creating instance (.+) (\d+)\.$/
+const INSTANCE_CREATE = /^Player ([A-Z][a-z]+) creating instance (.+?)(?: (\d+))?\.$/
 const INSTANCE_ADD = /^([A-Z][a-z]+) has been added to (.+)\.$/
 const INSTANCE_REMOVE = /^([A-Z][a-z]+) has been removed from (.+)\.$/
+/** Any run of spaces may sit between the instance name and `Would you like to join`. */
+const INSTANCE_INVITE = /^([A-Z][a-z]+) has asked you to join the instance: (.+)\.\s+Would you like to join\?/
 const CRAWL_COMPLETE = /^You have completed the Dungeon Crawl and earned reward loot!$/
+const RAID_INSTANCE = /^(?:You cannot leave this Raid instance while in combat\.|You cannot use gather party while in a raid instance\.)$/
 /** Corpse loot names the mob. Dungeon Crawl loot names Reward Chest, with no `'s corpse`. */
 const LOOT_SOURCE = String.raw`(?:Reward Chest|(.+)'s corpse)`
 const LOOT_DASH = new RegExp(String.raw`^--You have looted (?:(\d+) )?(.+) from ${LOOT_SOURCE}\.--$`)
@@ -332,12 +347,33 @@ export function parseLine(line: string): LogEvent | null {
     return { ...base, kind: "zone", zone: describeZone(zone[1]) }
   }
   const created = INSTANCE_CREATE.exec(body)
-  if (created) return { ...base, kind: "instance-create", name: created[1], zone: created[2].trim(), id: Number(created[3]) }
+  if (created) return { ...base, kind: "instance-create", name: created[1], zone: created[2].trim(), id: created[3] ? Number(created[3]) : null }
   const added = INSTANCE_ADD.exec(body)
-  if (added) return { ...base, kind: "instance-add", name: added[1], zone: added[2].trim() }
+  if (added) {
+    const parsed = parseInstanceName(added[2])
+    return { ...base, kind: "instance-add", name: added[1], zone: parsed.zone, suffix: parsed.suffix }
+  }
   const removed = INSTANCE_REMOVE.exec(body)
-  if (removed) return { ...base, kind: "instance-remove", name: removed[1], zone: removed[2].trim() }
+  if (removed) {
+    const parsed = parseInstanceName(removed[2])
+    return { ...base, kind: "instance-remove", name: removed[1], zone: parsed.zone, suffix: parsed.suffix }
+  }
+  const invited = INSTANCE_INVITE.exec(body)
+  if (invited) {
+    const parsed = parseInstanceName(invited[2])
+    return {
+      ...base,
+      kind: "instance-invite",
+      name: invited[1],
+      instance: invited[2].trim(),
+      zone: parsed.zone,
+      suffix: parsed.suffix,
+      tier: parsed.tier,
+      difficulty: parsed.difficulty
+    }
+  }
   if (CRAWL_COMPLETE.test(body)) return { ...base, kind: "crawl-complete" }
+  if (RAID_INSTANCE.test(body)) return { ...base, kind: "raid-instance" }
 
   const stance = STANCE.exec(body)
   if (stance) return { ...base, kind: "stance", name: stance[1].toLowerCase() }
@@ -671,6 +707,30 @@ function prettyVerb(verb: string): string {
     reave: "Reave", reaves: "Reave", "frenzy on": "Frenzy", "frenzies on": "Frenzy", frenzies: "Frenzy"
   }
   return map[verb] || cap(verb)
+}
+
+export interface InstanceName {
+  raw: string
+  zone: string
+  suffix: "group" | "solo" | null
+  tier: number | null
+  difficulty: string | null
+}
+
+/**
+ * Invite names look like `The Ruins of Sebilis 4 (Refined)` or
+ * `The Ruins of Sebilis - Group 4 (Refined)`. Add and remove lines may end in
+ * ` - Group` or ` - Solo` with no tier. The zone is the same in every form.
+ */
+export function parseInstanceName(raw: string): InstanceName {
+  const hit = describeZone(raw.trim())
+  return {
+    raw: raw.trim(),
+    zone: hit.base,
+    suffix: hit.scope === "Group" ? "group" : hit.scope === "Solo" ? "solo" : null,
+    tier: hit.tier,
+    difficulty: hit.difficulty
+  }
 }
 
 export function parseLog(text: string): LogEvent[] {

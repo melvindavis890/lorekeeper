@@ -41,6 +41,7 @@ describe("overlay snapshot", () => {
     expect(thin.zoneDetail.lines).toHaveLength(3)
     expect(thin.spawns.recent).toEqual([])
     expect(thin.spawns.learned).toEqual([])
+    expect(thin.spawns.crawl.records).toEqual([])
     expect(full.meter.lines).toHaveLength(300)
     expect(full.meter.marks).toEqual([{ t: 1 }])
     expect(thin.theme).toBe("dark")

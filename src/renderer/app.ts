@@ -61,7 +61,7 @@ import { progressionView } from "./progressionView"
 import { farmView } from "./farmView"
 import { bowCard, bowView } from "./bowView"
 import { compareView } from "./compareView"
-import { spawnView } from "./spawnView"
+import { spawnView, tickCrawlElapsed } from "./spawnView"
 import { gearProcCard, procValueCard, spellResistCard } from "./procValueView"
 import { dpsText, procValue, resistText } from "../shared/procValue"
 import { craftView } from "./craftView"
@@ -293,6 +293,9 @@ document.addEventListener("visibilitychange", () => {
   render(true)
 })
 noteMainDrawing()
+setInterval(() => {
+  if (tab === "spawns") tickCrawlElapsed()
+}, 1000)
 api?.onAlerts?.((pulse) => {
   if (!pulse || typeof pulse !== "object") return
   playPending({
@@ -363,7 +366,8 @@ window.addEventListener("keydown", (event) => {
   }
   if (!event.repeat && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === "d" || event.key === "D")) {
     event.preventDefault()
-    const on = !(snap?.spawns.crawl.on)
+    const crawl = snap?.spawns.crawl
+    const on = !(crawl?.on || crawl?.raidMuted || crawl?.raidInstance)
     void send({ type: "spawn-crawl", on })
   }
 })
@@ -442,7 +446,10 @@ function render(fromSnapshot = false) {
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
-    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) === lastPaintKey) return
+    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) === lastPaintKey) {
+      if (tab === "spawns") tickCrawlElapsed()
+      return
+    }
   }
   const root = document.getElementById("app")
   if (!root) return
@@ -461,6 +468,7 @@ function render(fromSnapshot = false) {
   restoreScroll(root, kept)
   paintedTab = tab
   lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) : ""
+  if (tab === "spawns") tickCrawlElapsed()
   paintFull = false
   lastView.set(sectionOf(tab).id, tab)
   if (!sameView) revealCurrentSub()

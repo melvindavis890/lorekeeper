@@ -58,6 +58,6 @@ export function thinOverlaySnapshot(full: Snapshot): OverlaySnap {
     zoneDetail: thinDetail(full.zoneDetail, true),
     buffs: full.buffs,
     debuffs: full.debuffs,
-    spawns: { ...full.spawns, recent: [], learned: [] }
+    spawns: { ...full.spawns, recent: [], learned: [], crawl: { ...full.spawns.crawl, records: [] } }
   }
 }

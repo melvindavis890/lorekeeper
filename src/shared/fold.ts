@@ -921,7 +921,7 @@ export class Session {
       this.dropCharms()
       return
     }
-    if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove" || ev.kind === "crawl-complete") {
+    if (ev.kind === "instance-create" || ev.kind === "instance-add" || ev.kind === "instance-remove" || ev.kind === "instance-invite" || ev.kind === "crawl-complete" || ev.kind === "raid-instance") {
       return
     }
     if (ev.kind === "zone") {
