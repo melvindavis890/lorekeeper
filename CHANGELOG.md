@@ -2,11 +2,21 @@
 
 ## Unreleased
 
-- The app is called Lorekeeper again.
 - **Dungeon Crawl auto-detect:** After your create or add line, a zone-in with tier 0–4, a known difficulty, and no Group or Solo suffix confirms a crawl. A self-created instance stays pending until that zone-in, the crawl completes, or you turn crawl mode on. Group and Solo removals are treated as Normal and are not recorded. Outdoor and city instances are not crawls. The Spawns tab shows elapsed time and crawl history, including difficulty such as D4 Refined.
 - **Instance zone-in:** After your create or add line, a zone-in with a tier and no Solo or Group suffix confirms a crawl. A Solo or Group suffix is treated as Normal.
 - **Raid instance mute:** A create line with no instance number, or a raid-instance message, pauses respawn timers after you zone into that instance. The pause ends when you leave, when you are removed, when you create another instance, after three hours, or when you resume respawn timers. Raid instances are not saved in crawl history.
-- **Click a location to copy it**: Locations in epic steps are now buttons. One click copies the same `/way` command the EverQuest Legends Wiki copies, such as `/way 248, 4204, 32`. In game, press Enter, then Ctrl+V. Steps with no coordinates in the guide stay plain text.
+
+## 1.2.2 - 2026-12-31
+
+- **Race unlocks from chat**: Chat that mentions an achievement and a race name no longer unlocks that race. Only a system achievement line that starts with "You" does.
+- **Named minions**: A minion whose name only contains a named mob, such as Minions of Xalgoz, is no longer treated as that named mob. Its kill does not fire a named slain alert, and the fight is not labeled as the named.
+- **Closing overlays**: Closing an overlay saves them as closed, so they stay closed the next time you start.
+- **Alerts from a log line**: An alert drafted from a log line matches that whole line. Chat that quotes the same words does not fire it.
+- **Fight edits when the clocks change**: Saved fight-edit keys, including the older `old` list, are restamped when daylight saving moves the log times, so a deleted or combined fight stays that way.
+- **Damaged epic refresh**: A saved wiki refresh whose guides are missing steps is rejected, and the app falls back instead of crashing.
+- **Raid kill dates**: Raid kill dates use your local calendar day, matching the log stamps.
+- **Lorekeeper name**: The window, tray, and on-screen copy say Lorekeeper again. Settings stay in `%APPDATA%\Lorekeeper`, and that folder is pinned so a later display-name change cannot move it.
+- **Click a location to copy it**: Locations in epic steps are now buttons. One click copies the same `/way` command the EverQuest Legends Wiki copies, such as `/way 248, 4204, 32`. In game, press Enter, then Ctrl+V. If the copy fails, the command stays beside the button so you can copy it by hand. A screen reader hears whether the copy worked. Steps with no coordinates in the guide stay plain text.
 
 ## 1.2.1 - 2026-12-30
 
