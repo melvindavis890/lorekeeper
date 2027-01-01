@@ -87,14 +87,12 @@ function detailKey(detail: Snapshot["meter"]): string {
   ].join("\u0001")
 }
 
-/** Only the rows the Procs tab draws: the current fight, this zone, or the session. */
+/** What the Procs tab draws: the held scope with its clock, and the selected fight's rows behind Current fight. */
 function procKey(snap: Snapshot, scope: PaintView["procScope"] = "fight"): string {
   const view = scope ?? "fight"
-  if (view === "zone") return JSON.stringify(["zone", snap.procWindow?.zone, snap.procWindow?.zoneCombatMs, snap.meter.spells])
-  if (view === "session") return JSON.stringify(["session", snap.procWindow?.session, snap.procWindow?.sessionCombatMs, snap.meter.spells])
+  if (view !== "fight") return JSON.stringify([view, snap.procWindow, snap.meter.spells])
   const whole = snap.selected === "session"
-  const fightRows = snap.procWindow?.fight ?? (whole ? snap.logProcs : snap.meter.procs)
-  return JSON.stringify(["fight", whole, fightRows, snap.meter.spells])
+  return JSON.stringify(["fight", snap.selected, snap.procWindow, whole ? snap.logProcs : snap.meter.procs, snap.logProcs.length, snap.meter.spells])
 }
 
 function tabKey(snap: Snapshot, tab: string, view: PaintView): string {

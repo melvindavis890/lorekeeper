@@ -164,12 +164,12 @@ export function leanProcWindow(window: Snapshot["procWindow"], need: ProcNeed): 
     zoneAffinity: EMPTY_AFFINITY,
     sessionAffinity: EMPTY_AFFINITY,
     fightAffinity: EMPTY_AFFINITY,
-    ready: false
+    scope: need
   }
   if (!need || !window) return empty
-  if (need === "zone") return { ...empty, ready: true, zone: window.zone, zoneCombatMs: window.zoneCombatMs, zoneAffinity: window.zoneAffinity }
-  if (need === "session") return { ...empty, ready: true, session: window.session, sessionCombatMs: window.sessionCombatMs, sessionAffinity: window.sessionAffinity }
-  return { ...empty, ready: true, fight: window.fight, fightCombatMs: window.fightCombatMs, fightAffinity: window.fightAffinity }
+  if (need === "zone") return { ...empty, zone: window.zone, zoneCombatMs: window.zoneCombatMs, zoneAffinity: window.zoneAffinity }
+  if (need === "session") return { ...empty, session: window.session, sessionCombatMs: window.sessionCombatMs, sessionAffinity: window.sessionAffinity }
+  return { ...empty, fight: window.fight, fightCombatMs: window.fightCombatMs, fightAffinity: window.fightAffinity }
 }
 
 /** Names one combat log by its first line. Labels repeat: two fights with the same mob look alike. */

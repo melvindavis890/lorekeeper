@@ -464,6 +464,12 @@ interface Charm {
   t: number
 }
 
+/** What one fight had counted when Reset fight was pressed. */
+interface FightBase {
+  procs: Map<string, ProcRow>
+  affinity: { with: number; without: number }
+}
+
 export class Session {
   readonly character: string
   zone: ZoneHit | null = null
@@ -536,7 +542,8 @@ export class Session {
   private sessionWindowMs = 0
   private zoneWindowFrom = 0
   private sessionWindowFrom = 0
-  private fightWindowReset: { id: number; t: number; procs: Map<string, ProcRow>; affinity: { with: number; without: number }; combatMs: number } | null = null
+  /** Reset fight: the totals each part of the selected fight had then. Kept until another fight is reset. */
+  private fightWindowReset: { id: number; t: number; parts: Map<number, FightBase> } | null = null
   private fights: Tally[] = []
   private fight: Tally | null = null
   private fightId = 0
@@ -2351,8 +2358,11 @@ export class Session {
     if (fight) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
   }
 
-  /** Proc-window rows for Zone and Session, plus a fight delta after Reset fight. */
-  procWindow(fightId: number | "session" | null, parts: number[] = []): {
+  /**
+   * Proc-window rows for Zone and Session, plus a fight delta after Reset fight.
+   * `parts` are the fights a combined row stands for. `hidden` fights were deleted from the whole log.
+   */
+  procWindow(fightId: number | "session" | null, parts: readonly number[] = [], hidden: readonly number[] = []): {
     zone: ProcRow[]
     session: ProcRow[]
     fight: ProcRow[] | null
@@ -2365,28 +2375,27 @@ export class Session {
   } {
     const zoneCombatMs = this.windowCombatMs("zone")
     const sessionCombatMs = this.windowCombatMs("session")
-    const fightCombatMs = this.fightCombatMs(fightId, parts)
+    const fightCombatMs = this.fightCombatMs(fightId, parts, hidden)
     return {
       zone: this.windowRows(this.zoneWindow, zoneCombatMs),
       session: this.windowRows(this.sessionWindow, sessionCombatMs),
-      fight: this.fightWindowRows(fightId),
+      fight: this.fightWindowRows(fightId, parts),
       zoneCombatMs,
       sessionCombatMs,
       fightCombatMs,
       zoneAffinity: this.liveAffinity("zone"),
       sessionAffinity: this.liveAffinity("session"),
-      fightAffinity: this.fightAffinityOf(fightId, parts)
+      fightAffinity: this.fightAffinityOf(fightId, parts, hidden)
     }
   }
 
-  resetProcWindow(view: "fight" | "zone" | "session", fightId: number | null) {
+  resetProcWindow(view: "fight" | "zone" | "session", fightId: number | null, parts: readonly number[] = []) {
     this.bumpRevision()
     this.closeOpenAffinity()
     if (view === "zone") {
       this.clearZoneWindow()
       if (this.fight) {
         this.zoneWindowFrom = this.lastEventT || this.fight.end || this.fight.start
-        if (this.fight.end) this.affinitySliceFrom = this.fight.end
       }
       return
     }
@@ -2396,22 +2405,34 @@ export class Session {
       this.sessionAffinity = { with: 0, without: 0 }
       this.sessionWindowFrom = this.fight ? (this.lastEventT || this.fight.end || this.fight.start) : 0
       this.sessionLive = true
-      if (this.fight?.end) this.affinitySliceFrom = this.fight.end
       return
     }
     if (fightId == null) return
-    const fight = this.fights.find((row) => row.id === fightId)
-    if (!fight) return
-    const procs = new Map<string, ProcRow>()
-    for (const [key, row] of fight.procs) procs.set(key, this.withProvisionalSwings([copyProc(row)], fight)[0])
-    const t = this.lastEventT || fight.end || fight.start
-    this.fightWindowReset = {
-      id: fight.id,
-      t,
-      procs,
-      affinity: this.tallyAffinity(fight),
-      combatMs: Math.max(0, (fight.end || fight.start) - fight.start)
+    const tallies = this.partTallies(fightId, parts)
+    if (!tallies.length) return
+    const base = new Map<number, FightBase>()
+    for (const fight of tallies) {
+      const rows = this.withProvisionalSwings([...fight.procs.values()].map((row) => copyProc(row)), fight)
+      base.set(fight.id, {
+        procs: new Map(rows.map((row) => [procKey(row.ownerKind, row.owner, row.name), row])),
+        affinity: this.tallyAffinity(fight)
+      })
     }
+    this.fightWindowReset = { id: fightId, t: this.lastEventT || Math.max(...tallies.map((fight) => fight.end || fight.start)), parts: base }
+  }
+
+  /** The fights behind one row of the fight list, while their rows are still in memory. */
+  private partTallies(fightId: number, parts: readonly number[]): Tally[] {
+    const ids = new Set(parts.length ? parts : [fightId])
+    return this.fights.filter((fight) => ids.has(fight.id))
+  }
+
+  /** The reset that applies to this fight, with the parts that can have counted something since. */
+  private sinceReset(fightId: number, parts: readonly number[]) {
+    const reset = this.fightWindowReset
+    if (!reset || reset.id !== fightId) return null
+    const tallies = this.partTallies(fightId, parts).filter((fight) => reset.parts.has(fight.id) || fight.start >= reset.t)
+    return tallies.length ? { reset, tallies } : null
   }
 
   private clearZoneWindow() {
@@ -2430,21 +2451,20 @@ export class Session {
     return closed + Math.max(0, (this.fight.end || start) - start)
   }
 
-  private fightCombatMs(fightId: number | "session" | null, parts: number[] = []): number {
+  private fightCombatMs(fightId: number | "session" | null, parts: readonly number[], hidden: readonly number[]): number {
+    const span = (fight: Tally, from = 0) => Math.max(0, (fight.end || fight.start) - Math.max(fight.start, from))
     if (fightId === "session") {
-      const live = this.fights.reduce((sum, fight) => sum + Math.max(0, (fight.end || fight.start) - fight.start), 0)
-      const kept = this.prefixFights.reduce((sum, fight) => sum + Math.max(0, fight.duration), 0)
+      const gone = new Set(hidden)
+      const live = this.fights.reduce((sum, fight) => sum + (gone.has(fight.id) ? 0 : span(fight)), 0)
+      const kept = this.prefixFights.reduce((sum, fight) => sum + (gone.has(fight.id) ? 0 : Math.max(0, fight.duration)), 0)
       return live + kept + this.droppedMs
     }
-    if (parts.length > 1) return parts.reduce((sum, id) => sum + this.fightCombatMs(id), 0)
-    const fight = typeof fightId === "number" ? this.fights.find((row) => row.id === fightId) : this.fight
-    if (!fight) {
-      const kept = typeof fightId === "number" ? this.prefixFights.find((row) => row.id === fightId) : null
-      return kept ? Math.max(0, kept.duration) : 0
-    }
-    const reset = this.fightWindowReset
-    if (reset && reset.id === fight.id) return Math.max(0, (fight.end || reset.t) - Math.max(fight.start, reset.t))
-    return Math.max(0, (fight.end || fight.start) - fight.start)
+    if (fightId == null) return this.fight ? span(this.fight) : 0
+    const since = this.sinceReset(fightId, parts)
+    if (since) return since.tallies.reduce((sum, fight) => sum + span(fight, since.reset.t), 0)
+    const tallies = this.partTallies(fightId, parts)
+    if (tallies.length) return tallies.reduce((sum, fight) => sum + span(fight), 0)
+    return Math.max(0, this.prefixFights.find((row) => row.id === this.resolveId(fightId))?.duration ?? 0)
   }
 
   private windowRows(tally: Tally, combatMs: number): ProcRow[] {
@@ -2487,10 +2507,7 @@ export class Session {
   }
 
   private closeOpenAffinity() {
-    if (!this.fight) return
-    const end = this.fight.end || this.affinitySliceFrom
-    if (this.affinitySliceFrom) this.closeAffinitySlice(end)
-    if (this.fight?.end) this.affinitySliceFrom = this.fight.end
+    if (this.fight && this.affinitySliceFrom) this.closeAffinitySlice(this.fight.end || this.affinitySliceFrom)
   }
 
   private closeAffinitySlice(t: number) {
@@ -2498,19 +2515,17 @@ export class Session {
     const cap = this.fight.end || t
     const end = Math.min(t, cap)
     const from = this.affinitySliceFrom
-    const ms = Math.max(0, end - from)
-    if (ms) {
-      if (this.affinityOn) {
-        this.fight.affinityWithMs += ms
-        if (!this.zoneWindowFrom || from >= this.zoneWindowFrom) this.zoneAffinity.with += ms
-        if (this.sessionLive && (!this.sessionWindowFrom || from >= this.sessionWindowFrom)) this.sessionAffinity.with += ms
-      } else {
-        this.fight.affinityWithoutMs += ms
-        if (!this.zoneWindowFrom || from >= this.zoneWindowFrom) this.zoneAffinity.without += ms
-        if (this.sessionLive && (!this.sessionWindowFrom || from >= this.sessionWindowFrom)) this.sessionAffinity.without += ms
-      }
-    }
-    this.affinitySliceFrom = end
+    const state = this.affinityOn ? "with" : "without"
+    // Each window counts only the part of the slice after its own reset, as its combat time does.
+    const after = (windowFrom: number) => Math.max(0, end - Math.max(from, windowFrom))
+    if (this.affinityOn) this.fight.affinityWithMs += after(0)
+    else this.fight.affinityWithoutMs += after(0)
+    this.zoneAffinity[state] += after(this.zoneWindowFrom)
+    if (this.sessionLive) this.sessionAffinity[state] += after(this.sessionWindowFrom)
+    const reset = this.fightWindowReset
+    const base = reset?.parts.get(this.fight.id)
+    if (reset && base) base.affinity[state] += after(0) - after(reset.t)
+    this.affinitySliceFrom = Math.max(from, end)
   }
 
   private liveSlice(from = 0): { with: number; without: number } {
@@ -2534,43 +2549,37 @@ export class Session {
     return { with: fight.affinityWithMs + live.with, without: fight.affinityWithoutMs + live.without }
   }
 
-  private affinityOfId(id: number): { with: number; without: number } {
-    const live = this.fights.find((row) => row.id === id)
-    if (live) return this.tallyAffinity(live)
-    const kept = this.prefixFights.find((row) => row.id === id || row.id === this.resolveId(id))
-    if (kept) return { with: kept.affinityWithMs || 0, without: kept.affinityWithoutMs || 0 }
-    return { with: 0, without: 0 }
-  }
-
-  private fightAffinityOf(fightId: number | "session" | null, parts: number[] = []): { with: number; without: number } {
+  private fightAffinityOf(fightId: number | "session" | null, parts: readonly number[], hidden: readonly number[]): { with: number; without: number } {
+    const sum = { with: 0, without: 0 }
+    const add = (row: { with: number; without: number }) => {
+      sum.with += row.with
+      sum.without += row.without
+    }
+    const kept = (fight: FightSummary) => ({ with: fight.affinityWithMs || 0, without: fight.affinityWithoutMs || 0 })
     if (fightId === "session") {
-      const sum = { with: this.droppedAffinity.with, without: this.droppedAffinity.without }
-      for (const fight of this.prefixFights) {
-        sum.with += fight.affinityWithMs || 0
-        sum.without += fight.affinityWithoutMs || 0
-      }
-      for (const fight of this.fights) {
-        const row = this.tallyAffinity(fight)
-        sum.with += row.with
-        sum.without += row.without
+      const gone = new Set(hidden)
+      add(this.droppedAffinity)
+      for (const fight of this.prefixFights) if (!gone.has(fight.id)) add(kept(fight))
+      for (const fight of this.fights) if (!gone.has(fight.id)) add(this.tallyAffinity(fight))
+      return sum
+    }
+    if (fightId == null) return this.fight ? this.tallyAffinity(this.fight) : sum
+    const since = this.sinceReset(fightId, parts)
+    if (since) {
+      for (const fight of since.tallies) {
+        const base = since.reset.parts.get(fight.id)?.affinity ?? { with: 0, without: 0 }
+        const closed = { with: fight.affinityWithMs - base.with, without: fight.affinityWithoutMs - base.without }
+        const live = fight === this.fight ? this.liveSlice(since.reset.t) : { with: 0, without: 0 }
+        add({ with: Math.max(0, closed.with) + live.with, without: Math.max(0, closed.without) + live.without })
       }
       return sum
     }
-    if (parts.length > 1) {
-      return parts.reduce((sum, id) => {
-        const row = this.affinityOfId(id)
-        return { with: sum.with + row.with, without: sum.without + row.without }
-      }, { with: 0, without: 0 })
-    }
-    const fight = typeof fightId === "number" ? this.fights.find((row) => row.id === fightId) ?? null : this.fight
-    if (!fight) return { with: 0, without: 0 }
-    const now = this.tallyAffinity(fight)
-    const reset = this.fightWindowReset
-    if (!reset || reset.id !== fight.id) return now
-    return {
-      with: Math.max(0, now.with - reset.affinity.with),
-      without: Math.max(0, now.without - reset.affinity.without)
-    }
+    // Procs of a dropped part are gone, so its time must not thin the rate of the others.
+    const tallies = this.partTallies(fightId, parts)
+    for (const fight of tallies) add(this.tallyAffinity(fight))
+    if (tallies.length) return sum
+    const older = this.prefixFights.find((row) => row.id === this.resolveId(fightId))
+    return older ? kept(older) : sum
   }
 
   private noteSwingSecond(t: number, kind: "melee" | "arrow" | null) {
@@ -2620,24 +2629,25 @@ export class Session {
     return rows
   }
 
-  private fightWindowRows(fightId: number | "session" | null): ProcRow[] | null {
-    const reset = this.fightWindowReset
-    if (!reset || fightId == null || fightId === "session" || fightId !== reset.id) return null
-    const fight = this.fights.find((row) => row.id === reset.id)
-    if (!fight) return null
-    const start = Math.max(fight.start, reset.t)
-    const duration = Math.max(0, (fight.end || start) - start)
-    const minutes = duration / 60000
-    const live = this.withProvisionalSwings([...fight.procs.values()].map((row) => copyProc(row)), fight)
-    const rows: ProcRow[] = []
-    for (const row of live) {
-      const key = procKey(row.ownerKind, row.owner, row.name)
-      const delta = deltaProc(row, reset.procs.get(key), reset.t)
-      if (!delta) continue
-      delta.ppm = minutes > 0 ? delta.fires / minutes : 0
-      rows.push(delta)
+  private fightWindowRows(fightId: number | "session" | null, parts: readonly number[]): ProcRow[] | null {
+    if (typeof fightId !== "number") return null
+    const since = this.sinceReset(fightId, parts)
+    if (!since) return null
+    const rows = new Map<string, ProcRow>()
+    for (const fight of since.tallies) {
+      const base = since.reset.parts.get(fight.id)
+      for (const row of this.withProvisionalSwings([...fight.procs.values()].map((proc) => copyProc(proc)), fight)) {
+        const key = procKey(row.ownerKind, row.owner, row.name)
+        const delta = deltaProc(row, base?.procs.get(key), since.reset.t)
+        if (!delta) continue
+        const have = rows.get(key)
+        if (have) addProcRow(have, delta, false)
+        else rows.set(key, delta)
+      }
     }
-    return rows.sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
+    const minutes = this.fightCombatMs(fightId, parts, []) / 60000
+    for (const row of rows.values()) row.ppm = minutes > 0 ? row.fires / minutes : 0
+    return [...rows.values()].sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
   }
 
   private mergeProc(row: ProcRow) {
@@ -3199,6 +3209,8 @@ function takeOut(from: Tally, fight: Tally) {
     const have = from.procs.get(key)
     if (!have) continue
     for (const field of ["count", "hits", "fires", "resists", "bossFires", "bossResists", "bossDamage", "crits", "damage", "healing"] as const) have[field] = less(have[field], row[field])
+    for (const field of ["affinityWithFires", "affinityWithoutFires", "affinityWithDamage", "affinityWithoutDamage", "affinityWithHealing", "affinityWithoutHealing", "meleeFires", "rangedFires", "unknownSwingFires"] as const) have[field] = less(have[field] || 0, row[field] || 0)
+    have.swing = swingSummary(have)
     if (!have.count && !have.resists) from.procs.delete(key)
   }
   for (const [key, target] of fight.targets) {
@@ -3354,7 +3366,11 @@ function deltaProc(now: ProcRow, base: ProcRow | undefined, resetT: number): Pro
     row.unknownSwingFires = Math.max(0, (now.unknownSwingFires || 0) - (base.unknownSwingFires || 0))
     row.swing = swingSummary(row)
   }
+  if (!base) return row
   row.recent = now.recent.filter((hit) => hit.t > resetT).map((hit) => ({ ...hit }))
   if (!row.count && !row.fires && !row.damage && !row.healing) return null
+  // An older hit must not stand as the biggest since the reset. Zero means the rows kept cannot tell.
+  const landed = row.recent.filter((hit) => hit.kind === "damage" || hit.kind === "heal")
+  if (now.max <= base.max) row.max = landed.length >= row.hits ? Math.max(0, ...landed.map((hit) => hit.amount)) : 0
   return row
 }

@@ -1233,13 +1233,13 @@ function askAlert(line: string) {
   else send({ type: "create-alert-from-line", line })
 }
 
-function procCombatMs(s: Snapshot, viewingZone: boolean, viewingRun: boolean): number {
+function procCombatMs(s: Snapshot, viewingZone: boolean, viewingRun: boolean): number | null {
   if (viewingZone) return s.procWindow?.zoneCombatMs ?? 0
   if (viewingRun) return s.procWindow?.sessionCombatMs ?? 0
-  if (s.procWindow?.fight) return s.procWindow.fightCombatMs ?? 0
-  return s.meter.duration
+  return s.procWindow?.fight ? s.procWindow.fightCombatMs : null
 }
 
+/** Zone, Session, and a reset fight rate over their own clock. The other fight rows already carry their rate. */
 function withProcPpm(rows: ProcRow[], combatMs: number): ProcRow[] {
   const minutes = combatMs / 60000
   return rows.map((row) => ({ ...row, ppm: minutes > 0 ? row.fires / minutes : 0 }))
@@ -1252,7 +1252,7 @@ function procs(s: Snapshot): HTMLElement {
   wrap.append(procScopeBar(s))
   const viewingZone = procScope === "zone"
   const viewingRun = procScope === "session"
-  if (s.procWindow?.ready === false && (viewingZone || viewingRun)) {
+  if (s.procWindow?.scope !== undefined && s.procWindow.scope !== procScope) {
     wrap.append(el("p", "faint", "Loading this view."))
     return wrap
   }
@@ -1260,7 +1260,7 @@ function procs(s: Snapshot): HTMLElement {
   const windowRows = s.procWindow
   const combatMs = procCombatMs(s, viewingZone, viewingRun)
   const raw = viewingZone ? (windowRows?.zone ?? []) : viewingRun ? (windowRows?.session ?? []) : (windowRows?.fight ?? (viewingSession ? s.logProcs : s.meter.procs))
-  const all = withProcPpm(raw, combatMs)
+  const all = combatMs == null ? raw : withProcPpm(raw, combatMs)
   const groups = groupProcsByOwner(all)
   const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
   if (viewingZone) {
@@ -1317,46 +1317,54 @@ function affinityText(fires: number, ppm: number, ms: number): string {
   return `${fires} · ${ppm.toFixed(1)} / min · ${formatAffinityTime(ms)}${sample}`
 }
 
-/** Live ticks replace only the proc rows that changed, and keep each row's controls. */
+/** Live ticks replace only the cards and proc rows that changed. Every new node keeps its own listeners. */
 function patchProcWindow(s: Snapshot) {
   const current = document.getElementById("proc-window")
   if (!current) return
-  const next = procs(s)
-  const open = new Set([...current.querySelectorAll<HTMLDetailsElement>("details[open]")].map((node) => node.dataset.proc || node.dataset.fold || ""))
-  for (const node of next.querySelectorAll<HTMLDetailsElement>("details")) {
-    const key = node.dataset.proc || node.dataset.fold || ""
-    if (key && open.has(key)) node.open = true
+  // A toggle event comes late, so read what is open off the page before drawing the next copy.
+  for (const node of current.querySelectorAll<HTMLDetailsElement>("details[data-fold]")) {
+    if (node.open) openFolds.add(node.dataset.fold!)
+    else openFolds.delete(node.dataset.fold!)
   }
-  const before = [...current.querySelectorAll<HTMLElement>("[data-proc]")]
-  const after = [...next.querySelectorAll<HTMLElement>("[data-proc]")]
-  if (!(before.length && before.length === after.length && before.every((node, index) => node.dataset.proc === after[index].dataset.proc))) {
+  const next = procs(s)
+  const shape = (node: Element) => [...node.children].map((child) => `${child.tagName}#${child.id}.${child.className}`).join("|")
+  if (shape(current) !== shape(next)) {
     current.replaceWith(next)
     return
   }
-  for (let index = 0; index < before.length; index++) {
-    const row = before[index]
-    const fresh = after[index]
-    if (row.innerHTML !== fresh.innerHTML || row.hasAttribute("open") !== fresh.hasAttribute("open")) row.replaceWith(fresh)
+  patchChildren(current, next)
+}
+
+function patchChildren(current: Element, next: Element) {
+  const fresh = [...next.children]
+  for (const [index, node] of [...current.children].entries()) {
+    const other = fresh[index]
+    // Owner cards go down to their rows even when nothing shows a change: a closed row still needs the new numbers.
+    if (node.classList.contains("proc-list")) patchProcRows(node, other)
+    else if (node.classList.contains("proc-owner") && node.children.length === other.children.length) patchChildren(node, other)
+    else if (!node.isEqualNode(other)) node.replaceWith(other)
   }
-  const totals = [...current.querySelectorAll(".proc-owner-totals")]
-  const nextTotals = [...next.querySelectorAll(".proc-owner-totals")]
-  if (totals.length === nextTotals.length) totals.forEach((node, index) => {
-    if (node.textContent !== nextTotals[index].textContent) node.textContent = nextTotals[index].textContent
-  })
-  const bar = current.querySelector(".proc-scope")
-  const nextBar = next.querySelector(".proc-scope")
-  if (bar && nextBar && bar.outerHTML !== nextBar.outerHTML) bar.replaceWith(nextBar)
-  const affinity = current.querySelector("#proc-affinity")
-  const nextAffinity = next.querySelector("#proc-affinity")
-  if (affinity && nextAffinity && affinity.innerHTML !== nextAffinity.innerHTML) affinity.replaceWith(nextAffinity)
-  const hints = [...current.querySelectorAll(":scope > p.faint")]
-  const nextHints = [...next.querySelectorAll(":scope > p.faint")]
-  if (hints.length === nextHints.length) hints.forEach((node, index) => {
-    if (node.textContent !== nextHints[index].textContent) node.textContent = nextHints[index].textContent
-  })
-  const value = current.querySelector(".proc-value")?.closest("section")
-  const nextValue = next.querySelector(".proc-value")?.closest("section")
-  if (value && nextValue && value.outerHTML !== nextValue.outerHTML) value.replaceWith(nextValue)
+}
+
+/** Rows are matched by proc, so a new proc or a new order leaves the unchanged rows alone. */
+function patchProcRows(list: Element, next: Element) {
+  const held = new Map([...list.querySelectorAll<HTMLElement>(":scope > [data-proc]")].map((node) => [node.dataset.proc, node]))
+  let at = list.firstElementChild
+  for (const fresh of [...next.children] as HTMLElement[]) {
+    const old = held.get(fresh.dataset.proc)
+    held.delete(fresh.dataset.proc)
+    const same = old?.isEqualNode(fresh)
+    const facts = procFacts.get(fresh)
+    if (old && same && facts) procFacts.set(old, facts)
+    if (old && !same) {
+      if (at === old) at = fresh
+      old.replaceWith(fresh)
+    }
+    const row = old && same ? old : fresh
+    if (row === at) at = at.nextElementSibling
+    else list.insertBefore(row, at)
+  }
+  for (const gone of held.values()) gone.remove()
 }
 
 function procScopeBar(s?: Snapshot): HTMLElement {
@@ -1412,6 +1420,9 @@ function procGroupCard(group: ProcGroup, s: Snapshot, affinity?: { with: number;
   return card
 }
 
+/** What a row opens with. A kept row gets the newest numbers here, since its closed face may not change. */
+const procFacts = new WeakMap<Element, () => HTMLElement>()
+
 function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with: number; without: number }): HTMLElement {
   const node = fold(`proc-row:${group.key}:${proc.name}`, "proc-row")
   node.dataset.proc = `${group.key}:${proc.name}`
@@ -1430,11 +1441,18 @@ function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with
   if (proc.healing) bits.push(`${formatNumber(proc.healing)} heal`)
   summary.append(el("span", "proc-output muted", bits.join(" · ")))
   node.append(summary)
+  procFacts.set(node, () => procDetail(group, proc, s, affinity))
   if (node.open) node.append(procDetail(group, proc, s, affinity))
   node.addEventListener("toggle", () => {
-    if (node.open && !node.querySelector(".proc-detail")) node.append(procDetail(group, proc, s, affinity))
+    const detail = procFacts.get(node)
+    if (node.open && detail && !node.querySelector(".proc-detail")) node.append(detail())
   })
   return node
+}
+
+/** Zone, Session, and a reset fight keep no total to take a share of. */
+function withShare(amount: number, share: number): string {
+  return share > 0 ? `${formatNumber(amount)} (${Math.round(share * 100)}%)` : formatNumber(amount)
 }
 
 function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with: number; without: number }): HTMLElement {
@@ -1465,11 +1483,11 @@ function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { w
     stat("Trash resists", resistText(value.trash))
   }
   if (proc.damage) stat("Adds", `${dpsText(procValue(proc).dps)} DPS`)
-  if (proc.damage || !proc.healing) stat("Damage", proc.damage ? `${formatNumber(proc.damage)} (${Math.round(proc.damageShare * 100)}%)` : "0")
-  if (proc.healing) stat("Healing", `${formatNumber(proc.healing)} (${Math.round(proc.healShare * 100)}%)`)
+  if (proc.damage || !proc.healing) stat("Damage", proc.damage ? withShare(proc.damage, proc.damageShare) : "0")
+  if (proc.healing) stat("Healing", withShare(proc.healing, proc.healShare))
   if (proc.hits) {
     stat("Average hit", formatNumber(Math.round(procAverage(proc))))
-    stat("Biggest hit", formatNumber(proc.max))
+    stat("Biggest hit", proc.max || !proc.damage && !proc.healing ? formatNumber(proc.max) : "Not known since Reset")
     stat("Crits", proc.crits ? `${formatNumber(proc.crits)} (${Math.round((proc.crits / proc.hits) * 100)}%)` : "0")
   }
   if (proc.ranks.length) stat("Proc rank", proc.ranks.join(", "))

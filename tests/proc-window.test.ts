@@ -610,3 +610,73 @@ describe("proc window review fixes", () => {
     expect(joined.fightCombatMs).toBe(first.fightCombatMs + second.fightCombatMs)
   })
 })
+
+describe("proc window combat time and joined fights", () => {
+  const swing = (sec: number, mob = "a clay guardian") => at(sec, `You slash ${mob} for 20 points of damage.`)
+  const lash = (sec: number, damage = 40, mob = "a clay guardian") => at(sec, `You hit ${mob} for ${damage} points of magic damage by Ember Lash.`)
+  const more = (session: Session, lines: string[]) => session.ingest(parseLog(lines.join("\n") + "\n"))
+
+  for (const view of ["fight", "zone", "session"] as const) {
+    it(`times both stances after Reset ${view} when a line landed after the last swing`, () => {
+      const session = play([at(0, "You have entered East Commonlands."), swing(1), swing(11), at(14, "You assume a Balanced stance.")])
+      session.resetProcWindow(view, 1)
+      more(session, [swing(16), at(18, "You assume a Weapon Affinity stance."), swing(20), swing(25)])
+      const window = session.procWindow(1)
+      expect(window.zoneAffinity.with + window.zoneAffinity.without).toBe(window.zoneCombatMs)
+      expect(window.sessionAffinity.with + window.sessionAffinity.without).toBe(window.sessionCombatMs)
+      expect(window.fightAffinity.with + window.fightAffinity.without).toBe(window.fightCombatMs)
+      // The quiet gap before the swing at :20 belongs to the stance it began under or changed to, never to nobody.
+      expect(window.zoneCombatMs).toBe(view === "zone" ? 11000 : 24000)
+      expect(window.sessionCombatMs).toBe(view === "session" ? 11000 : 24000)
+    })
+  }
+
+  it("resets every part of a joined fight", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      swing(1), lash(2, 90), swing(6), at(7, "You have slain a clay guardian!"),
+      swing(20, "a dune stalker"), lash(21, 30, "a dune stalker"), swing(25, "a dune stalker")
+    ])
+    for (const id of [1, 2]) {
+      session.resetProcWindow("fight", id, [1, 2])
+      const empty = session.procWindow(id, [1, 2])
+      expect(empty.fight).toEqual([])
+      expect([empty.fightCombatMs, empty.fightAffinity]).toEqual([0, { with: 0, without: 0 }])
+    }
+    more(session, [lash(27, 10, "a dune stalker"), swing(30, "a dune stalker")])
+    const window = session.procWindow(2, [1, 2])
+    expect(window.fight?.map((row) => [row.name, row.fires, row.damage, row.max])).toEqual([["Ember Lash", 1, 10, 10]])
+    expect(window.fightCombatMs).toBe(5000)
+    expect(window.fightAffinity).toEqual({ with: 0, without: 5000 })
+  })
+
+  it("leaves deleted fights out of whole-log Weapon Affinity time and counts", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      swing(1), lash(2), swing(6), at(7, "You have slain a clay guardian!"),
+      swing(20, "a dune stalker"), lash(21, 30, "a dune stalker"), swing(23, "a dune stalker")
+    ])
+    expect(session.procWindow("session", [], [1]).fightAffinity).toEqual({ with: 0, without: 3000 })
+    const row = session.sessionWithout([1]).procs.find((proc) => proc.name === "Ember Lash")
+    expect([row?.fires, row?.affinityWithoutFires, row?.meleeFires, row?.unknownSwingFires]).toEqual([1, 1, 0, 1])
+  })
+
+  it("does not clear Session when the launch read was followed by a live read and older history", async () => {
+    await withHost([at(0, "You have entered East Commonlands."), swing(1)].join("\n") + "\n", async (host) => {
+      const inner = host as unknown as { ingestLine: (line: string, alert: boolean) => void; readFile: (reset: boolean) => Promise<void> }
+      inner.ingestLine(lash(2), true)
+      await inner.readFile(false)
+      expect(host.snapshot().procWindow.session.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
+    })
+  })
+
+  it("reads CRLF appends into Session", async () => {
+    await withHost([at(0, "You have entered East Commonlands."), swing(1)].join("\r\n") + "\r\n", async (host, log) => {
+      for (const sec of [2, 3]) {
+        appendFileSync(log, [at(sec, "You assume a Weapon Affinity stance."), lash(sec)].join("\r\n") + "\r\n")
+        await expect.poll(() => host.snapshot().procWindow.session.find((row) => row.name === "Ember Lash")?.fires, { timeout: 8000 }).toBe(sec - 1)
+      }
+      expect(host.snapshot().procWindow.session.find((row) => row.name === "Ember Lash")?.affinityWithFires).toBe(2)
+    })
+  }, 20000)
+})

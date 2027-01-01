@@ -178,8 +178,8 @@ export interface Snapshot {
     zoneAffinity: { with: number; without: number }
     sessionAffinity: { with: number; without: number }
     fightAffinity: { with: number; without: number }
-    /** False on the empty stub sent before Procs asks for a scope. */
-    ready?: boolean
+    /** The one scope this copy holds, null when Procs is closed. Absent when every scope is here. */
+    scope?: "fight" | "zone" | "session" | null
   }
   buffs: BuffView[]
   loot: LootRow[]

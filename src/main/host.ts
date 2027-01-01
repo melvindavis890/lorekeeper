@@ -309,7 +309,7 @@ export class Host {
   private lootView: Snapshot["loot"] = []
   private lootViewRev = -1
   private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
-  private procWindowCache: { rev: number; fight: number | "session"; value: Snapshot["procWindow"] } | null = null
+  private procWindowCache: { rev: number; edits: FightEdits; fight: number | "session"; value: Snapshot["procWindow"] } | null = null
   private skyBoard: Snapshot["sky"] | null = null
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
@@ -761,7 +761,7 @@ export class Host {
       case "reset-proc-window": {
         const view = cmd.view === "zone" || cmd.view === "session" ? cmd.view : "fight"
         const fightId = view === "fight" ? this.procWindowFightId() : null
-        if (view !== "fight" || fightId != null) this.session.resetProcWindow(view, fightId)
+        if (view !== "fight" || fightId != null) this.session.resetProcWindow(view, fightId, this.fightParts(fightId))
         persist = false
         break
       }
@@ -2533,11 +2533,18 @@ export class Host {
   private cachedProcWindow(fightId: number | "session"): Snapshot["procWindow"] {
     const rev = this.session.revision
     const hit = this.procWindowCache
-    if (hit && hit.rev === rev && hit.fight === fightId) return hit.value
-    const listed = typeof fightId === "number" ? this.fightRows().rows.find((fight) => fight.id === fightId) : null
-    const value = this.session.procWindow(fightId, listed?.parts ?? [])
-    this.procWindowCache = { rev, fight: fightId, value }
+    // Joining or deleting fights changes the edits, not the revision.
+    const edits = this.settings.fightEdits
+    if (hit && hit.rev === rev && hit.edits === edits && hit.fight === fightId) return hit.value
+    const { hidden } = this.fightRows()
+    const value = this.session.procWindow(fightId, this.fightParts(fightId), hidden.map((fight) => fight.id))
+    this.procWindowCache = { rev, edits, fight: fightId, value }
     return value
+  }
+
+  /** The fights a combined row stands for. One id for any other fight. */
+  private fightParts(id: number | "session" | null): number[] {
+    return typeof id === "number" ? this.fightRows().rows.find((fight) => fight.id === id)?.parts ?? [] : []
   }
 
   private cachedDetail(id: number | "session" | "zone") {
