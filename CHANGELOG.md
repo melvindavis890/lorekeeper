@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Proc window views**: Combat > Procs can show the current fight, this zone, or the session. Reset clears only the view you are looking at.
+- **Proc window views**: Combat > Procs can show the current fight, this zone, or the session. Reset clears only the view you are looking at. Each proc is tagged when the log or wiki data can tell a weapon, Spellblade, exaltation, or buff proc, and the rates split with and without Weapon Affinity.
 
 ## 1.2.3 - 2026-12-31
 

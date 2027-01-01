@@ -20,48 +20,46 @@ const line = (min, sec, body) => `${stamp(min, sec)} ${body}\n`
 function fight(min, mob, hits) {
   const rows = []
   let sec = 0
-  rows.push(line(min, sec++, `You slash ${mob} for 38 points of damage.`))
+  rows.push(line(min, sec, `You slash ${mob} for 38 points of damage.`))
   for (const hit of hits) {
-    if (hit.heal) rows.push(line(min, sec++, `You healed Tamsin for ${hit.amount} hit points by ${hit.name}.`))
-    else rows.push(line(min, sec++, `You hit ${mob} for ${hit.amount} points of magic damage by ${hit.name}.`))
-    rows.push(line(min, sec++, `You slash ${mob} for ${40 + (sec % 7)} points of damage.`))
+    sec++
+    rows.push(line(min, sec, `You slash ${mob} for ${40 + (sec % 7)} points of damage.`))
+    if (hit.heal) rows.push(line(min, sec, `You healed Tamsin for ${hit.amount} hit points by ${hit.name}.`))
+    else rows.push(line(min, sec, `You hit ${mob} for ${hit.amount} points of magic damage by ${hit.name}.`))
   }
+  sec++
   rows.push(line(min, sec++, `You have slain ${mob}!`))
   return rows.join("")
 }
 
 const logText = [
   line(0, 0, "You have entered East Commonlands."),
+  line(0, 1, "You begin casting Vampiric Embrace VIII."),
+  line(0, 2, "You begin casting Call of Sky."),
   fight(0, "a clay guardian", [
-    { name: "Ember Lash", amount: 62 },
-    { name: "Glass Needle", amount: 41 },
-    { name: "Tide Mend", amount: 88, heal: true },
-    { name: "Ember Lash", amount: 58 },
-    { name: "Cinder Kiss", amount: 73 },
-    { name: "Hollow Ward", amount: 54, heal: true },
-    { name: "Glass Needle", amount: 39 }
+    { name: "Earthquake", amount: 62 },
+    { name: "Vampiric Embrace IV", amount: 41 },
+    { name: "Call of Sky Strike", amount: 35 },
+    { name: "Made Up Spark", amount: 18 }
   ]),
+  line(1, 0, "You assume a Weapon Affinity stance."),
   fight(2, "a dune stalker", [
-    { name: "Ember Lash", amount: 70 },
-    { name: "Ember Lash", amount: 66 },
-    { name: "Tide Mend", amount: 91, heal: true },
-    { name: "Cinder Kiss", amount: 80 },
-    { name: "Glass Needle", amount: 44 },
-    { name: "Hollow Ward", amount: 60, heal: true },
-    { name: "Ember Lash", amount: 64 },
-    { name: "Cinder Kiss", amount: 77 }
+    { name: "Earthquake", amount: 70 },
+    { name: "Vampiric Embrace IV", amount: 44 },
+    { name: "Call of Sky Strike", amount: 35 }
   ]),
+  line(3, 0, "You assume a Balanced stance."),
   line(4, 0, "You have entered Karnor's Castle - Solo 4 (Refined)."),
   fight(4, "a castle sentry", [
-    { name: "Ember Lash", amount: 51 },
-    { name: "Glass Needle", amount: 36 },
-    { name: "Tide Mend", amount: 70, heal: true },
-    { name: "Cinder Kiss", amount: 48 }
+    { name: "Earthquake", amount: 51 },
+    { name: "Vampiric Embrace V", amount: 22 },
+    { name: "Call of Sky Strike", amount: 35 }
   ]),
+  line(5, 0, "You shoot an embalmed champion for 30 points of damage."),
   fight(6, "an embalmed champion", [
-    { name: "Ember Lash", amount: 47 },
-    { name: "Hollow Ward", amount: 42, heal: true },
-    { name: "Glass Needle", amount: 33 }
+    { name: "Vampiric Embrace IV", amount: 19 },
+    { name: "Call of Sky Strike", amount: 35 },
+    { name: "Made Up Spark", amount: 12 }
   ])
 ].join("")
 writeFileSync(log, logText)
@@ -113,7 +111,14 @@ app.whenReady().then(async () => {
 
   await js(`window.__setProcScope("session")`)
   await wait(250)
+  console.log("affinity text", await js(`document.getElementById("proc-affinity")?.innerText || ""`))
   await shot("proc_window_session.png")
+  await js(`(() => { const row = document.querySelector("[data-proc='you:Vampiric Embrace']"); if (row) { row.open = true; row.dispatchEvent(new Event("toggle")); row.scrollIntoView({ block: "start" }); const main = document.getElementById("main"); if (main) main.scrollTop += 180; } })()`)
+  await wait(250)
+  console.log("ve detail", await js(`document.querySelector("[data-proc='you:Vampiric Embrace']")?.innerText || ""`))
+  const image = await (BrowserWindow.getAllWindows().find((win) => !win.isAlwaysOnTop())).webContents.capturePage()
+  writeFileSync(path.join(outDir, "proc_window_vampiric_embrace.png"), image.toPNG())
+  console.log("wrote proc_window_vampiric_embrace.png")
 
   await js(`window.__setProcScope("fight")`)
   await wait(200)

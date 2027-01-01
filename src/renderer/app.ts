@@ -3,6 +3,9 @@ import { hitRange, missPct, resistPct } from "../shared/breakdownStats"
 import { filterFightLines, type LineFilter } from "../shared/eventlog"
 import type { AbilityRow, LootRow, ProcHit, ProcRow } from "../shared/fold"
 import { groupProcsByOwner, procAverage, timesText, type ProcGroup } from "../shared/procGroups"
+import { procClassLabel } from "../shared/procClass"
+import { swingLabel } from "../shared/procSwing"
+import { FEW_TRIES } from "../shared/procValue"
 import { formatTimelineClock } from "../shared/timeline"
 import {
   buildLootView,
@@ -473,7 +476,11 @@ function render(fromSnapshot = false) {
   const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
-  paintShell(root)
+  if (fromSnapshot && !paintFull && tab === "procs" && paintedTab === "procs" && snap && document.getElementById("proc-window")) {
+    patchProcWindow(snap)
+  } else {
+    paintShell(root)
+  }
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
@@ -1246,13 +1253,48 @@ function procs(s: Snapshot): HTMLElement {
     return wrap
   }
   const scope = viewingZone ? "This zone, combat time only." : viewingRun ? "Session, combat time only." : viewingSession ? "Whole log, combat time only." : "Selected fight."
+  const affinity = viewingZone ? windowRows?.zoneAffinity : viewingRun ? windowRows?.sessionAffinity : windowRows?.fightAffinity
+  wrap.append(affinityCard(affinity))
   const value = procValueCard(all, scope)
   if (value) wrap.append(value)
   if (s.gearProcs.length) wrap.append(gearProcCard(s.gearProcs, all, send))
   const spells = spellResistCard(s.meter.spells, all, viewingSession || viewingZone || viewingRun)
   if (spells) wrap.append(spells)
-  for (const group of groups) wrap.append(procGroupCard(group, s))
+  for (const group of groups) wrap.append(procGroupCard(group, s, affinity))
+  wrap.id = "proc-window"
   return wrap
+}
+
+function affinityCard(affinity: { with: number; without: number } | undefined): HTMLElement {
+  const card = el("section", "card")
+  card.id = "proc-affinity"
+  card.append(el("p", "kicker", "Weapon Affinity"))
+  const withMs = affinity?.with ?? 0
+  const withoutMs = affinity?.without ?? 0
+  card.append(el("p", "faint", `Combat time with Weapon Affinity: ${formatAffinityTime(withMs)}. Without: ${formatAffinityTime(withoutMs)}. Each PPM uses only the combat time in that state.`))
+  card.append(el("p", "faint", "Weapon Affinity activate and fade wording is unverified. See the proc notes."))
+  return card
+}
+
+function formatAffinityTime(ms: number): string {
+  const sec = Math.round(ms / 1000)
+  return `${sec}s`
+}
+
+function affinityPpm(fires: number, ms: number): number {
+  return ms > 0 ? fires / (ms / 60000) : 0
+}
+
+function affinityText(fires: number, ppm: number, ms: number): string {
+  const sample = fires < FEW_TRIES ? " · few tries" : ""
+  return `${fires} · ${ppm.toFixed(1)} / min · ${formatAffinityTime(ms)}${sample}`
+}
+
+/** Live ticks replace the proc window in place and leave the rest of the page alone. */
+function patchProcWindow(s: Snapshot) {
+  const current = document.getElementById("proc-window")
+  if (!current) return
+  current.replaceWith(procs(s))
 }
 
 function procScopeBar(): HTMLElement {
@@ -1283,7 +1325,7 @@ function procScopeButton(label: string, scope: ProcScope): HTMLButtonElement {
 
 const PROC_ROWS_PER_OWNER = 40
 
-function procGroupCard(group: ProcGroup, s: Snapshot): HTMLElement {
+function procGroupCard(group: ProcGroup, s: Snapshot, affinity?: { with: number; without: number }): HTMLElement {
   const card = el("section", "card proc-owner")
   const head = el("div", "spread")
   const who = el("div", "")
@@ -1296,7 +1338,7 @@ function procGroupCard(group: ProcGroup, s: Snapshot): HTMLElement {
   head.append(el("p", "muted proc-owner-totals", totals.join(" · ")))
   card.append(head)
   const list = el("div", "proc-list")
-  for (const row of group.rows.slice(0, PROC_ROWS_PER_OWNER)) list.append(procRow(group, row, s))
+  for (const row of group.rows.slice(0, PROC_ROWS_PER_OWNER)) list.append(procRow(group, row, s, affinity))
   card.append(list)
   if (group.rows.length > PROC_ROWS_PER_OWNER) {
     card.append(el("p", "faint", `Showing ${PROC_ROWS_PER_OWNER} of ${group.rows.length}, largest first.`))
@@ -1304,28 +1346,32 @@ function procGroupCard(group: ProcGroup, s: Snapshot): HTMLElement {
   return card
 }
 
-function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
+function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with: number; without: number }): HTMLElement {
   const node = fold(`proc-row:${group.key}:${proc.name}`, "proc-row")
+  node.dataset.proc = `${group.key}:${proc.name}`
   const summary = el("summary", "proc-summary")
   const name = el("span", "proc-name", proc.name)
   summary.append(name)
   const tags = el("span", "proc-tags")
-  tags.append(tag(proc.sourceType, proc.sourceType === "unclassified" ? "warn" : "good"))
+  tags.append(tag(procClassLabel(proc.sourceType, proc.name, s.invocation), proc.sourceType === "unclassified" ? "warn" : "good"))
+  tags.append(tag(swingLabel(proc.swing), proc.swing === "unknown" || !proc.swing ? "warn" : "good"))
   if (proc.effect) tags.append(tag(proc.effect, "good"))
   if (proc.inferred) tags.append(tag("Inferred", "warn"))
   summary.append(tags)
   summary.append(el("span", "proc-count", `× ${formatNumber(proc.fires || proc.count)}`))
-  const output = proc.damage ? `${formatNumber(proc.damage)} dmg` : proc.healing ? `${formatNumber(proc.healing)} heal` : ""
-  summary.append(el("span", "proc-output muted", output))
+  const bits = []
+  if (proc.damage) bits.push(`${formatNumber(proc.damage)} dmg`)
+  if (proc.healing) bits.push(`${formatNumber(proc.healing)} heal`)
+  summary.append(el("span", "proc-output muted", bits.join(" · ")))
   node.append(summary)
-  if (node.open) node.append(procDetail(group, proc, s))
+  if (node.open) node.append(procDetail(group, proc, s, affinity))
   node.addEventListener("toggle", () => {
-    if (node.open && !node.querySelector(".proc-detail")) node.append(procDetail(group, proc, s))
+    if (node.open && !node.querySelector(".proc-detail")) node.append(procDetail(group, proc, s, affinity))
   })
   return node
 }
 
-function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
+function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with: number; without: number }): HTMLElement {
   const body = el("div", "proc-detail stack")
   const stats = el("dl", "proc-stats")
   const stat = (label: string, value: string) => {
@@ -1334,6 +1380,11 @@ function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
     stats.append(cell)
   }
   stat("Procced", proc.fires ? `${timesText(proc.fires)} · ${proc.ppm.toFixed(1)} / min` : timesText(proc.count))
+  const withPpm = affinityPpm(proc.affinityWithFires || 0, affinity?.with ?? 0)
+  const withoutPpm = affinityPpm(proc.affinityWithoutFires || 0, affinity?.without ?? 0)
+  stat("With Weapon Affinity", affinityText(proc.affinityWithFires || 0, withPpm, affinity?.with ?? 0))
+  stat("Without Weapon Affinity", affinityText(proc.affinityWithoutFires || 0, withoutPpm, affinity?.without ?? 0))
+  stat("Trigger", swingLabel(proc.swing))
   stat("Landed", formatNumber(proc.hits))
   stat("Resisted", group.ownerKind === "pet" && proc.resists === 0 ? "Not tracked" : formatNumber(proc.resists))
   if (group.ownerKind === "you" && proc.resists + proc.bossFires > 0) {
@@ -1351,6 +1402,9 @@ function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot): HTMLElement {
   }
   if (proc.ranks.length) stat("Proc rank", proc.ranks.join(", "))
   body.append(stats)
+  if (/^vampiric embrace$/i.test(proc.name) && proc.damage && !proc.healing) {
+    body.append(el("p", "faint", "The log has no lifetap heal amount for Vampiric Embrace here, so only damage is shown."))
+  }
   if (group.ownerKind === "pet") {
     body.append(el("p", "faint", "Resists are read from “… resisted your …” lines, which cover your own spells. A pet's resisted procs are not tracked."))
   }

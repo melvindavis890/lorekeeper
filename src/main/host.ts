@@ -309,6 +309,7 @@ export class Host {
   private lootView: Snapshot["loot"] = []
   private lootViewRev = -1
   private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
+  private procWindowCache: { rev: number; fight: number | "session"; value: Snapshot["procWindow"] } | null = null
   private skyBoard: Snapshot["sky"] | null = null
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
@@ -389,6 +390,7 @@ export class Host {
   private historyFarm: FarmMeter | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
+  private spellbladeSpells: string[] = []
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
   private upgradeCosts: UpgradeTable | null | undefined
   private upgradeCache: { items: InventoryItem[]; state: UpgradeState; value: UpgradeView } | null = null
@@ -647,7 +649,7 @@ export class Host {
       fights: listed.slice(-40).reverse(),
       fightCount: listed.length,
       logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
-      procWindow: this.session.procWindow(selected),
+      procWindow: this.cachedProcWindow(selected),
       buffs,
       loot: this.lootRows(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
@@ -1197,6 +1199,8 @@ export class Host {
     const ranks = rankIndexFromJson(bundle.ranks)
     const catalog = procCatalogFromJson(bundle.procs)
     this.procRateNotes = procRates(bundle.procs)
+    this.spellbladeSpells = spellbladeSpellNames(bundle.procs)
+    this.session?.setSpellbladeSpells(this.spellbladeSpells)
     const spellLikes = Object.values(spells.classes).flatMap((c) => c.spells)
     configureSpellNames(spellLikes.map((s) => s.name))
     const links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
@@ -1859,6 +1863,7 @@ export class Host {
     const session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     session.setExaltCatalog(this.exaltCatalog)
     session.setSpellTypes(spellTypesFromJson(this.spells))
+    session.setSpellbladeSpells(this.spellbladeSpells)
     session.useCompact()
     if (this.session.tracingOldFights) session.traceOldFights()
     const book = new DurationBook()
@@ -2511,6 +2516,15 @@ export class Host {
     return listed.length ? listed[listed.length - 1].id : null
   }
 
+  private cachedProcWindow(fightId: number | "session"): Snapshot["procWindow"] {
+    const rev = this.session.revision
+    const hit = this.procWindowCache
+    if (hit && hit.rev === rev && hit.fight === fightId) return hit.value
+    const value = this.session.procWindow(fightId)
+    this.procWindowCache = { rev, fight: fightId, value }
+    return value
+  }
+
   private cachedDetail(id: number | "session" | "zone") {
     const row = typeof id === "number" ? this.fightRows().rows.find((fight) => fight.id === id && fight.parts.length > 1) : null
     if (row) return this.joinedDetail(row.parts, row.label, false)
@@ -2845,6 +2859,7 @@ export class Host {
   private bindSessionLookups() {
     this.session.setExaltCatalog(this.exaltCatalog)
     this.session.setSpellTypes(spellTypesFromJson(this.spells))
+    this.session.setSpellbladeSpells(this.spellbladeSpells)
   }
 
   private loadLaneData() {
@@ -3584,6 +3599,18 @@ function lootBagSig(rows: { item: string; count: number; disposition: string; t:
     h = Math.imul(h ^ (row.t | 0), 16777619)
   }
   return `${rows.length}:${h >>> 0}`
+}
+
+function spellbladeSpellNames(json: unknown): string[] {
+  const rows = (json as { invocations?: { invocation?: unknown; compatible_spells?: { spell?: unknown }[] }[] } | null)?.invocations
+  const names: string[] = []
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!/spellblade/i.test(String(row?.invocation || ""))) continue
+    for (const spell of Array.isArray(row.compatible_spells) ? row.compatible_spells : []) {
+      if (typeof spell?.spell === "string" && spell.spell.trim()) names.push(spell.spell.trim())
+    }
+  }
+  return names
 }
 
 function flagBagSig(bag: Record<string, Record<string, boolean>>): string {
