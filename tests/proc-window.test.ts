@@ -661,13 +661,101 @@ describe("proc window combat time and joined fights", () => {
     expect([row?.fires, row?.affinityWithoutFires, row?.meleeFires, row?.unknownSwingFires]).toEqual([1, 1, 0, 1])
   })
 
-  it("does not clear Session when the launch read was followed by a live read and older history", async () => {
+  it("does not clear Session when the launch read was followed by a live read", async () => {
     await withHost([at(0, "You have entered East Commonlands."), swing(1)].join("\n") + "\n", async (host) => {
       const inner = host as unknown as { ingestLine: (line: string, alert: boolean) => void; readFile: (reset: boolean) => Promise<void> }
       inner.ingestLine(lash(2), true)
       await inner.readFile(false)
       expect(host.snapshot().procWindow.session.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
     })
+  })
+
+  it("rates a joined fight from the parts still in memory", async () => {
+    const lines = [
+      at(0, "You have entered East Commonlands."),
+      swing(1), lash(2, 40), swing(11), at(12, "You have slain a clay guardian!"),
+      atMin(1, 0, "You slash a dune stalker for 20 points of damage."),
+      atMin(1, 1, "You hit a dune stalker for 30 points of magic damage by Ember Lash."),
+      atMin(1, 10, "You slash a dune stalker for 20 points of damage."),
+      atMin(1, 11, "You have slain a dune stalker!")
+    ]
+    await withHost(lines.join("\n") + "\n", async (host) => {
+      await host.command({ type: "merge-fights", ids: [1, 2] })
+      const joined = host.snapshot().fights.find((fight) => fight.parts.includes(1) && fight.parts.includes(2))
+      expect(joined?.id).toBeTruthy()
+      const inner = host as unknown as { ingestLine: (line: string, alert: boolean) => void }
+      // The open fight can sit past the 48 kept in memory, so one more close is what drops fight 1.
+      for (let fight = 2; fight <= 49; fight++) {
+        inner.ingestLine(atMin(fight, 0, "You slash a clay guardian for 20 points of damage."), true)
+        inner.ingestLine(atMin(fight, 5, "You slash a clay guardian for 20 points of damage."), true)
+        inner.ingestLine(atMin(fight, 6, "You have slain a clay guardian!"), true)
+      }
+      await host.command({ type: "select-fight", id: joined!.id })
+      const snap = host.snapshot()
+      const session = (host as unknown as { session: Session }).session
+      expect(session.fightSummaries()[0]?.id).toBeLessThan(0)
+      const row = snap.meter.procs.find((proc) => proc.name === "Ember Lash")
+      // Fight 1 is gone from memory. Only fight 2's 10 s and its one fire remain.
+      expect(snap.procWindow.fightCombatMs).toBe(10000)
+      expect(row?.fires).toBe(1)
+      expect(row?.ppm).toBe(6)
+    })
+  })
+
+  it("does not apply a joined fight reset to a later group that reused the id", async () => {
+    const lines = [
+      at(0, "You have entered East Commonlands."),
+      swing(1), lash(2, 40), swing(6), at(7, "You have slain a clay guardian!"),
+      at(20, "You slash a dune stalker for 20 points of damage."),
+      at(21, "You hit a dune stalker for 30 points of magic damage by Ember Lash."),
+      at(25, "You slash a dune stalker for 20 points of damage."),
+      at(26, "You have slain a dune stalker!"),
+      at(40, "You slash a fire beetle for 20 points of damage."),
+      at(41, "You hit a fire beetle for 15 points of magic damage by Ember Lash."),
+      at(45, "You slash a fire beetle for 20 points of damage."),
+      at(46, "You have slain a fire beetle!")
+    ]
+    await withHost(lines.join("\n") + "\n", async (host) => {
+      await host.command({ type: "merge-fights", ids: [1, 2] })
+      const first = host.snapshot().fights.find((fight) => fight.parts.includes(1) && fight.parts.includes(2))
+      expect(first?.id).toBeTruthy()
+      await host.command({ type: "select-fight", id: first!.id })
+      await host.command({ type: "reset-proc-window", view: "fight" })
+      const inner = host as unknown as { ingestLine: (line: string, alert: boolean) => void }
+      inner.ingestLine(atMin(1, 0, "You slash a sand giant for 20 points of damage."), true)
+      inner.ingestLine(atMin(1, 1, "You hit a sand giant for 25 points of magic damage by Ember Lash."), true)
+      inner.ingestLine(atMin(1, 5, "You slash a sand giant for 20 points of damage."), true)
+      inner.ingestLine(atMin(1, 6, "You have slain a sand giant!"), true)
+      await host.command({ type: "split-fight", id: first!.id })
+      await host.command({ type: "merge-fights", ids: [3, 4] })
+      const second = host.snapshot().fights.find((fight) => fight.parts.includes(3) && fight.parts.includes(4))
+      expect(second?.id).toBe(first!.id)
+      await host.command({ type: "select-fight", id: second!.id })
+      const snap = host.snapshot()
+      const row = snap.meter.procs.find((proc) => proc.name === "Ember Lash")
+      expect(snap.procWindow.fight).toBeNull()
+      expect(row?.fires).toBe(2)
+      expect(snap.procWindow.fightCombatMs).toBe(snap.meter.duration)
+    })
+  })
+
+  it("keeps a joined biggest hit unknown when one part cannot tell", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      swing(1), lash(2, 90), swing(6)
+    ])
+    session.resetProcWindow("fight", 1, [1])
+    const more = [at(7, "You slash a clay guardian for 20 points of damage.")]
+    for (let sec = 8; sec <= 28; sec++) more.push(lash(sec, 10))
+    more.push(
+      at(41, "You slash a dune stalker for 20 points of damage."),
+      at(42, "You hit a dune stalker for 10 points of magic damage by Ember Lash."),
+      at(46, "You slash a dune stalker for 20 points of damage.")
+    )
+    session.ingest(parseLog(more.join("\n") + "\n"))
+    const row = session.procWindow(1, [1, 2]).fight?.find((proc) => proc.name === "Ember Lash")
+    expect(row?.hits).toBe(22)
+    expect(row?.max).toBe(0)
   })
 
   it("reads CRLF appends into Session", async () => {

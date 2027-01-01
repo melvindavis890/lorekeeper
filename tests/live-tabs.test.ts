@@ -402,12 +402,24 @@ describe("live ticks keep the open tab current", () => {
       expect(host.snapshot().procWindow.fight).toBeNull()
     })
 
+    it("says the biggest hit is not known since Reset when the kept hits cannot tell", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash", 100), slash(6)])
+      show("procs")
+      send(host, true)
+      await host.command({ type: "reset-proc-window", view: "fight" })
+      send(host, true)
+      for (let sec = 7; sec <= 27; sec++) tick(host, hit(sec, "Ember Lash", 10))
+      open(row("Ember Lash"))
+      expect(row("Ember Lash").textContent).toContain("Not known since Reset")
+    })
+
     it("does not claim a 0% share where no share is known", async () => {
       const host = await start([zone, slash(1), hit(2, "Ember Lash")])
       show("procs")
       scope("zone")
       send(host)
       open(row("Ember Lash"))
+      expect(row("Ember Lash").textContent).toContain("Landed")
       expect(row("Ember Lash").textContent).not.toContain("(0%)")
     })
   })

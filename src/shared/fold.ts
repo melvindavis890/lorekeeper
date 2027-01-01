@@ -2431,7 +2431,12 @@ export class Session {
   private sinceReset(fightId: number, parts: readonly number[]) {
     const reset = this.fightWindowReset
     if (!reset || reset.id !== fightId) return null
-    const tallies = this.partTallies(fightId, parts).filter((fight) => reset.parts.has(fight.id) || fight.start >= reset.t)
+    const held = this.partTallies(fightId, parts)
+    const ids = parts.length ? parts : [fightId]
+    // Joined ids are reused after a split. A part from before the reset that was not in that group is a different fight.
+    const belongs = (id: number) => reset.parts.has(id) || held.some((fight) => fight.id === id && fight.start >= reset.t)
+    if (!ids.every(belongs)) return null
+    const tallies = held.filter((fight) => reset.parts.has(fight.id) || fight.start >= reset.t)
     return tallies.length ? { reset, tallies } : null
   }
 
@@ -2641,8 +2646,12 @@ export class Session {
         const delta = deltaProc(row, base?.procs.get(key), since.reset.t)
         if (!delta) continue
         const have = rows.get(key)
-        if (have) addProcRow(have, delta, false)
-        else rows.set(key, delta)
+        if (have) {
+          // Zero means that part's kept hits cannot name the biggest hit since the reset.
+          const unknown = Boolean((have.hits && !have.max) || (delta.hits && !delta.max))
+          addProcRow(have, delta, false)
+          if (unknown) have.max = 0
+        } else rows.set(key, delta)
       }
     }
     const minutes = this.fightCombatMs(fightId, parts, []) / 60000
