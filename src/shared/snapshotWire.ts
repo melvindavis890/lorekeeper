@@ -57,6 +57,9 @@ export type SnapshotLive = Omit<Snapshot, CatalogKey>
 /** The combat log Breakdown is showing. Null on every other tab. */
 export type DetailNeed = "fight" | "zone" | null
 
+/** The proc-window scope Procs is showing. Null on every other tab. */
+export type ProcNeed = "fight" | "zone" | "session" | null
+
 /** New rows for a list the window already holds: forget `drop` from the front, then add `add`. */
 export interface TailPatch<T> {
   /** Rows the window should hold before this patch. Any other count means it missed something. */
@@ -102,6 +105,8 @@ export interface WireHold {
   meter: Snapshot["meter"] | null
   tellsRev: string
   lootRev: string
+  /** Last live sections the window holds, so a tick can omit the ones that did not change. */
+  live: Partial<SnapshotLive> | null
 }
 
 export interface WireSendOpts {
@@ -110,6 +115,7 @@ export interface WireSendOpts {
   includeTells: boolean
   includeLoot: boolean
   detail: DetailNeed
+  proc?: ProcNeed
   tellsRev: string
   lootRev: string
 }
@@ -138,6 +144,32 @@ export function leanDetail(detail: Detail): Detail {
 
 export function readDetailNeed(value: unknown): DetailNeed {
   return value === "fight" || value === "zone" ? value : null
+}
+
+export function readProcNeed(value: unknown): ProcNeed {
+  return value === "fight" || value === "zone" || value === "session" ? value : null
+}
+
+const EMPTY_AFFINITY = { with: 0, without: 0 }
+
+/** Keep only the proc-window scope the Procs tab is showing. Other tabs get an empty stub. */
+export function leanProcWindow(window: Snapshot["procWindow"], need: ProcNeed): Snapshot["procWindow"] {
+  const empty: Snapshot["procWindow"] = {
+    zone: [],
+    session: [],
+    fight: null,
+    zoneCombatMs: 0,
+    sessionCombatMs: 0,
+    fightCombatMs: 0,
+    zoneAffinity: EMPTY_AFFINITY,
+    sessionAffinity: EMPTY_AFFINITY,
+    fightAffinity: EMPTY_AFFINITY,
+    scope: need
+  }
+  if (!need || !window) return empty
+  if (need === "zone") return { ...empty, zone: window.zone, zoneCombatMs: window.zoneCombatMs, zoneAffinity: window.zoneAffinity }
+  if (need === "session") return { ...empty, session: window.session, sessionCombatMs: window.sessionCombatMs, sessionAffinity: window.sessionAffinity }
+  return { ...empty, fight: window.fight, fightCombatMs: window.fightCombatMs, fightAffinity: window.fightAffinity }
 }
 
 /** Names one combat log by its first line. Labels repeat: two fights with the same mob look alike. */
@@ -187,6 +219,7 @@ export function pickLive(snap: Snapshot, opts?: Partial<WireSendOpts>): Snapshot
     if (opts.detail !== "zone") live.zoneDetail = leanDetail(snap.zoneDetail)
     if (opts.detail !== "fight") live.meter = leanDetail(snap.meter)
   }
+  if (opts?.proc !== undefined) live.procWindow = leanProcWindow(snap.procWindow, opts.proc)
   return live
 }
 
@@ -202,6 +235,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
     includeTells: opts?.includeTells !== false,
     includeLoot: opts?.includeLoot !== false,
     detail: opts?.detail ?? null,
+    proc: opts?.proc,
     tellsRev: opts?.tellsRev ?? "",
     lootRev: opts?.lootRev ?? ""
   }
@@ -219,7 +253,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
 }
 
 function emptyHold(): WireHold {
-  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, meter: null, tellsRev: "", lootRev: "" }
+  return { catalog: null, catalogRev: "", tells: null, loot: null, zoneDetail: null, meter: null, tellsRev: "", lootRev: "", live: null }
 }
 
 /** Rebuild a full snapshot from a live wire. Catalog may arrive on this message or an earlier one. */
@@ -240,7 +274,8 @@ export function decodeSnapshotWire(
         zoneDetail: snap.zoneDetail,
         meter: snap.meter,
         tellsRev: prev.tellsRev,
-        lootRev: prev.lootRev
+        lootRev: prev.lootRev,
+        live: pickLive(snap)
       }
     }
   }
@@ -258,9 +293,11 @@ export function decodeSnapshotWire(
     lost ||= !patched
     return patched ?? next
   }
-  const zoneDetail = log("zone", payload.live.zoneDetail, prev.zoneDetail, payload.zoneStart)
-  const meter = log("fight", payload.live.meter, prev.meter, payload.meterStart)
-  const live = { ...payload.live, tells, loot, zoneDetail, meter } as SnapshotLive
+  const heldLive = prev.live
+  const zoneDetail = log("zone", payload.live.zoneDetail ?? heldLive?.zoneDetail ?? prev.zoneDetail!, prev.zoneDetail, payload.zoneStart)
+  const meter = log("fight", payload.live.meter ?? heldLive?.meter ?? prev.meter!, prev.meter, payload.meterStart)
+  if (!heldLive && (!payload.live.meter || !payload.live.zoneDetail)) return { snap: null, hold: { ...prev, catalog, catalogRev: payload.catalogRev } }
+  const live = { ...(heldLive ?? {}), ...payload.live, tells, loot, zoneDetail, meter } as SnapshotLive
   return {
     snap: mergeSnapshot(catalog, live),
     ...(lost ? { lost } : {}),
@@ -272,7 +309,8 @@ export function decodeSnapshotWire(
       zoneDetail,
       meter,
       tellsRev: payload.tellsRev,
-      lootRev: payload.lootRev
+      lootRev: payload.lootRev,
+      live
     }
   }
 }
@@ -293,31 +331,38 @@ export class SnapshotFeed {
   private sections = new Map<CatalogKey, string>()
   /** The combat logs the window holds, by the same rules decodeSnapshotWire follows. */
   private logs: { zone: Detail | null; fight: Detail | null } = { zone: null, fight: null }
+  /** Live sections as last sent. */
+  private live = new Map<string, string>()
 
   /** The window loaded again and holds nothing. The next send is a whole snapshot. */
   reset() {
     this.sections.clear()
+    this.live.clear()
     this.logs = { zone: null, fight: null }
   }
 
   /** `force` follows a command or a window coming back. Every section is compared, whatever the stamp says. */
-  next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false): Snapshot | SnapshotWire {
+  next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false, proc: ProcNeed = null): Snapshot | SnapshotWire {
     const commanded = source.takeFullMain() || force
     const first = !this.sections.size
     const catalog = commanded || first || source.catalogStamp !== this.stamp ? this.changed(snap) : undefined
     const payload = first
-      ? { ...snap, zoneDetail: detail === "zone" ? snap.zoneDetail : leanDetail(snap.zoneDetail), meter: detail === "fight" ? snap.meter : leanDetail(snap.meter) }
+      ? { ...snap, zoneDetail: detail === "zone" ? snap.zoneDetail : leanDetail(snap.zoneDetail), meter: detail === "fight" ? snap.meter : leanDetail(snap.meter), procWindow: leanProcWindow(snap.procWindow, proc) }
       : encodeSnapshotWire(snap, source.catalogStamp, false, {
         catalog,
         includeTells: commanded || source.tellsRevision !== this.tells,
         includeLoot: commanded || source.lootRevision !== this.loot,
         detail,
+        proc,
         tellsRev: source.tellsRevision,
         lootRev: source.lootRevision
       })
     if (isSnapshotWire(payload)) {
       if (commanded) payload.commanded = true
       this.patchLog(payload)
+      payload.live = this.changedLive(payload.live, commanded)
+    } else {
+      this.rememberLive(pickLive(payload as Snapshot))
     }
     this.holdLog("zone", snap.zoneDetail, detail)
     this.holdLog("fight", snap.meter, detail)
@@ -346,6 +391,27 @@ export class SnapshotFeed {
     const held = this.logs[which]
     if (detail === which) this.logs[which] = next
     else if (held && logStart(held) !== logStart(next)) this.logs[which] = null
+  }
+
+  private rememberLive(live: SnapshotLive) {
+    this.live.clear()
+    for (const [key, value] of Object.entries(live)) this.live.set(key, JSON.stringify(value) ?? "")
+  }
+
+  /** A live tick carries only the sections whose text changed. */
+  private changedLive(live: SnapshotWire["live"], commanded: boolean): SnapshotWire["live"] {
+    if (commanded || !this.live.size) {
+      this.rememberLive(live as SnapshotLive)
+      return live
+    }
+    const out: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(live)) {
+      const text = JSON.stringify(value) ?? ""
+      if (this.live.get(key) === text) continue
+      this.live.set(key, text)
+      out[key] = value
+    }
+    return out as SnapshotWire["live"]
   }
 
   /** Looting moves the stamp through the quest and epic checks, but rarely changes what they show. */

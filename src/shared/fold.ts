@@ -18,6 +18,8 @@ import { looksLikePlayerName, possessivePetOwner, specialLane, type LogEvent, ty
 import { knownRaidName, raidKey, type RaidMention, type ZoneMark } from "./raids"
 import { spellBase, spellKey, splitRank } from "./text"
 import { keepInstance, namedMatch, preferZone, zoneLabel, type ZoneHit } from "./zones"
+import { isWeaponAffinityStance } from "./weaponAffinity"
+import { swingFromSecond, type ProcSwing } from "./procSwing"
 
 /** Session or zone totals kept as numbers, so older history can merge without the raw lines. */
 export interface TallySlice {
@@ -63,6 +65,8 @@ export interface HistorySlice {
   procFires?: number
   /** Combat time of the oldest fights, whose summaries were dropped at the cap. */
   droppedMs?: number
+  droppedAffinityWith?: number
+  droppedAffinityWithout?: number
   xpPct: number
   kills: number
   coinCopper: number
@@ -200,6 +204,9 @@ export interface FightSummary {
   kills: number
   /** Arrows you shot, misses included. Kept on a pruned or history summary so Bows can still list the fight. */
   arrows: number
+  /** In-combat milliseconds with Weapon Affinity. Kept when the fight is pruned or exported. */
+  affinityWithMs?: number
+  affinityWithoutMs?: number
 }
 
 /** How many recent hits each proc row keeps for its detail list. */
@@ -264,6 +271,17 @@ export interface ProcRow {
   damageShare: number
   healShare: number
   editable: boolean
+  /** Fires while Weapon Affinity was the active stance. */
+  affinityWithFires?: number
+  affinityWithoutFires?: number
+  affinityWithDamage?: number
+  affinityWithoutDamage?: number
+  affinityWithHealing?: number
+  affinityWithoutHealing?: number
+  meleeFires?: number
+  rangedFires?: number
+  unknownSwingFires?: number
+  swing?: "melee" | "ranged" | "mixed" | "unknown"
 }
 
 export interface LootRow {
@@ -388,6 +406,10 @@ class Tally {
   kills = 0
   start = 0
   end = 0
+  /** In-combat milliseconds with Weapon Affinity as the active stance. */
+  affinityWithMs = 0
+  /** In-combat milliseconds without Weapon Affinity, including time before the first stance line. */
+  affinityWithoutMs = 0
   timeline = new Map<number, number>()
   recent: string[] = []
   marks: TimelineMark[] = []
@@ -440,6 +462,12 @@ interface Charm {
   told: boolean
   /** Its last swing at the target. */
   t: number
+}
+
+/** What one fight had counted when Reset fight was pressed. */
+interface FightBase {
+  procs: Map<string, ProcRow>
+  affinity: { with: number; without: number }
 }
 
 export class Session {
@@ -506,6 +534,16 @@ export class Session {
 
   private session = new Tally()
   private zoneTally = new Tally()
+  /** Proc-window Zone totals. Reset Zone clears these and leaves Breakdown's zone tally alone. */
+  private zoneWindow = new Tally()
+  /** Proc-window Session totals. Reset Session clears these and leaves the whole-log session alone. */
+  private sessionWindow = new Tally()
+  private zoneWindowMs = 0
+  private sessionWindowMs = 0
+  private zoneWindowFrom = 0
+  private sessionWindowFrom = 0
+  /** Reset fight: the totals each part of the selected fight had then. Kept until another fight is reset. */
+  private fightWindowReset: { id: number; t: number; parts: Map<number, FightBase> } | null = null
   private fights: Tally[] = []
   private fight: Tally | null = null
   private fightId = 0
@@ -528,6 +566,18 @@ export class Session {
   private extraIncoming = 0
   private exaltCatalog: ExaltCatalog | null = null
   private spellTypes = new Map<string, SpellHint>()
+  private spellbladeSpells = new Set<string>()
+  private affinityOn = false
+  private affinitySliceFrom = 0
+  private zoneAffinity = { with: 0, without: 0 }
+  private droppedAffinity = { with: 0, without: 0 }
+  private sessionAffinity = { with: 0, without: 0 }
+  private swingT = -1
+  private swingMelee = false
+  private swingArrow = false
+  private pendingSwings: { t: number; key: string; tallies: Tally[] }[] = []
+  /** After the launch read, Session counts only procs from live play. Zone keeps the current visit. */
+  private sessionLive = true
   private lastYouCast: { t: number; spell: string } | null = null
   private pendingExalt: PendingExalt[] = []
   private bowWatch = new BowWatch()
@@ -566,6 +616,31 @@ export class Session {
 
   setSpellTypes(types: Map<string, SpellHint> | null) {
     this.spellTypes = types ?? new Map()
+  }
+
+  /** Wiki Spellblade-compatible spell names. Used only while that invocation is active. */
+  setSpellbladeSpells(names: Iterable<string>) {
+    this.spellbladeSpells = new Set([...names].map((name) => spellKey(name)))
+  }
+
+  /** Hold Session empty until the launch read finishes. Zone still follows the log's current visit. */
+  pauseSessionWindow() {
+    this.sessionLive = false
+  }
+
+  /** Launch read is done. Session starts empty and counts from here. */
+  beginLiveProcWindow() {
+    this.sessionLive = true
+    this.sessionWindow = new Tally()
+    this.sessionWindowMs = 0
+    this.sessionAffinity = { with: 0, without: 0 }
+    this.sessionWindowFrom = this.fight ? (this.lastEventT || this.fight.end || this.fight.start) : 0
+    this.bumpRevision()
+  }
+
+  /** Test hook: unsettled same-second proc fires still waiting for the second to end. */
+  pendingSwingCount(): number {
+    return this.pendingSwings.length
   }
 
   /** Drop each fight's raw lines once it closes. Session totals stay as numbers. */
@@ -608,6 +683,8 @@ export class Session {
       procDamage: this.session.procDamage,
       procFires: this.session.procFires,
       droppedMs: this.droppedMs,
+      droppedAffinityWith: this.droppedAffinity.with,
+      droppedAffinityWithout: this.droppedAffinity.without,
       xpPct: this.session.xpPct,
       kills: this.session.kills,
       coinCopper: this.coinCopper,
@@ -661,6 +738,8 @@ export class Session {
     }
     if (slice.zoneTally && !this.zoneMarks.length) this.absorbTally(this.zoneTally, slice.zoneTally)
     this.droppedMs += slice.droppedMs ?? 0
+    this.droppedAffinity.with += slice.droppedAffinityWith ?? 0
+    this.droppedAffinity.without += slice.droppedAffinityWithout ?? 0
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
@@ -872,7 +951,7 @@ export class Session {
     this.bumpRevision()
     this.rememberRule(rule)
     const key = spellKey(rule.name)
-    for (const tally of [this.session, ...this.fights]) {
+    for (const tally of [this.session, this.zoneTally, this.zoneWindow, this.sessionWindow, ...this.fights]) {
       for (const row of tally.procs.values()) {
         if (spellKey(row.name) !== key) continue
         row.sourceType = rule.sourceType
@@ -914,6 +993,8 @@ export class Session {
 
   private fold(ev: LogEvent) {
     this.touchClock(ev.t, ev.kind === "login")
+    this.advanceSwingSecond(ev.t)
+    this.capAffinityIdle(ev.t)
     this.expirePendingExaltations(ev.t)
     if (ev.kind === "login") {
       this.expirePendingExaltations(ev.t, true)
@@ -930,10 +1011,12 @@ export class Session {
       this.dropCharms()
       this.zone = ev.zone
       this.zoneTally = new Tally()
+      this.clearZoneWindow()
       this.noteZone(ev.t, ev.zone)
       return
     }
     if (ev.kind === "stance") {
+      this.noteAffinity(ev.t, isWeaponAffinityStance(ev.name))
       this.stance = ev.name
       return
     }
@@ -1696,6 +1779,7 @@ export class Session {
   }
 
   private closeFight() {
+    if (this.fight) this.noteWindowFightClosed(this.fight)
     if (this.compact && this.fight) {
       this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1), this.fight.bow)
       const idx = this.fights.lastIndexOf(this.fight)
@@ -1703,6 +1787,18 @@ export class Session {
     }
     this.fight = null
     if (!this.compact) this.pruneFights()
+  }
+
+  private noteWindowFightClosed(fight: Tally) {
+    const end = fight.end || fight.start
+    const zoneStart = Math.max(fight.start, this.zoneWindowFrom || fight.start)
+    const sessionStart = Math.max(fight.start, this.sessionWindowFrom || fight.start)
+    this.zoneWindowMs += Math.max(0, end - zoneStart)
+    this.sessionWindowMs += Math.max(0, end - sessionStart)
+    this.closeAffinitySlice(end)
+    this.affinitySliceFrom = 0
+    this.zoneWindowFrom = 0
+    this.sessionWindowFrom = 0
   }
 
   /** Keep a bounded set of full fights. Older ones stay as summaries. */
@@ -1729,6 +1825,8 @@ export class Session {
     for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
       this.prefixBow.delete(row.id)
       if (combatFight(row)) this.droppedMs += row.duration
+      this.droppedAffinity.with += row.affinityWithMs || 0
+      this.droppedAffinity.without += row.affinityWithoutMs || 0
     }
   }
 
@@ -1751,6 +1849,9 @@ export class Session {
       this.fight.opener = target ? keyOf(target) : ""
       this.fight.seq = this.nextFightSeq(t, this.fight.opener)
       this.fights.push(this.fight)
+      this.zoneWindowFrom = t
+      if (this.sessionLive) this.sessionWindowFrom = t
+      this.affinitySliceFrom = t
     }
     return this.fight
   }
@@ -1841,6 +1942,7 @@ export class Session {
     }
     if (friendly && ev.lane !== "melee") this.considerProc(stamped, fight)
     if (this.isYou(ev.source)) {
+      this.noteSwingSecond(ev.t, ev.lane === "melee" && ability === ARROW ? "arrow" : ev.lane === "melee" ? "melee" : null)
       if (ev.lane === "melee") this.noteSwing(ev.t, ev.target, ability, ev, fight)
       else if (ev.lane === "spell") this.noteBowProc(ev.t, ev.target, ev.ability, ev.amount, false, fight)
     }
@@ -1954,6 +2056,7 @@ export class Session {
     if (this.isYou(ev.source)) {
       if (ability === "Strike" && this.strikeSkill) ability = this.strikeSkill
       else if (ability === "Kick" && this.kickSkill) ability = this.kickSkill
+      this.noteSwingSecond(ev.t, ability === ARROW || /^shoot$/i.test(ev.ability) ? "arrow" : "melee")
     }
     const incoming = this.incomingSwing(ev.target, friendly)
     this.noteEngaged(ev, friendly, incoming)
@@ -2065,12 +2168,18 @@ export class Session {
     if (!yours && !(pet && (link || rule))) return
     if (this.notProcs.has(key) && !rule) return
     const procRank = splitRank(ev.ability).rank
-    if (yours && this.casts.has(key) && !sameNameProc(link, this.buffRanks, procRank) && !link?.strikeHeal) return
+    if (yours && this.casts.has(key) && !sameNameProc(link) && !link?.strikeHeal) return
     const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, procRank)
-    const sourceType = link ? linked.sourceType : rule?.sourceType ?? "unclassified"
-    const trigger = link ? linked.trigger : rule?.trigger ?? null
-    const note = link ? linked.note : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
-    const inferred = Boolean(rule?.inferred || link?.inferred)
+    const spellblade = this.spellbladeHit(base, link, rule)
+    const overlap = this.spellbladeWeaponOverlap(base, rule)
+    const sourceType = link ? linked.sourceType : overlap ? "weapon" : spellblade ? "invocation" : rule?.sourceType ?? "unclassified"
+    const trigger = link ? linked.trigger : spellblade || overlap ? "Spellblade" : rule?.trigger ?? null
+    const note = link ? linked.note : overlap
+      ? "Catalog lists this as a weapon proc. Spellblade was active, and the wiki also lists this spell as Spellblade-compatible. The log does not say which one fired."
+      : spellblade
+      ? "Spellblade was active. The wiki lists this spell as Spellblade-compatible. The log shows the spell's own lines, not a Spellblade hit. Inferred."
+      : rule?.note ?? "No cast of this name was seen. It stays unclassified until you map it."
+    const inferred = Boolean(rule?.inferred || link?.inferred || spellblade || overlap)
     const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "damage", tick: ev.lane === "dot" }
     this.addBoth(fight, base, sourceType, trigger, note, ev.amount, 0, procRank, inferred, this.fireFrom(ev.source, yours, hit))
   }
@@ -2083,12 +2192,18 @@ export class Session {
     const fromPet = this.isPetName(ev.source)
     if (!fromYou && !(fromPet && (rule || link))) return
     const procRank = splitRank(ev.ability).rank
-    if (fromYou && this.casts.has(spellKey(base)) && !sameNameProc(link, this.buffRanks, procRank) && !link?.strikeHeal) return
+    if (fromYou && this.casts.has(spellKey(base)) && !sameNameProc(link) && !link?.strikeHeal) return
     const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, procRank)
-    const sourceType = link ? linked.sourceType : rule?.sourceType ?? "unclassified"
-    const trigger = link ? linked.trigger : rule?.trigger ?? null
-    const note = link ? linked.note : rule?.note ?? "A heal with no cast of this name."
-    const inferred = Boolean(rule?.inferred || link?.inferred)
+    const spellblade = this.spellbladeHit(base, link, rule)
+    const overlap = this.spellbladeWeaponOverlap(base, rule)
+    const sourceType = link ? linked.sourceType : overlap ? "weapon" : spellblade ? "invocation" : rule?.sourceType ?? "unclassified"
+    const trigger = link ? linked.trigger : spellblade || overlap ? "Spellblade" : rule?.trigger ?? null
+    const note = link ? linked.note : overlap
+      ? "Catalog lists this as a weapon proc. Spellblade was active, and the wiki also lists this spell as Spellblade-compatible. The log does not say which one fired."
+      : spellblade
+      ? "Spellblade was active. The wiki lists this spell as Spellblade-compatible. The log shows the spell's own lines, not a Spellblade hit. Inferred."
+      : rule?.note ?? "A heal with no cast of this name."
+    const inferred = Boolean(rule?.inferred || link?.inferred || spellblade || overlap)
     const hit: ProcHit = { t: ev.t, target: ev.target, amount: ev.amount, crit: ev.crit, kind: "heal", tick: ev.overTime }
     this.addBoth(fight, base, sourceType, trigger, note, 0, ev.amount, procRank, inferred, this.fireFrom(ev.source, fromYou, hit))
   }
@@ -2103,7 +2218,7 @@ export class Session {
     const rule = this.ruleFor(base)
     if (!seen && !link && !rule) return
     if (this.notProcs.has(key) && !rule) return
-    if (!seen && this.casts.has(key) && !sameNameProc(link, this.buffRanks, spell.rank) && !link?.strikeHeal) return
+    if (!seen && this.casts.has(key) && !sameNameProc(link) && !link?.strikeHeal) return
     const linked = procAttribution(link, link ? this.buffRanks.get(spellKey(link.buff)) ?? null : null, spell.rank)
     const sourceType = link ? linked.sourceType : rule?.sourceType ?? seen?.sourceType ?? "unclassified"
     const trigger = link ? linked.trigger : rule?.trigger ?? seen?.trigger ?? null
@@ -2136,10 +2251,8 @@ export class Session {
 
   private markExaltEffect(item: string, effect: string | null) {
     const key = procKey("you", this.character, item)
-    const session = this.session.procs.get(key)
-    if (session) session.effect = effect
-    if (this.fight && !this.compact) {
-      const row = this.fight.procs.get(key)
+    for (const tally of [this.session, this.zoneTally, this.zoneWindow, this.sessionWindow, this.fight]) {
+      const row = tally?.procs.get(key)
       if (row) row.effect = effect
     }
   }
@@ -2189,6 +2302,9 @@ export class Session {
   private applyExaltPair(pending: PendingExalt, spell: string) {
     const note = focusNote(pending.effect, spell)
     this.patchExaltRow(this.session, pending, note, spell)
+    this.patchExaltRow(this.zoneTally, pending, note, spell)
+    this.patchExaltRow(this.zoneWindow, pending, note, spell)
+    if (this.sessionLive) this.patchExaltRow(this.sessionWindow, pending, note, spell)
     if (pending.fight && !this.compact) this.patchExaltRow(pending.fight, pending, note, spell)
     else if (this.fight && !this.compact) {
       this.addProc(this.fight, pending.item, "item", pending.item, note, 0, 0, null, true, pending.fire)
@@ -2237,7 +2353,310 @@ export class Session {
   ) {
     this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
     this.addProc(this.zoneTally, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    this.addProc(this.zoneWindow, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    if (this.sessionLive) this.addProc(this.sessionWindow, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
     if (fight) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+  }
+
+  /**
+   * Proc-window rows for Zone and Session, plus a fight delta after Reset fight.
+   * `parts` are the fights a combined row stands for. `hidden` fights were deleted from the whole log.
+   */
+  procWindow(fightId: number | "session" | null, parts: readonly number[] = [], hidden: readonly number[] = []): {
+    zone: ProcRow[]
+    session: ProcRow[]
+    fight: ProcRow[] | null
+    zoneCombatMs: number
+    sessionCombatMs: number
+    fightCombatMs: number
+    zoneAffinity: { with: number; without: number }
+    sessionAffinity: { with: number; without: number }
+    fightAffinity: { with: number; without: number }
+  } {
+    const zoneCombatMs = this.windowCombatMs("zone")
+    const sessionCombatMs = this.windowCombatMs("session")
+    const fightCombatMs = this.fightCombatMs(fightId, parts, hidden)
+    return {
+      zone: this.windowRows(this.zoneWindow, zoneCombatMs),
+      session: this.windowRows(this.sessionWindow, sessionCombatMs),
+      fight: this.fightWindowRows(fightId, parts),
+      zoneCombatMs,
+      sessionCombatMs,
+      fightCombatMs,
+      zoneAffinity: this.liveAffinity("zone"),
+      sessionAffinity: this.liveAffinity("session"),
+      fightAffinity: this.fightAffinityOf(fightId, parts, hidden)
+    }
+  }
+
+  resetProcWindow(view: "fight" | "zone" | "session", fightId: number | null, parts: readonly number[] = []) {
+    this.bumpRevision()
+    this.closeOpenAffinity()
+    if (view === "zone") {
+      this.clearZoneWindow()
+      if (this.fight) {
+        this.zoneWindowFrom = this.lastEventT || this.fight.end || this.fight.start
+      }
+      return
+    }
+    if (view === "session") {
+      this.sessionWindow = new Tally()
+      this.sessionWindowMs = 0
+      this.sessionAffinity = { with: 0, without: 0 }
+      this.sessionWindowFrom = this.fight ? (this.lastEventT || this.fight.end || this.fight.start) : 0
+      this.sessionLive = true
+      return
+    }
+    if (fightId == null) return
+    const tallies = this.partTallies(fightId, parts)
+    if (!tallies.length) return
+    const base = new Map<number, FightBase>()
+    for (const fight of tallies) {
+      const rows = this.withProvisionalSwings([...fight.procs.values()].map((row) => copyProc(row)), fight)
+      base.set(fight.id, {
+        procs: new Map(rows.map((row) => [procKey(row.ownerKind, row.owner, row.name), row])),
+        affinity: this.tallyAffinity(fight)
+      })
+    }
+    this.fightWindowReset = { id: fightId, t: this.lastEventT || Math.max(...tallies.map((fight) => fight.end || fight.start)), parts: base }
+  }
+
+  /** The fights behind one row of the fight list, while their rows are still in memory. */
+  private partTallies(fightId: number, parts: readonly number[]): Tally[] {
+    const ids = new Set(parts.length ? parts : [fightId])
+    return this.fights.filter((fight) => ids.has(fight.id))
+  }
+
+  /** The reset that applies to this fight, with the parts that can have counted something since. */
+  private sinceReset(fightId: number, parts: readonly number[]) {
+    const reset = this.fightWindowReset
+    if (!reset || reset.id !== fightId) return null
+    const held = this.partTallies(fightId, parts)
+    const ids = parts.length ? parts : [fightId]
+    // Joined ids are reused after a split. A part from before the reset that was not in that group is a different fight.
+    const belongs = (id: number) => reset.parts.has(id) || held.some((fight) => fight.id === id && fight.start >= reset.t)
+    if (!ids.every(belongs)) return null
+    const tallies = held.filter((fight) => reset.parts.has(fight.id) || fight.start >= reset.t)
+    return tallies.length ? { reset, tallies } : null
+  }
+
+  private clearZoneWindow() {
+    this.zoneWindow = new Tally()
+    this.zoneWindowMs = 0
+    this.zoneWindowFrom = 0
+    this.zoneAffinity = { with: 0, without: 0 }
+  }
+
+  private windowCombatMs(kind: "zone" | "session"): number {
+    const closed = kind === "zone" ? this.zoneWindowMs : this.sessionWindowMs
+    if (!this.fight) return closed
+    if (kind === "session" && !this.sessionLive) return closed
+    const from = kind === "zone" ? this.zoneWindowFrom : this.sessionWindowFrom
+    const start = Math.max(this.fight.start, from || this.fight.start)
+    return closed + Math.max(0, (this.fight.end || start) - start)
+  }
+
+  private fightCombatMs(fightId: number | "session" | null, parts: readonly number[], hidden: readonly number[]): number {
+    const span = (fight: Tally, from = 0) => Math.max(0, (fight.end || fight.start) - Math.max(fight.start, from))
+    if (fightId === "session") {
+      const gone = new Set(hidden)
+      const live = this.fights.reduce((sum, fight) => sum + (gone.has(fight.id) ? 0 : span(fight)), 0)
+      const kept = this.prefixFights.reduce((sum, fight) => sum + (gone.has(fight.id) ? 0 : Math.max(0, fight.duration)), 0)
+      return live + kept + this.droppedMs
+    }
+    if (fightId == null) return this.fight ? span(this.fight) : 0
+    const since = this.sinceReset(fightId, parts)
+    if (since) return since.tallies.reduce((sum, fight) => sum + span(fight, since.reset.t), 0)
+    const tallies = this.partTallies(fightId, parts)
+    if (tallies.length) return tallies.reduce((sum, fight) => sum + span(fight), 0)
+    return Math.max(0, this.prefixFights.find((row) => row.id === this.resolveId(fightId))?.duration ?? 0)
+  }
+
+  private windowRows(tally: Tally, combatMs: number): ProcRow[] {
+    const minutes = combatMs / 60000
+    return this.withProvisionalSwings([...tally.procs.values()].map((row) => copyProc(row)), tally).map((copy) => {
+      copy.ppm = minutes > 0 ? copy.fires / minutes : 0
+      return copy
+    }).sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
+  }
+
+  private spellbladeHit(base: string, link: unknown, rule: ProcRule | undefined): boolean {
+    if (link || (rule && rule.sourceType !== "unclassified")) return false
+    if (!this.invocation || !/spellblade/i.test(this.invocation)) return false
+    return this.spellbladeSpells.has(spellKey(base))
+  }
+
+  private spellbladeWeaponOverlap(base: string, rule: ProcRule | undefined): boolean {
+    if (!this.invocation || !/spellblade/i.test(this.invocation)) return false
+    if (!this.spellbladeSpells.has(spellKey(base))) return false
+    return rule?.sourceType === "weapon"
+  }
+
+  private noteAffinity(t: number, on: boolean) {
+    if (this.fight) {
+      const end = this.fight.end || t
+      this.closeAffinitySlice(Math.min(t, end))
+      // Park at the fight end so a later swing can still add the quiet gap to combat time.
+      this.affinitySliceFrom = end
+    }
+    this.affinityOn = on
+  }
+
+  private capAffinityIdle(t: number) {
+    if (!this.fight || !this.affinitySliceFrom) return
+    const end = this.fight.end || this.fight.start
+    if (t > end) {
+      this.closeAffinitySlice(end)
+      this.affinitySliceFrom = end
+    }
+  }
+
+  private closeOpenAffinity() {
+    if (this.fight && this.affinitySliceFrom) this.closeAffinitySlice(this.fight.end || this.affinitySliceFrom)
+  }
+
+  private closeAffinitySlice(t: number) {
+    if (!this.fight || !this.affinitySliceFrom) return
+    const cap = this.fight.end || t
+    const end = Math.min(t, cap)
+    const from = this.affinitySliceFrom
+    const state = this.affinityOn ? "with" : "without"
+    // Each window counts only the part of the slice after its own reset, as its combat time does.
+    const after = (windowFrom: number) => Math.max(0, end - Math.max(from, windowFrom))
+    if (this.affinityOn) this.fight.affinityWithMs += after(0)
+    else this.fight.affinityWithoutMs += after(0)
+    this.zoneAffinity[state] += after(this.zoneWindowFrom)
+    if (this.sessionLive) this.sessionAffinity[state] += after(this.sessionWindowFrom)
+    const reset = this.fightWindowReset
+    const base = reset?.parts.get(this.fight.id)
+    if (reset && base) base.affinity[state] += after(0) - after(reset.t)
+    this.affinitySliceFrom = Math.max(from, end)
+  }
+
+  private liveSlice(from = 0): { with: number; without: number } {
+    if (!this.fight || !this.affinitySliceFrom) return { with: 0, without: 0 }
+    const start = Math.max(this.affinitySliceFrom, from || this.affinitySliceFrom)
+    const end = this.fight.end || start
+    const extra = Math.max(0, end - start)
+    return this.affinityOn ? { with: extra, without: 0 } : { with: 0, without: extra }
+  }
+
+  private liveAffinity(kind: "zone" | "session"): { with: number; without: number } {
+    if (kind === "session" && !this.sessionLive && !this.sessionWindow.procs.size) return { with: 0, without: 0 }
+    const closed = kind === "zone" ? this.zoneAffinity : this.sessionAffinity
+    const from = kind === "zone" ? this.zoneWindowFrom : this.sessionWindowFrom
+    const slice = this.fight ? this.liveSlice(from) : { with: 0, without: 0 }
+    return { with: closed.with + slice.with, without: closed.without + slice.without }
+  }
+
+  private tallyAffinity(fight: Tally): { with: number; without: number } {
+    const live = fight === this.fight ? this.liveSlice() : { with: 0, without: 0 }
+    return { with: fight.affinityWithMs + live.with, without: fight.affinityWithoutMs + live.without }
+  }
+
+  private fightAffinityOf(fightId: number | "session" | null, parts: readonly number[], hidden: readonly number[]): { with: number; without: number } {
+    const sum = { with: 0, without: 0 }
+    const add = (row: { with: number; without: number }) => {
+      sum.with += row.with
+      sum.without += row.without
+    }
+    const kept = (fight: FightSummary) => ({ with: fight.affinityWithMs || 0, without: fight.affinityWithoutMs || 0 })
+    if (fightId === "session") {
+      const gone = new Set(hidden)
+      add(this.droppedAffinity)
+      for (const fight of this.prefixFights) if (!gone.has(fight.id)) add(kept(fight))
+      for (const fight of this.fights) if (!gone.has(fight.id)) add(this.tallyAffinity(fight))
+      return sum
+    }
+    if (fightId == null) return this.fight ? this.tallyAffinity(this.fight) : sum
+    const since = this.sinceReset(fightId, parts)
+    if (since) {
+      for (const fight of since.tallies) {
+        const base = since.reset.parts.get(fight.id)?.affinity ?? { with: 0, without: 0 }
+        const closed = { with: fight.affinityWithMs - base.with, without: fight.affinityWithoutMs - base.without }
+        const live = fight === this.fight ? this.liveSlice(since.reset.t) : { with: 0, without: 0 }
+        add({ with: Math.max(0, closed.with) + live.with, without: Math.max(0, closed.without) + live.without })
+      }
+      return sum
+    }
+    // Procs of a dropped part are gone, so its time must not thin the rate of the others.
+    const tallies = this.partTallies(fightId, parts)
+    for (const fight of tallies) add(this.tallyAffinity(fight))
+    if (tallies.length) return sum
+    const older = this.prefixFights.find((row) => row.id === this.resolveId(fightId))
+    return older ? kept(older) : sum
+  }
+
+  private noteSwingSecond(t: number, kind: "melee" | "arrow" | null) {
+    this.advanceSwingSecond(t)
+    if (kind === "melee") this.swingMelee = true
+    if (kind === "arrow") this.swingArrow = true
+  }
+
+  private advanceSwingSecond(t: number) {
+    if (!t) return
+    if (this.swingT >= 0 && t !== this.swingT) {
+      this.settlePendingSwings()
+      this.pendingSwings = []
+      this.swingMelee = false
+      this.swingArrow = false
+    }
+    this.swingT = t
+  }
+
+  private settlePendingSwings() {
+    const swing = swingFromSecond(this.swingMelee, this.swingArrow)
+    for (const pending of this.pendingSwings) {
+      for (const tally of pending.tallies) {
+        const row = tally.procs.get(pending.key)
+        if (!row) continue
+        if (swing === "melee") row.meleeFires = (row.meleeFires || 0) + 1
+        else if (swing === "ranged") row.rangedFires = (row.rangedFires || 0) + 1
+        else row.unknownSwingFires = (row.unknownSwingFires || 0) + 1
+        row.swing = swingSummary(row)
+      }
+    }
+  }
+
+  private withProvisionalSwings(rows: ProcRow[], tally: Tally): ProcRow[] {
+    if (!this.pendingSwings.length) return rows
+    const swing = swingFromSecond(this.swingMelee, this.swingArrow)
+    const byKey = new Map(rows.map((row) => [procKey(row.ownerKind, row.owner, row.name), row]))
+    for (const pending of this.pendingSwings) {
+      if (!pending.tallies.includes(tally)) continue
+      const row = byKey.get(pending.key)
+      if (!row) continue
+      if (swing === "melee") row.meleeFires = (row.meleeFires || 0) + 1
+      else if (swing === "ranged") row.rangedFires = (row.rangedFires || 0) + 1
+      else row.unknownSwingFires = (row.unknownSwingFires || 0) + 1
+      row.swing = swingSummary(row)
+    }
+    return rows
+  }
+
+  private fightWindowRows(fightId: number | "session" | null, parts: readonly number[]): ProcRow[] | null {
+    if (typeof fightId !== "number") return null
+    const since = this.sinceReset(fightId, parts)
+    if (!since) return null
+    const rows = new Map<string, ProcRow>()
+    for (const fight of since.tallies) {
+      const base = since.reset.parts.get(fight.id)
+      for (const row of this.withProvisionalSwings([...fight.procs.values()].map((proc) => copyProc(proc)), fight)) {
+        const key = procKey(row.ownerKind, row.owner, row.name)
+        const delta = deltaProc(row, base?.procs.get(key), since.reset.t)
+        if (!delta) continue
+        const have = rows.get(key)
+        if (have) {
+          // Zero means that part's kept hits cannot name the biggest hit since the reset.
+          const unknown = Boolean((have.hits && !have.max) || (delta.hits && !delta.max))
+          addProcRow(have, delta, false)
+          if (unknown) have.max = 0
+        } else rows.set(key, delta)
+      }
+    }
+    const minutes = this.fightCombatMs(fightId, parts, []) / 60000
+    for (const row of rows.values()) row.ppm = minutes > 0 ? row.fires / minutes : 0
+    return [...rows.values()].sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
   }
 
   private mergeProc(row: ProcRow) {
@@ -2290,7 +2709,17 @@ export class Session {
         editable: sourceType !== "buff" && sourceType !== "weapon",
         ranks: [],
         inferred,
-        effect: null
+        effect: null,
+        affinityWithFires: 0,
+        affinityWithoutFires: 0,
+        affinityWithDamage: 0,
+        affinityWithoutDamage: 0,
+        affinityWithHealing: 0,
+        affinityWithoutHealing: 0,
+        meleeFires: 0,
+        rangedFires: 0,
+        unknownSwingFires: 0,
+        swing: "unknown"
       }
       tally.procs.set(k, row)
     }
@@ -2299,10 +2728,23 @@ export class Session {
     row.count++
     const { hit } = fire
     const boss = knownRaidName(hit.target)
-    if (hit.kind === "resist" || (hit.kind !== "line" && tally.landing(`proc|${k}|${keyOf(hit.target)}`, hit.t, Boolean(hit.tick)))) {
+    const landed = hit.kind === "resist" || (hit.kind !== "line" && tally.landing(`proc|${k}|${keyOf(hit.target)}`, hit.t, Boolean(hit.tick)))
+    if (landed) {
       row.fires++
       if (boss) row.bossFires++
       tally.procFires++
+    }
+    if (landed || hit.kind === "line") {
+      if (this.affinityOn) {
+        row.affinityWithFires = (row.affinityWithFires || 0) + 1
+        row.affinityWithDamage = (row.affinityWithDamage || 0) + damage
+        row.affinityWithHealing = (row.affinityWithHealing || 0) + healing
+      } else {
+        row.affinityWithoutFires = (row.affinityWithoutFires || 0) + 1
+        row.affinityWithoutDamage = (row.affinityWithoutDamage || 0) + damage
+        row.affinityWithoutHealing = (row.affinityWithoutHealing || 0) + healing
+      }
+      if (landed && fire.ownerKind === "you") this.pendingSwings.push({ t: hit.t, key: k, tallies: [tally] })
     }
     if (boss) row.bossDamage += damage
     tally.procDamage += damage
@@ -2396,7 +2838,9 @@ export class Session {
       healing: this.playerHealing(tally),
       incoming: this.incomingDamage(tally),
       kills: tally.kills,
-      arrows: tally.bow ? tally.bow.hits + tally.bow.misses : 0
+      arrows: tally.bow ? tally.bow.hits + tally.bow.misses : 0,
+      affinityWithMs: tally.affinityWithMs,
+      affinityWithoutMs: tally.affinityWithoutMs
     }
   }
 
@@ -2408,8 +2852,8 @@ export class Session {
     const actors = this.presentActors(tally, scope)
     const you = actors.find((a) => a.you)
     const abilities = you ? you.abilities : []
-    const procs = [...tally.procs.values()].map((p) => ({
-      ...copyProc(p),
+    const procs = this.withProvisionalSwings([...tally.procs.values()].map((p) => copyProc(p)), tally).map((p) => ({
+      ...p,
       ppm: p.fires / minutes,
       damageShare: damage > 0 ? p.damage / damage : 0,
       healShare: healing > 0 ? p.healing / healing : 0
@@ -2774,6 +3218,8 @@ function takeOut(from: Tally, fight: Tally) {
     const have = from.procs.get(key)
     if (!have) continue
     for (const field of ["count", "hits", "fires", "resists", "bossFires", "bossResists", "bossDamage", "crits", "damage", "healing"] as const) have[field] = less(have[field], row[field])
+    for (const field of ["affinityWithFires", "affinityWithoutFires", "affinityWithDamage", "affinityWithoutDamage", "affinityWithHealing", "affinityWithoutHealing", "meleeFires", "rangedFires", "unknownSwingFires"] as const) have[field] = less(have[field] || 0, row[field] || 0)
+    have.swing = swingSummary(have)
     if (!have.count && !have.resists) from.procs.delete(key)
   }
   for (const [key, target] of fight.targets) {
@@ -2820,17 +3266,22 @@ function addProcRow(existing: ProcRow, row: ProcRow, older: boolean) {
   existing.healing += row.healing
   existing.recent = (older ? [...row.recent, ...existing.recent] : [...existing.recent, ...row.recent]).slice(-PROC_RECENT_CAP)
   for (const rank of row.ranks) if (!existing.ranks.includes(rank)) existing.ranks.push(rank)
+  existing.affinityWithFires = (existing.affinityWithFires || 0) + (row.affinityWithFires || 0)
+  existing.affinityWithoutFires = (existing.affinityWithoutFires || 0) + (row.affinityWithoutFires || 0)
+  existing.affinityWithDamage = (existing.affinityWithDamage || 0) + (row.affinityWithDamage || 0)
+  existing.affinityWithoutDamage = (existing.affinityWithoutDamage || 0) + (row.affinityWithoutDamage || 0)
+  existing.affinityWithHealing = (existing.affinityWithHealing || 0) + (row.affinityWithHealing || 0)
+  existing.affinityWithoutHealing = (existing.affinityWithoutHealing || 0) + (row.affinityWithoutHealing || 0)
+  existing.meleeFires = (existing.meleeFires || 0) + (row.meleeFires || 0)
+  existing.rangedFires = (existing.rangedFires || 0) + (row.rangedFires || 0)
+  existing.unknownSwingFires = (existing.unknownSwingFires || 0) + (row.unknownSwingFires || 0)
+  existing.swing = swingSummary(existing)
 }
 
-function sameNameProc(
-  link: { sameName?: boolean; buff: string } | null,
-  buffRanks: Map<string, number>,
-  procRank: number | null
-): boolean {
-  if (!link?.sameName || procRank == null) return false
-  const buffRank = buffRanks.get(spellKey(link.buff)) ?? null
-  if (buffRank == null) return false
-  return procRank < buffRank && procRank === Math.floor(buffRank / 2)
+function sameNameProc(link: { sameName?: boolean; buff: string } | null): boolean {
+  // Same-name procs such as Vampiric Embrace share the buff's name. Match any rank.
+  // The VIII to IV mapping stays inferred in the catalog note.
+  return Boolean(link?.sameName)
 }
 
 function escapeReg(s: string): string {
@@ -2888,4 +3339,47 @@ function procKey(ownerKind: "you" | "pet", owner: string, name: string): string 
 
 function copyProc(row: ProcRow): ProcRow {
   return { ...row, ranks: [...row.ranks], recent: row.recent.map((hit) => ({ ...hit })) }
+}
+
+function swingSummary(row: ProcRow): "melee" | "ranged" | "mixed" | "unknown" {
+  const melee = row.meleeFires || 0
+  const ranged = row.rangedFires || 0
+  if (melee && ranged) return "mixed"
+  if (melee) return "melee"
+  if (ranged) return "ranged"
+  return "unknown"
+}
+
+/** Fight-window rows after Reset fight: only what landed after the reset. */
+function deltaProc(now: ProcRow, base: ProcRow | undefined, resetT: number): ProcRow | null {
+  const row = copyProc(now)
+  if (base) {
+    row.count = Math.max(0, now.count - base.count)
+    row.hits = Math.max(0, now.hits - base.hits)
+    row.fires = Math.max(0, now.fires - base.fires)
+    row.resists = Math.max(0, now.resists - base.resists)
+    row.bossFires = Math.max(0, now.bossFires - base.bossFires)
+    row.bossResists = Math.max(0, now.bossResists - base.bossResists)
+    row.bossDamage = Math.max(0, now.bossDamage - base.bossDamage)
+    row.crits = Math.max(0, now.crits - base.crits)
+    row.damage = Math.max(0, now.damage - base.damage)
+    row.healing = Math.max(0, now.healing - base.healing)
+    row.affinityWithFires = Math.max(0, (now.affinityWithFires || 0) - (base.affinityWithFires || 0))
+    row.affinityWithoutFires = Math.max(0, (now.affinityWithoutFires || 0) - (base.affinityWithoutFires || 0))
+    row.affinityWithDamage = Math.max(0, (now.affinityWithDamage || 0) - (base.affinityWithDamage || 0))
+    row.affinityWithoutDamage = Math.max(0, (now.affinityWithoutDamage || 0) - (base.affinityWithoutDamage || 0))
+    row.affinityWithHealing = Math.max(0, (now.affinityWithHealing || 0) - (base.affinityWithHealing || 0))
+    row.affinityWithoutHealing = Math.max(0, (now.affinityWithoutHealing || 0) - (base.affinityWithoutHealing || 0))
+    row.meleeFires = Math.max(0, (now.meleeFires || 0) - (base.meleeFires || 0))
+    row.rangedFires = Math.max(0, (now.rangedFires || 0) - (base.rangedFires || 0))
+    row.unknownSwingFires = Math.max(0, (now.unknownSwingFires || 0) - (base.unknownSwingFires || 0))
+    row.swing = swingSummary(row)
+  }
+  if (!base) return row
+  row.recent = now.recent.filter((hit) => hit.t > resetT).map((hit) => ({ ...hit }))
+  if (!row.count && !row.fires && !row.damage && !row.healing) return null
+  // An older hit must not stand as the biggest since the reset. Zero means the rows kept cannot tell.
+  const landed = row.recent.filter((hit) => hit.kind === "damage" || hit.kind === "heal")
+  if (now.max <= base.max) row.max = landed.length >= row.hits ? Math.max(0, ...landed.map((hit) => hit.amount)) : 0
+  return row
 }

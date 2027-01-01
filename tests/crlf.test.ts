@@ -60,6 +60,16 @@ describe("CRLF files", () => {
     expect(items).toEqual(parseInventory(lf(text)).items)
   })
 
+  it("parses stance and zone lines the same with CRLF", () => {
+    const text = [
+      "[Fri Jan 01 10:00:00 2027] You have entered East Commonlands.",
+      "[Fri Jan 01 10:00:01 2027] You assume a Weapon Affinity stance.",
+      "[Fri Jan 01 10:00:02 2027] You have entered Karnor's Castle - Solo 4 (Refined)."
+    ].join("\n") + "\n"
+    expect(parseLog(crlf(text))).toEqual(parseLog(lf(text)))
+    expect(parseLog(crlf(text)).map((event) => event.kind)).toEqual(["zone", "stance", "zone"])
+  })
+
   it("reads a spellbook export without a trailing carriage return", () => {
     expect(parseSpellbook("1\tTashani\r\n2\tMalosi\r\n")).toEqual(parseSpellbook("1\tTashani\n2\tMalosi\n"))
   })

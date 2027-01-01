@@ -2,11 +2,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
 import { invalidateLogList, listLogFiles } from "../src/main/logList"
 import { LOG_SCAN_MS } from "../src/main/publishPace"
-import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed } from "../src/shared/snapshotWire"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed, type ProcNeed } from "../src/shared/snapshotWire"
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -16,6 +16,8 @@ let deliver: (payload: unknown) => void
 let open: Host | null = null
 let opened = 0
 let need: DetailNeed = null
+let procNeed: ProcNeed = null
+const commands: unknown[] = []
 let feed = new SnapshotFeed()
 
 type Inner = {
@@ -29,7 +31,7 @@ const inner = (host: Host) => host as unknown as Inner
 
 /** Sends what the main process sends: a full snapshot, or a live tick that leaves out what did not change. */
 function send(host: Host, force = false) {
-  const payload = feed.next(host.snapshot(), host, need, force)
+  const payload = feed.next(host.snapshot(), host, need, force, procNeed)
   deliver(structuredClone(payload))
   return payload
 }
@@ -39,6 +41,9 @@ const show = (tab: string) => window.__showTab?.(tab)
 
 async function start(lines: string[]): Promise<Host> {
   open?.close()
+  feed = new SnapshotFeed()
+  need = null
+  procNeed = null
   const home = path.join(dir, String(++opened))
   const logs = path.join(home, "Logs")
   mkdirSync(logs, { recursive: true })
@@ -65,12 +70,19 @@ beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
   HTMLMediaElement.prototype.play = async () => undefined
   window.lorekeeper = {
-    command: async () => ({ ok: true }),
+    command: async (message) => {
+      commands.push(message)
+      return { ok: true }
+    },
     onSnapshot: (cb) => {
       deliver = cb as (payload: unknown) => void
     },
     needDetail: (next) => {
       need = next
+      if (open) send(open)
+    },
+    needProc: (next) => {
+      procNeed = next
       if (open) send(open)
     }
   }
@@ -170,6 +182,246 @@ describe("live ticks keep the open tab current", () => {
     document.getSelection()?.removeAllRanges()
     document.dispatchEvent(new Event("selectionchange"))
     expect(document.getElementById("main")?.textContent).toContain("Renamed while selected")
+  })
+
+  it("redraws the Procs sidebar when stance changes, and patches proc rows in place", async () => {
+    const host = await start([
+      `${at(0)} You have entered East Commonlands.`,
+      `${at(1)} You slash a rat for 40 points of damage.`,
+      `${at(2)} You hit a rat for 20 points of magic damage by Ember Lash.`
+    ])
+    show("procs")
+    send(host, true)
+    expect(document.querySelector("[data-proc]")).toBeTruthy()
+    inner(host).ingestLine(`${at(3)} You assume a Defensive stance.`, true)
+    send(host)
+    expect(document.getElementById("app")?.textContent).toContain("Defensive")
+    inner(host).ingestLine(`${at(3)} You hit a rat for 8 points of magic damage by Made Up Spark.`, true)
+    send(host)
+    const kept = document.querySelector("[data-proc='you:Ember Lash']")
+    const spark = document.querySelector("[data-proc='you:Made Up Spark']")
+    expect(kept).toBeTruthy()
+    expect(spark).toBeTruthy()
+    inner(host).ingestLine(`${at(4)} You hit a rat for 9 points of magic damage by Made Up Spark.`, true)
+    send(host)
+    expect(document.querySelector("[data-proc='you:Made Up Spark']")?.textContent).toContain("× 2")
+    expect(document.querySelector("[data-proc='you:Ember Lash']")).toBe(kept)
+    const details = document.querySelector<HTMLDetailsElement>("[data-proc='you:Made Up Spark']")
+    expect(details).toBeTruthy()
+    details!.open = true
+    details!.dispatchEvent(new Event("toggle"))
+    const edit = details!.querySelector("details")
+    if (edit) edit.open = true
+    inner(host).ingestLine(`${at(5)} You slash a rat for 12 points of damage.`, true)
+    send(host)
+    const opened = document.querySelector<HTMLDetailsElement>("[data-proc='you:Made Up Spark']")
+    expect(opened).toBeTruthy()
+    opened!.open = true
+    opened!.dispatchEvent(new Event("toggle"))
+    const editAgain = opened!.querySelector("details")
+    if (editAgain) editAgain.open = true
+    const save = [...document.querySelectorAll("button")].find((node) => node.textContent === "Save this proc")
+    expect(save).toBeTruthy()
+    commands.length = 0
+    save!.click()
+    expect(commands.some((message) => (message as { type?: string }).type === "set-proc")).toBe(true)
+  })
+
+  it("disables Reset on Current fight when the whole log is selected", async () => {
+    const host = await start([
+      `${at(0)} You have entered East Commonlands.`,
+      `${at(1)} You slash a rat for 40 points of damage.`,
+      `${at(2)} You hit a rat for 20 points of magic damage by Ember Lash.`
+    ])
+    await host.command({ type: "select-fight", id: "session" })
+    send(host, true)
+    show("procs")
+    const reset = document.getElementById("proc-reset") as HTMLButtonElement
+    expect(reset.disabled).toBe(true)
+    expect(reset.getAttribute("aria-label")).toBe("Reset fight needs a selected fight")
+  })
+
+  describe("Procs in place", () => {
+    const zone = `${at(0)} You have entered East Commonlands.`
+    const slash = (sec: number) => `${at(sec)} You slash a rat for 40 points of damage.`
+    const hit = (sec: number, name: string, damage = 20) => `${at(sec)} You hit a rat for ${damage} points of magic damage by ${name}.`
+    const row = (name: string) => document.querySelector<HTMLDetailsElement>(`[data-proc='you:${name}']`)!
+    const open = (node: HTMLDetailsElement) => {
+      node.open = true
+      node.dispatchEvent(new Event("toggle"))
+    }
+    const tick = (host: Host, ...lines: string[]) => {
+      for (const line of lines) inner(host).ingestLine(line, true)
+      send(host)
+    }
+    const scope = (name: string) => window.__setProcScope?.(name)
+
+    /** Leave nothing open and the page off Procs, so the next log asks for its own scope. */
+    afterEach(() => {
+      for (const node of document.querySelectorAll<HTMLDetailsElement>("#proc-window details[open]")) {
+        node.open = false
+        node.dispatchEvent(new Event("toggle"))
+      }
+      scope("fight")
+      show("meter")
+    })
+
+    it("leaves the loading text once an empty Session arrives", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash")])
+      show("procs")
+      scope("session")
+      send(host)
+      expect(document.getElementById("proc-window")?.textContent).toContain("No procs since app start or the last reset.")
+    })
+
+    it("says it is loading, not empty, until the picked scope arrives", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash")])
+      show("procs")
+      scope("fight")
+      const api = window.lorekeeper!
+      const tell = api.needProc
+      let asked: ProcNeed = null
+      api.needProc = (next) => { asked = next }
+      try {
+        scope("zone")
+        expect(asked).toBe("zone")
+        expect(document.getElementById("proc-window")?.textContent).toContain("Loading this view.")
+      } finally {
+        api.needProc = tell
+      }
+      procNeed = "zone"
+      send(host)
+      expect(row("Ember Lash")).toBeTruthy()
+    })
+
+    for (const name of ["fight", "zone", "session"]) {
+      it(`matches a full redraw in the ${name} scope while cards, rows and order change`, async () => {
+        const host = await start([zone, slash(1)])
+        show("procs")
+        scope(name)
+        const steps = [
+          [hit(2, "Ember Lash")],
+          [slash(3)],
+          [hit(4, "Made Up Spark", 90)],
+          [`${at(5)} A rat resisted your Ember Lash!`],
+          [`${at(6)} Your Bone Wand (Exaltation) feels alive with power.`],
+          [hit(7, "Ember Lash", 300), slash(8)],
+          [`${at(9)} You assume a Weapon Affinity stance.`, hit(9, "Ember Lash")],
+          [`${at(10)} You begin casting Frost Shock.`, `${at(11)} A rat resisted your Frost Shock!`],
+          [slash(12)]
+        ]
+        for (const lines of steps) {
+          tick(host, ...lines)
+          const live = document.getElementById("proc-window")!.outerHTML
+          send(host, true)
+          expect(live, lines.join(" / ")).toBe(document.getElementById("proc-window")!.outerHTML)
+        }
+      })
+    }
+
+    it("keeps the window and the other rows when a proc is new or moves up", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash", 50), hit(2, "Made Up Spark", 20)])
+      show("procs")
+      scope("zone")
+      tick(host, slash(3))
+      const page = document.getElementById("proc-window")
+      const lash = row("Ember Lash")
+      tick(host, hit(4, "Made Up Spark", 90))
+      expect([...document.querySelectorAll<HTMLElement>("[data-proc]")].map((node) => node.dataset.proc)).toEqual(["you:Made Up Spark", "you:Ember Lash"])
+      tick(host, hit(5, "Glass Needle", 1))
+      expect(row("Glass Needle")).toBeTruthy()
+      expect(document.getElementById("proc-window")).toBe(page)
+      expect(row("Ember Lash")).toBe(lash)
+    })
+
+    it("opens a kept row with today's numbers", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash"), slash(7)])
+      show("procs")
+      scope("zone")
+      tick(host, slash(11))
+      const kept = row("Ember Lash")
+      tick(host, slash(21))
+      tick(host, slash(31))
+      expect(row("Ember Lash")).toBe(kept)
+      open(kept)
+      expect(kept.textContent).toContain("1 time · 2.0 / min")
+      expect(kept.textContent).toContain("1 · 2.0 / min · 30s")
+    })
+
+    it("keeps Save this proc working after every tick", async () => {
+      const host = await start([zone, slash(1), hit(2, "Made Up Spark"), hit(2, "Ember Lash")])
+      show("procs")
+      scope("zone")
+      open(row("Made Up Spark"))
+      for (let sec = 3; sec < 12; sec++) {
+        tick(host, sec % 3 ? slash(sec) : hit(sec, "Ember Lash"))
+        const save = [...row("Made Up Spark").querySelectorAll("button")].find((node) => node.textContent === "Save this proc")
+        commands.length = 0
+        save!.click()
+        expect(commands.map((message) => (message as Command).type), `second ${sec}`).toEqual(["set-proc"])
+      }
+    })
+
+    it("sends only the picked scope, and only its section, on a combat tick", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash")])
+      show("procs")
+      scope("zone")
+      send(host)
+      inner(host).ingestLine(slash(3), true)
+      const payload = send(host)
+      if (!isSnapshotWire(payload)) throw new Error("expected a live tick")
+      expect(payload.catalog).toBeUndefined()
+      expect(payload.live.loot).toBeUndefined()
+      expect(payload.live.procWindow?.zone).toHaveLength(1)
+      expect(payload.live.procWindow?.session).toEqual([])
+      show("meter")
+      inner(host).ingestLine(slash(4), true)
+      const closed = send(host)
+      if (!isSnapshotWire(closed)) throw new Error("expected a live tick")
+      expect(closed.live.procWindow).toBeUndefined()
+    })
+
+    it("resets a joined fight, and follows an undo of the join", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash"), slash(6), `${at(7)} You have slain a rat!`, slash(30), hit(31, "Ember Lash", 30), slash(36)])
+      const ids = host.snapshot().fights.map((fight) => fight.id)
+      expect(ids).toHaveLength(2)
+      await host.command({ type: "merge-fights", ids })
+      const joined = host.snapshot().fights[0]
+      await host.command({ type: "select-fight", id: joined.id })
+      show("procs")
+      send(host, true)
+      expect(host.snapshot().procWindow.fightAffinity).toEqual({ with: 0, without: 11000 })
+      await host.command({ type: "reset-proc-window", view: "fight" })
+      send(host, true)
+      expect(document.getElementById("proc-window")?.textContent).toContain("No procs in this fight.")
+      tick(host, hit(38, "Ember Lash", 5), slash(40))
+      const window = host.snapshot().procWindow
+      expect(window.fight?.map((proc) => [proc.fires, proc.damage])).toEqual([[1, 5]])
+      expect([window.fightCombatMs, window.fightAffinity.without]).toEqual([4000, 4000])
+      await host.command({ type: "split-fight", id: joined.id })
+      expect(host.snapshot().procWindow.fight).toBeNull()
+    })
+
+    it("says the biggest hit is not known since Reset when the kept hits cannot tell", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash", 100), slash(6)])
+      show("procs")
+      send(host, true)
+      await host.command({ type: "reset-proc-window", view: "fight" })
+      send(host, true)
+      for (let sec = 7; sec <= 27; sec++) tick(host, hit(sec, "Ember Lash", 10))
+      open(row("Ember Lash"))
+      expect(row("Ember Lash").textContent).toContain("Not known since Reset")
+    })
+
+    it("does not claim a 0% share where no share is known", async () => {
+      const host = await start([zone, slash(1), hit(2, "Ember Lash")])
+      show("procs")
+      scope("zone")
+      send(host)
+      open(row("Ember Lash"))
+      expect(row("Ember Lash").textContent).toContain("Landed")
+      expect(row("Ember Lash").textContent).not.toContain("(0%)")
+    })
   })
 
   it("sends a combat log only while Breakdown shows it", async () => {

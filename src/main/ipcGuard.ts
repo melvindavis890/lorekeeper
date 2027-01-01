@@ -127,7 +127,8 @@ const SHAPES: Shapes = {
   "select-death": { id: orNull(num) },
   "set-hide-pet-tells": { on: flag },
   "hide-tell-sender": { name: text },
-  "unhide-tell-sender": { name: text }
+  "unhide-tell-sender": { name: text },
+  "reset-proc-window": { view: oneOf("fight", "zone", "session") }
 }
 
 /** A path on disk comes from the folder and file pickers, which run in the main process. */

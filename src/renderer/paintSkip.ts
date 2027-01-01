@@ -3,6 +3,7 @@ import type { Snapshot } from "../shared/view"
 export interface PaintView {
   breakdownScope?: "fight" | "zone"
   lineFilter?: string
+  procScope?: "fight" | "zone" | "session"
 }
 
 function tellStamp(view: Snapshot["tells"] | undefined): string {
@@ -13,7 +14,7 @@ function tellStamp(view: Snapshot["tells"] | undefined): string {
   return [messages.length, first?.id ?? "", first?.t ?? "", last?.id ?? "", last?.t ?? "", last?.message ?? "", view.threads.length].join("|")
 }
 
-function chromeKey(snap: Snapshot): string {
+export function chromeKey(snap: Snapshot): string {
   return [
     snap.theme,
     snap.character,
@@ -86,10 +87,12 @@ function detailKey(detail: Snapshot["meter"]): string {
   ].join("\u0001")
 }
 
-/** Only the rows the Procs tab draws: the whole log, or the selected fight. */
-function procKey(snap: Snapshot): string {
+/** What the Procs tab draws: the held scope with its clock, and the selected fight's rows behind Current fight. */
+function procKey(snap: Snapshot, scope: PaintView["procScope"] = "fight"): string {
+  const view = scope ?? "fight"
+  if (view !== "fight") return JSON.stringify([view, snap.procWindow, snap.meter.spells])
   const whole = snap.selected === "session"
-  return JSON.stringify([whole, snap.logProcs.length, whole ? snap.logProcs : snap.meter.procs, snap.meter.spells])
+  return JSON.stringify(["fight", snap.selected, snap.procWindow, whole ? snap.logProcs : snap.meter.procs, snap.logProcs.length, snap.meter.spells])
 }
 
 function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
@@ -99,7 +102,7 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
     case "breakdown":
       return [meterKey(snap), view.breakdownScope ?? "fight", view.lineFilter ?? "all", detailKey(view.breakdownScope === "zone" ? snap.zoneDetail : snap.meter)].join("\u0001")
     case "procs":
-      return procKey(snap)
+      return procKey(snap, view.procScope)
     case "leveling":
       return [String(snap.levelUsed), String(snap.leveling.current.length), snap.leveling.rankNote, snap.charts.earned, snap.charts.spent, String(snap.charts.aa.length), String(snap.charts.levels.length)].join("\u0001")
     case "epics":

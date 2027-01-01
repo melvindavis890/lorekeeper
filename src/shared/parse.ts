@@ -344,6 +344,9 @@ export function parseLine(line: string): LogEvent | null {
   const zone = ZONE.exec(body)
   if (zone) {
     if (/^an area where\b/i.test(zone[1])) return null
+    // Area messages share the "You have entered" opening. The repo already drops levitation areas.
+    // A name that starts with a/an/the and ends with "area" is treated the same way.
+    if (/^(?:an?|the)\b.+\barea$/i.test(zone[1])) return null
     return { ...base, kind: "zone", zone: describeZone(zone[1]) }
   }
   const created = INSTANCE_CREATE.exec(body)

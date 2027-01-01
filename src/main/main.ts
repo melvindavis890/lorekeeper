@@ -6,7 +6,7 @@ import { runFrameBench } from "./frameBench"
 import { Host } from "./host"
 import { destroyTrayForUpdate, destroyWindowsForUpdate, performUpdateShutdown } from "./updater"
 import { snapshotDelivery, thinOverlaySnapshot, windowIsDrawing } from "./overlaySnapshot"
-import { readDetailNeed, SnapshotFeed, type DetailNeed } from "../shared/snapshotWire"
+import { readDetailNeed, readProcNeed, SnapshotFeed, type DetailNeed, type ProcNeed } from "../shared/snapshotWire"
 import { allowAppNavigation, blockNewWindow, defaultUserDataDir, focusTarget, openExternalLink, planMainClose, planOverlayClose, resolveUserDataPath } from "./windowLife"
 import { delay } from "./net"
 import { readCommand, trustedSender, type IpcSender } from "./ipcGuard"
@@ -106,6 +106,7 @@ app.whenReady().then(async () => {
   let rendererDrawing = true
   /** Which combat log the main window is showing. Live ticks leave the others out. */
   let detailNeed: DetailNeed = null
+  let procNeed: ProcNeed = null
   const send = (forceFull = false) => {
     const openOverlays = liveOverlays().filter((win) => windowIsDrawing(win))
     const visible = windowIsDrawing(main) && rendererDrawing
@@ -118,7 +119,7 @@ app.whenReady().then(async () => {
     if (!delivery.build) return
     const snapshot = host.snapshot()
     if (delivery.main && !main.isDestroyed()) {
-      main.webContents.send("snapshot", feed.next(snapshot, host, detailNeed, forceFull))
+      main.webContents.send("snapshot", feed.next(snapshot, host, detailNeed, forceFull, procNeed))
       lastFullMain = Date.now()
     }
     if (!delivery.overlays) return
@@ -132,6 +133,7 @@ app.whenReady().then(async () => {
   main.on("restore", () => send(true))
   main.webContents.on("did-start-loading", () => {
     detailNeed = null
+    procNeed = null
   })
   main.webContents.on("did-finish-load", () => {
     feed.reset()
@@ -150,6 +152,13 @@ app.whenReady().then(async () => {
     if (next === detailNeed) return
     detailNeed = next
     // Leaving Breakdown has to drop the combat log on the next tick, not keep sending it.
+    send()
+  })
+  ipcMain.on("proc-need", (event, need: unknown) => {
+    if (!trusted(event)) return
+    const next = readProcNeed(need)
+    if (next === procNeed) return
+    procNeed = next
     send()
   })
   watchOverlay(dps)

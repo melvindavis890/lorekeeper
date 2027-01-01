@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Proc window views**: Combat > Procs can show the current fight, this zone, or the session. Reset clears only the view you are looking at. Session starts empty after launch and then counts live play. Each proc is tagged when the log or wiki data can tell a weapon, Spellblade, exaltation, or buff proc, and the rates split with and without Weapon Affinity.
+
 ## 1.2.3 - 2026-12-31
 
 - **Dungeon Crawl auto-detect**: After you create or join an instance, Dungeon Crawl starts when you zone in. A zone-in whose name has a tier and no Group or Solo suffix is a crawl. A Solo or Group instance is a normal run, and respawn alerts stay on until the crawl is confirmed. Outdoor and city instances are not crawls. The Dungeon Crawl toggle still turns crawl mode on or off yourself.

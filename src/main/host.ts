@@ -309,6 +309,7 @@ export class Host {
   private lootView: Snapshot["loot"] = []
   private lootViewRev = -1
   private farmCache: { rev: number; value: Snapshot["farm"] } | null = null
+  private procWindowCache: { rev: number; edits: FightEdits; fight: number | "session"; value: Snapshot["procWindow"] } | null = null
   private skyBoard: Snapshot["sky"] | null = null
   private watchTimer: NodeJS.Timeout | null = null
   private dirtyDelay = 0
@@ -339,6 +340,8 @@ export class Host {
   private network = true
   private historyGen = 0
   private tailLoaded = false
+  /** Session proc totals start once per bound log, after the launch tail read. */
+  private liveProcArmed = false
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
@@ -389,6 +392,7 @@ export class Host {
   private historyFarm: FarmMeter | null = null
   private deathPick: number | null = null
   private procRateNotes = new Map<string, string>()
+  private spellbladeSpells: string[] = []
   private gearProcCache: { gear: ReturnType<typeof readGear>; catalog: ExaltCatalog; rates: Map<string, string>; value: GearProc[] } | null = null
   private upgradeCosts: UpgradeTable | null | undefined
   private upgradeCache: { items: InventoryItem[]; state: UpgradeState; value: UpgradeView } | null = null
@@ -441,6 +445,7 @@ export class Host {
     this.timers = this.makeTimers()
     this.spawns = this.makeSpawns()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.pauseSessionWindow()
     this.bindSessionLookups()
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
@@ -647,6 +652,7 @@ export class Host {
       fights: listed.slice(-40).reverse(),
       fightCount: listed.length,
       logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
+      procWindow: this.cachedProcWindow(selected),
       buffs,
       loot: this.lootRows(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
@@ -752,6 +758,13 @@ export class Host {
         this.pin = cmd.id === "live" ? null : cmd.id
         persist = false
         break
+      case "reset-proc-window": {
+        const view = cmd.view === "zone" || cmd.view === "session" ? cmd.view : "fight"
+        const fightId = view === "fight" ? this.procWindowFightId() : null
+        if (view !== "fight" || fightId != null) this.session.resetProcWindow(view, fightId, this.fightParts(fightId))
+        persist = false
+        break
+      }
       case "select-log":
         this.settings.logPath = cmd.path
         this.settings.followNewest = false
@@ -1190,6 +1203,8 @@ export class Host {
     const ranks = rankIndexFromJson(bundle.ranks)
     const catalog = procCatalogFromJson(bundle.procs)
     this.procRateNotes = procRates(bundle.procs)
+    this.spellbladeSpells = spellbladeSpellNames(bundle.procs)
+    this.session?.setSpellbladeSpells(this.spellbladeSpells)
     const spellLikes = Object.values(spells.classes).flatMap((c) => c.spells)
     configureSpellNames(spellLikes.map((s) => s.name))
     const links = buildBuffProcIndex(spellLikes, MANUAL_BUFF_PROCS)
@@ -1372,6 +1387,7 @@ export class Host {
     this.itemNote = null
     this.historyGen++
     this.tailLoaded = false
+    this.liveProcArmed = false
     this.historyLoading = false
     this.historyProgress = 0
     this.historyRetry = null
@@ -1386,6 +1402,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.pauseSessionWindow()
     if (this.settings.fightEdits.old?.length) this.session.traceOldFights()
     this.bindSessionLookups()
     this.reincarnationNoticeDismissed = false
@@ -1813,7 +1830,15 @@ export class Host {
       // Lines that arrived during this read queue a tail read. Older history still has to load.
       const willHistory = (!queued || queued === "tail") && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
-      if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
+      if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) {
+        this.progressionBook.sealLeading()
+      }
+      // Arm Session once, when the launch tail is in. Later live reads must not clear it.
+      // Older history is absorbed into the whole-log tables and never enters this window.
+      if (done && first && !this.liveProcArmed) {
+        this.session.beginLiveProcWindow()
+        this.liveProcArmed = true
+      }
       this.spawns.reconcileCrawl(this.session.zone)
       // History can still hold a same-second twin. Migrating now would save the tail key alone.
       if (done && first && !willHistory) this.moveFightEdits(true)
@@ -1852,6 +1877,7 @@ export class Host {
     const session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
     session.setExaltCatalog(this.exaltCatalog)
     session.setSpellTypes(spellTypesFromJson(this.spells))
+    session.setSpellbladeSpells(this.spellbladeSpells)
     session.useCompact()
     if (this.session.tracingOldFights) session.traceOldFights()
     const book = new DurationBook()
@@ -2491,6 +2517,36 @@ export class Host {
     return this.rememberDetail(key, () => this.session.detailOf(ids, label, lean))
   }
 
+  /** The fight the proc window is looking at, matching snapshot selection. */
+  private procWindowFightId(): number | null {
+    const { rows } = this.fightRows()
+    const listed = rows.filter(listedFight)
+    const openId = this.session.openFightId()
+    const open = openId == null ? null : listed.find((fight) => fight.parts.includes(openId))?.id ?? null
+    if (typeof this.pin === "number") this.pin = this.session.resolveId(this.pin)
+    if (this.pin === "session") return null
+    if (typeof this.pin === "number" && listed.some((fight) => fight.id === this.pin)) return this.pin
+    if (this.fileIsLive && open != null) return open
+    return listed.length ? listed[listed.length - 1].id : null
+  }
+
+  private cachedProcWindow(fightId: number | "session"): Snapshot["procWindow"] {
+    const rev = this.session.revision
+    const hit = this.procWindowCache
+    // Joining or deleting fights changes the edits, not the revision.
+    const edits = this.settings.fightEdits
+    if (hit && hit.rev === rev && hit.edits === edits && hit.fight === fightId) return hit.value
+    const { hidden } = this.fightRows()
+    const value = this.session.procWindow(fightId, this.fightParts(fightId), hidden.map((fight) => fight.id))
+    this.procWindowCache = { rev, edits, fight: fightId, value }
+    return value
+  }
+
+  /** The fights a combined row stands for. One id for any other fight. */
+  private fightParts(id: number | "session" | null): number[] {
+    return typeof id === "number" ? this.fightRows().rows.find((fight) => fight.id === id)?.parts ?? [] : []
+  }
+
   private cachedDetail(id: number | "session" | "zone") {
     const row = typeof id === "number" ? this.fightRows().rows.find((fight) => fight.id === id && fight.parts.length > 1) : null
     if (row) return this.joinedDetail(row.parts, row.label, false)
@@ -2825,6 +2881,7 @@ export class Host {
   private bindSessionLookups() {
     this.session.setExaltCatalog(this.exaltCatalog)
     this.session.setSpellTypes(spellTypesFromJson(this.spells))
+    this.session.setSpellbladeSpells(this.spellbladeSpells)
   }
 
   private loadLaneData() {
@@ -3564,6 +3621,18 @@ function lootBagSig(rows: { item: string; count: number; disposition: string; t:
     h = Math.imul(h ^ (row.t | 0), 16777619)
   }
   return `${rows.length}:${h >>> 0}`
+}
+
+function spellbladeSpellNames(json: unknown): string[] {
+  const rows = (json as { invocations?: { invocation?: unknown; compatible_spells?: { spell?: unknown }[] }[] } | null)?.invocations
+  const names: string[] = []
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!/spellblade/i.test(String(row?.invocation || ""))) continue
+    for (const spell of Array.isArray(row.compatible_spells) ? row.compatible_spells : []) {
+      if (typeof spell?.spell === "string" && spell.spell.trim()) names.push(spell.spell.trim())
+    }
+  }
+  return names
 }
 
 function flagBagSig(bag: Record<string, Record<string, boolean>>): string {
