@@ -9,6 +9,7 @@ import { applyCatalogLinks, applyRankData, buildBuffProcIndex, MANUAL_BUFF_PROCS
 import { procCatalogFromJson } from "../src/shared/procdata"
 import { rankIndexFromJson } from "../src/shared/ranks"
 import { decodeSnapshotWire, isSnapshotWire, SnapshotFeed } from "../src/shared/snapshotWire"
+import { procClassLabel } from "../src/shared/procClass"
 import { readFileSync } from "node:fs"
 
 const DATA = path.resolve("data")
@@ -459,6 +460,7 @@ describe("proc window review fixes", () => {
     const row = session.detail("session").procs.find((proc) => proc.name === "Drifting Death")
     expect(row?.trigger).toBe("Spellblade")
     expect(row?.sourceType).toBe("invocation")
+    expect(procClassLabel(row!.sourceType, row!.name, row!.trigger)).toBe("Spellblade proc")
   })
 
   it("names both candidates when a weapon proc is also Spellblade-compatible", () => {
@@ -526,5 +528,85 @@ describe("proc window review fixes", () => {
     const row = session.procWindow(null).session.find((proc) => proc.name === "Ember Lash")
     expect(row?.affinityWithFires).toBe(2)
     expect(row?.affinityWithoutFires).toBe(0)
+  })
+
+  it("adds Session procs from real log appends after launch", async () => {
+    const text = [
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage.")
+    ].join("\n") + "\n"
+    await withHost(text, async (host, log) => {
+      expect(host.snapshot().procWindow.session).toEqual([])
+      appendFileSync(log, at(2, "You hit a clay guardian for 40 points of magic damage by Ember Lash.") + "\n")
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await host.whenIdle()
+      expect(host.snapshot().procWindow.session.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
+      appendFileSync(log, at(3, "You hit a clay guardian for 15 points of magic damage by Ember Lash.") + "\n")
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await host.whenIdle()
+      const session = host.snapshot().procWindow
+      expect(session.session.find((row) => row.name === "Ember Lash")?.fires).toBe(2)
+      expect(session.sessionAffinity.with + session.sessionAffinity.without).toBe(session.sessionCombatMs)
+    })
+  })
+
+  it("keeps Weapon Affinity timing after each reset and more combat", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(10, "You slash a clay guardian for 20 points of damage.")
+    ])
+    for (const view of ["fight", "zone", "session"] as const) {
+      session.resetProcWindow(view, 1)
+      session.ingest(parseLog([
+        at(11, "You slash a clay guardian for 20 points of damage."),
+        at(20, "You slash a clay guardian for 20 points of damage.")
+      ].join("\n") + "\n"))
+      const window = session.procWindow(1)
+      expect(window.zoneAffinity.with + window.zoneAffinity.without).toBe(window.zoneCombatMs)
+      expect(window.sessionAffinity.with + window.sessionAffinity.without).toBe(window.sessionCombatMs)
+      expect(window.fightAffinity.with + window.fightAffinity.without).toBe(window.fightCombatMs)
+    }
+  })
+
+  it("keeps whole-log Weapon Affinity time after older fights are pruned", () => {
+    const lines = [at(0, "You have entered East Commonlands.")]
+    for (let fight = 0; fight < 60; fight++) {
+      const min = fight
+      lines.push(atMin(min, 1, "You slash a clay guardian for 20 points of damage."))
+      lines.push(atMin(min, 2, "You hit a clay guardian for 10 points of magic damage by Ember Lash."))
+      lines.push(atMin(min, 11, "You slash a clay guardian for 20 points of damage."))
+    }
+    const session = play(lines)
+    const window = session.procWindow("session")
+    expect(window.fightAffinity.with + window.fightAffinity.without).toBe(window.fightCombatMs)
+    expect(window.fightCombatMs).toBeGreaterThan(500000)
+    const summaries = session.fightSummaries()
+    const kept = summaries.reduce((sum, fight) => sum + (fight.affinityWithMs || 0) + (fight.affinityWithoutMs || 0), 0)
+    expect(kept).toBeGreaterThan(500000)
+    expect(kept).toBeLessThanOrEqual(window.fightAffinity.with + window.fightAffinity.without)
+    const compact = linkedSession()
+    compact.useCompact()
+    compact.ingest(parseLog(lines.join("\n") + "\n"))
+    const exported = compact.exportHistory()
+    expect(exported.fights.length).toBeGreaterThan(0)
+    expect(exported.fights.reduce((sum, fight) => sum + (fight.affinityWithMs || 0) + (fight.affinityWithoutMs || 0), 0)).toBeGreaterThan(0)
+  })
+
+  it("sums Weapon Affinity time across joined fight parts", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You assume a Weapon Affinity stance."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(6, "You slash a clay guardian for 20 points of damage."),
+      atMin(1, 0, "You slash a dune stalker for 20 points of damage."),
+      atMin(1, 4, "You slash a dune stalker for 20 points of damage.")
+    ])
+    const joined = session.procWindow(2, [1, 2])
+    const first = session.procWindow(1)
+    const second = session.procWindow(2)
+    expect(joined.fightAffinity.with).toBe(first.fightAffinity.with + second.fightAffinity.with)
+    expect(joined.fightAffinity.without).toBe(first.fightAffinity.without + second.fightAffinity.without)
+    expect(joined.fightCombatMs).toBe(first.fightCombatMs + second.fightCombatMs)
   })
 })

@@ -65,6 +65,8 @@ export interface HistorySlice {
   procFires?: number
   /** Combat time of the oldest fights, whose summaries were dropped at the cap. */
   droppedMs?: number
+  droppedAffinityWith?: number
+  droppedAffinityWithout?: number
   xpPct: number
   kills: number
   coinCopper: number
@@ -202,6 +204,9 @@ export interface FightSummary {
   kills: number
   /** Arrows you shot, misses included. Kept on a pruned or history summary so Bows can still list the fight. */
   arrows: number
+  /** In-combat milliseconds with Weapon Affinity. Kept when the fight is pruned or exported. */
+  affinityWithMs?: number
+  affinityWithoutMs?: number
 }
 
 /** How many recent hits each proc row keeps for its detail list. */
@@ -557,8 +562,8 @@ export class Session {
   private spellbladeSpells = new Set<string>()
   private affinityOn = false
   private affinitySliceFrom = 0
-  private stanceSeen = false
   private zoneAffinity = { with: 0, without: 0 }
+  private droppedAffinity = { with: 0, without: 0 }
   private sessionAffinity = { with: 0, without: 0 }
   private swingT = -1
   private swingMelee = false
@@ -671,6 +676,8 @@ export class Session {
       procDamage: this.session.procDamage,
       procFires: this.session.procFires,
       droppedMs: this.droppedMs,
+      droppedAffinityWith: this.droppedAffinity.with,
+      droppedAffinityWithout: this.droppedAffinity.without,
       xpPct: this.session.xpPct,
       kills: this.session.kills,
       coinCopper: this.coinCopper,
@@ -724,6 +731,8 @@ export class Session {
     }
     if (slice.zoneTally && !this.zoneMarks.length) this.absorbTally(this.zoneTally, slice.zoneTally)
     this.droppedMs += slice.droppedMs ?? 0
+    this.droppedAffinity.with += slice.droppedAffinityWith ?? 0
+    this.droppedAffinity.without += slice.droppedAffinityWithout ?? 0
     this.session.xpPct += slice.xpPct
     this.session.kills += slice.kills
     this.coinCopper += slice.coinCopper
@@ -1809,6 +1818,8 @@ export class Session {
     for (const row of this.prefixFights.splice(0, this.prefixFights.length - FIGHT_SUMMARY_CAP)) {
       this.prefixBow.delete(row.id)
       if (combatFight(row)) this.droppedMs += row.duration
+      this.droppedAffinity.with += row.affinityWithMs || 0
+      this.droppedAffinity.without += row.affinityWithoutMs || 0
     }
   }
 
@@ -2341,7 +2352,7 @@ export class Session {
   }
 
   /** Proc-window rows for Zone and Session, plus a fight delta after Reset fight. */
-  procWindow(fightId: number | "session" | null): {
+  procWindow(fightId: number | "session" | null, parts: number[] = []): {
     zone: ProcRow[]
     session: ProcRow[]
     fight: ProcRow[] | null
@@ -2354,7 +2365,7 @@ export class Session {
   } {
     const zoneCombatMs = this.windowCombatMs("zone")
     const sessionCombatMs = this.windowCombatMs("session")
-    const fightCombatMs = this.fightCombatMs(fightId)
+    const fightCombatMs = this.fightCombatMs(fightId, parts)
     return {
       zone: this.windowRows(this.zoneWindow, zoneCombatMs),
       session: this.windowRows(this.sessionWindow, sessionCombatMs),
@@ -2364,7 +2375,7 @@ export class Session {
       fightCombatMs,
       zoneAffinity: this.liveAffinity("zone"),
       sessionAffinity: this.liveAffinity("session"),
-      fightAffinity: this.fightAffinityOf(fightId)
+      fightAffinity: this.fightAffinityOf(fightId, parts)
     }
   }
 
@@ -2419,10 +2430,18 @@ export class Session {
     return closed + Math.max(0, (this.fight.end || start) - start)
   }
 
-  private fightCombatMs(fightId: number | "session" | null): number {
-    if (fightId === "session") return this.fights.reduce((sum, fight) => sum + Math.max(0, (fight.end || fight.start) - fight.start), 0)
+  private fightCombatMs(fightId: number | "session" | null, parts: number[] = []): number {
+    if (fightId === "session") {
+      const live = this.fights.reduce((sum, fight) => sum + Math.max(0, (fight.end || fight.start) - fight.start), 0)
+      const kept = this.prefixFights.reduce((sum, fight) => sum + Math.max(0, fight.duration), 0)
+      return live + kept + this.droppedMs
+    }
+    if (parts.length > 1) return parts.reduce((sum, id) => sum + this.fightCombatMs(id), 0)
     const fight = typeof fightId === "number" ? this.fights.find((row) => row.id === fightId) : this.fight
-    if (!fight) return 0
+    if (!fight) {
+      const kept = typeof fightId === "number" ? this.prefixFights.find((row) => row.id === fightId) : null
+      return kept ? Math.max(0, kept.duration) : 0
+    }
     const reset = this.fightWindowReset
     if (reset && reset.id === fight.id) return Math.max(0, (fight.end || reset.t) - Math.max(fight.start, reset.t))
     return Math.max(0, (fight.end || fight.start) - fight.start)
@@ -2456,7 +2475,6 @@ export class Session {
       this.affinitySliceFrom = end
     }
     this.affinityOn = on
-    this.stanceSeen = true
   }
 
   private capAffinityIdle(t: number) {
@@ -2472,7 +2490,7 @@ export class Session {
     if (!this.fight) return
     const end = this.fight.end || this.affinitySliceFrom
     if (this.affinitySliceFrom) this.closeAffinitySlice(end)
-    this.affinitySliceFrom = 0
+    if (this.fight?.end) this.affinitySliceFrom = this.fight.end
   }
 
   private closeAffinitySlice(t: number) {
@@ -2516,10 +2534,31 @@ export class Session {
     return { with: fight.affinityWithMs + live.with, without: fight.affinityWithoutMs + live.without }
   }
 
-  private fightAffinityOf(fightId: number | "session" | null): { with: number; without: number } {
+  private affinityOfId(id: number): { with: number; without: number } {
+    const live = this.fights.find((row) => row.id === id)
+    if (live) return this.tallyAffinity(live)
+    const kept = this.prefixFights.find((row) => row.id === id || row.id === this.resolveId(id))
+    if (kept) return { with: kept.affinityWithMs || 0, without: kept.affinityWithoutMs || 0 }
+    return { with: 0, without: 0 }
+  }
+
+  private fightAffinityOf(fightId: number | "session" | null, parts: number[] = []): { with: number; without: number } {
     if (fightId === "session") {
-      return this.fights.reduce((sum, fight) => {
+      const sum = { with: this.droppedAffinity.with, without: this.droppedAffinity.without }
+      for (const fight of this.prefixFights) {
+        sum.with += fight.affinityWithMs || 0
+        sum.without += fight.affinityWithoutMs || 0
+      }
+      for (const fight of this.fights) {
         const row = this.tallyAffinity(fight)
+        sum.with += row.with
+        sum.without += row.without
+      }
+      return sum
+    }
+    if (parts.length > 1) {
+      return parts.reduce((sum, id) => {
+        const row = this.affinityOfId(id)
         return { with: sum.with + row.with, without: sum.without + row.without }
       }, { with: 0, without: 0 })
     }
@@ -2780,7 +2819,9 @@ export class Session {
       healing: this.playerHealing(tally),
       incoming: this.incomingDamage(tally),
       kills: tally.kills,
-      arrows: tally.bow ? tally.bow.hits + tally.bow.misses : 0
+      arrows: tally.bow ? tally.bow.hits + tally.bow.misses : 0,
+      affinityWithMs: tally.affinityWithMs,
+      affinityWithoutMs: tally.affinityWithoutMs
     }
   }
 

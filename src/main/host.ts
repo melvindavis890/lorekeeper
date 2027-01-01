@@ -340,6 +340,8 @@ export class Host {
   private network = true
   private historyGen = 0
   private tailLoaded = false
+  /** Session proc totals start once per bound log, after the launch tail read. */
+  private liveProcArmed = false
   private historyLoading = false
   private historyProgress = 0
   private historyWait: (() => void)[] = []
@@ -1385,6 +1387,7 @@ export class Host {
     this.itemNote = null
     this.historyGen++
     this.tailLoaded = false
+    this.liveProcArmed = false
     this.historyLoading = false
     this.historyProgress = 0
     this.historyRetry = null
@@ -1829,7 +1832,12 @@ export class Host {
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
       if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) {
         this.progressionBook.sealLeading()
+      }
+      // Arm Session once, when the launch tail is in. Later live reads must not clear it.
+      // Older history is absorbed into the whole-log tables and never enters this window.
+      if (done && first && !this.liveProcArmed) {
         this.session.beginLiveProcWindow()
+        this.liveProcArmed = true
       }
       this.spawns.reconcileCrawl(this.session.zone)
       // History can still hold a same-second twin. Migrating now would save the tail key alone.
@@ -1964,7 +1972,6 @@ export class Host {
       if (this.historyFarm === farm) this.historyFarm = null
       if (gen === this.historyGen) {
         this.historyLoading = false
-        this.session.beginLiveProcWindow()
         this.finishHistory()
         this.publish()
       }
@@ -2527,7 +2534,8 @@ export class Host {
     const rev = this.session.revision
     const hit = this.procWindowCache
     if (hit && hit.rev === rev && hit.fight === fightId) return hit.value
-    const value = this.session.procWindow(fightId)
+    const listed = typeof fightId === "number" ? this.fightRows().rows.find((fight) => fight.id === fightId) : null
+    const value = this.session.procWindow(fightId, listed?.parts ?? [])
     this.procWindowCache = { rev, fight: fightId, value }
     return value
   }

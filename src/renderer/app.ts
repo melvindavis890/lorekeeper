@@ -1252,6 +1252,10 @@ function procs(s: Snapshot): HTMLElement {
   wrap.append(procScopeBar(s))
   const viewingZone = procScope === "zone"
   const viewingRun = procScope === "session"
+  if (s.procWindow?.ready === false && (viewingZone || viewingRun)) {
+    wrap.append(el("p", "faint", "Loading this view."))
+    return wrap
+  }
   const viewingSession = !viewingZone && !viewingRun && s.selected === "session"
   const windowRows = s.procWindow
   const combatMs = procCombatMs(s, viewingZone, viewingRun)
@@ -1313,7 +1317,7 @@ function affinityText(fires: number, ppm: number, ms: number): string {
   return `${fires} · ${ppm.toFixed(1)} / min · ${formatAffinityTime(ms)}${sample}`
 }
 
-/** Live ticks replace the proc window in place and leave the rest of the page alone. */
+/** Live ticks replace only the proc rows that changed, and keep each row's controls. */
 function patchProcWindow(s: Snapshot) {
   const current = document.getElementById("proc-window")
   if (!current) return
@@ -1325,20 +1329,34 @@ function patchProcWindow(s: Snapshot) {
   }
   const before = [...current.querySelectorAll<HTMLElement>("[data-proc]")]
   const after = [...next.querySelectorAll<HTMLElement>("[data-proc]")]
-  if (before.length && before.length === after.length && before.every((node, index) => node.dataset.proc === after[index].dataset.proc)) {
-    for (let index = 0; index < before.length; index++) {
-      const row = before[index]
-      const fresh = after[index]
-      const wasOpen = row.hasAttribute("open")
-      row.innerHTML = fresh.innerHTML
-      if (wasOpen) row.setAttribute("open", "")
-    }
-    const affinity = current.querySelector("#proc-affinity")
-    const nextAffinity = next.querySelector("#proc-affinity")
-    if (affinity && nextAffinity) affinity.innerHTML = nextAffinity.innerHTML
-    if (current.innerHTML === next.innerHTML) return
+  if (!(before.length && before.length === after.length && before.every((node, index) => node.dataset.proc === after[index].dataset.proc))) {
+    current.replaceWith(next)
+    return
   }
-  current.replaceWith(next)
+  for (let index = 0; index < before.length; index++) {
+    const row = before[index]
+    const fresh = after[index]
+    if (row.innerHTML !== fresh.innerHTML || row.hasAttribute("open") !== fresh.hasAttribute("open")) row.replaceWith(fresh)
+  }
+  const totals = [...current.querySelectorAll(".proc-owner-totals")]
+  const nextTotals = [...next.querySelectorAll(".proc-owner-totals")]
+  if (totals.length === nextTotals.length) totals.forEach((node, index) => {
+    if (node.textContent !== nextTotals[index].textContent) node.textContent = nextTotals[index].textContent
+  })
+  const bar = current.querySelector(".proc-scope")
+  const nextBar = next.querySelector(".proc-scope")
+  if (bar && nextBar && bar.outerHTML !== nextBar.outerHTML) bar.replaceWith(nextBar)
+  const affinity = current.querySelector("#proc-affinity")
+  const nextAffinity = next.querySelector("#proc-affinity")
+  if (affinity && nextAffinity && affinity.innerHTML !== nextAffinity.innerHTML) affinity.replaceWith(nextAffinity)
+  const hints = [...current.querySelectorAll(":scope > p.faint")]
+  const nextHints = [...next.querySelectorAll(":scope > p.faint")]
+  if (hints.length === nextHints.length) hints.forEach((node, index) => {
+    if (node.textContent !== nextHints[index].textContent) node.textContent = nextHints[index].textContent
+  })
+  const value = current.querySelector(".proc-value")?.closest("section")
+  const nextValue = next.querySelector(".proc-value")?.closest("section")
+  if (value && nextValue && value.outerHTML !== nextValue.outerHTML) value.replaceWith(nextValue)
 }
 
 function procScopeBar(s?: Snapshot): HTMLElement {

@@ -17,6 +17,7 @@ let open: Host | null = null
 let opened = 0
 let need: DetailNeed = null
 let procNeed: ProcNeed = null
+const commands: unknown[] = []
 let feed = new SnapshotFeed()
 
 type Inner = {
@@ -40,6 +41,9 @@ const show = (tab: string) => window.__showTab?.(tab)
 
 async function start(lines: string[]): Promise<Host> {
   open?.close()
+  feed = new SnapshotFeed()
+  need = null
+  procNeed = null
   const home = path.join(dir, String(++opened))
   const logs = path.join(home, "Logs")
   mkdirSync(logs, { recursive: true })
@@ -66,7 +70,10 @@ beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
   HTMLMediaElement.prototype.play = async () => undefined
   window.lorekeeper = {
-    command: async () => ({ ok: true }),
+    command: async (message) => {
+      commands.push(message)
+      return { ok: true }
+    },
     onSnapshot: (cb) => {
       deliver = cb as (payload: unknown) => void
     },
@@ -189,12 +196,49 @@ describe("live ticks keep the open tab current", () => {
     inner(host).ingestLine(`${at(3)} You assume a Defensive stance.`, true)
     send(host)
     expect(document.getElementById("app")?.textContent).toContain("Defensive")
-    const row = document.querySelector("[data-proc]")
-    inner(host).ingestLine(`${at(4)} You hit a rat for 21 points of magic damage by Ember Lash.`, true)
+    inner(host).ingestLine(`${at(3)} You hit a rat for 8 points of magic damage by Made Up Spark.`, true)
     send(host)
-    expect(document.getElementById("main")?.textContent).toContain("× 2")
-    expect(document.getElementById("main")?.textContent).toContain("Ember Lash")
-    expect(row).toBeTruthy()
+    const kept = document.querySelector("[data-proc='you:Ember Lash']")
+    const spark = document.querySelector("[data-proc='you:Made Up Spark']")
+    expect(kept).toBeTruthy()
+    expect(spark).toBeTruthy()
+    inner(host).ingestLine(`${at(4)} You hit a rat for 9 points of magic damage by Made Up Spark.`, true)
+    send(host)
+    expect(document.querySelector("[data-proc='you:Made Up Spark']")?.textContent).toContain("× 2")
+    expect(document.querySelector("[data-proc='you:Ember Lash']")).toBe(kept)
+    const details = document.querySelector<HTMLDetailsElement>("[data-proc='you:Made Up Spark']")
+    expect(details).toBeTruthy()
+    details!.open = true
+    details!.dispatchEvent(new Event("toggle"))
+    const edit = details!.querySelector("details")
+    if (edit) edit.open = true
+    inner(host).ingestLine(`${at(5)} You slash a rat for 12 points of damage.`, true)
+    send(host)
+    const opened = document.querySelector<HTMLDetailsElement>("[data-proc='you:Made Up Spark']")
+    expect(opened).toBeTruthy()
+    opened!.open = true
+    opened!.dispatchEvent(new Event("toggle"))
+    const editAgain = opened!.querySelector("details")
+    if (editAgain) editAgain.open = true
+    const save = [...document.querySelectorAll("button")].find((node) => node.textContent === "Save this proc")
+    expect(save).toBeTruthy()
+    commands.length = 0
+    save!.click()
+    expect(commands.some((message) => (message as { type?: string }).type === "set-proc")).toBe(true)
+  })
+
+  it("disables Reset on Current fight when the whole log is selected", async () => {
+    const host = await start([
+      `${at(0)} You have entered East Commonlands.`,
+      `${at(1)} You slash a rat for 40 points of damage.`,
+      `${at(2)} You hit a rat for 20 points of magic damage by Ember Lash.`
+    ])
+    await host.command({ type: "select-fight", id: "session" })
+    send(host, true)
+    show("procs")
+    const reset = document.getElementById("proc-reset") as HTMLButtonElement
+    expect(reset.disabled).toBe(true)
+    expect(reset.getAttribute("aria-label")).toBe("Reset fight needs a selected fight")
   })
 
   it("sends a combat log only while Breakdown shows it", async () => {
