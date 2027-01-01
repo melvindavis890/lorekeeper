@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.2.4 - 2027-01-01
 
-- **Proc window views**: Combat > Procs can show the current fight, this zone, or the session. Reset clears only the view you are looking at. Session starts empty after launch and then counts live play. Each proc is tagged when the log or wiki data can tell a weapon, Spellblade, exaltation, or buff proc, and the rates split with and without Weapon Affinity.
+- **Proc window views**: Combat > Procs now has Current fight, Zone, and Session views. Zone counts since your last zone-in, including instances. Session counts since the app was opened. A single Reset button clears only the view you are looking at.
+- **Proc tags and Weapon Affinity**: Each proc is tagged as a weapon, Spellblade, item/exaltation, or buff-granted proc, or as unclassified when the log cannot tell. With and without Weapon Affinity rates sit side by side. Rates use combat time only.
+- **Buff procs**: Vampiric Embrace and Call of Sky are tracked as buff procs.
+- **Session from launch**: Session counts only from app launch. The log history read at startup is not included.
+- **Reset on the whole log**: Reset in Current fight is disabled when the whole log is selected instead of a single fight.
 
 ## 1.2.3 - 2026-12-31
 
