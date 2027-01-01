@@ -506,6 +506,15 @@ export class Session {
 
   private session = new Tally()
   private zoneTally = new Tally()
+  /** Proc-window Zone totals. Reset Zone clears these and leaves Breakdown's zone tally alone. */
+  private zoneWindow = new Tally()
+  /** Proc-window Session totals. Reset Session clears these and leaves the whole-log session alone. */
+  private sessionWindow = new Tally()
+  private zoneWindowMs = 0
+  private sessionWindowMs = 0
+  private zoneWindowFrom = 0
+  private sessionWindowFrom = 0
+  private fightWindowReset: { id: number; t: number; procs: Map<string, ProcRow> } | null = null
   private fights: Tally[] = []
   private fight: Tally | null = null
   private fightId = 0
@@ -930,6 +939,7 @@ export class Session {
       this.dropCharms()
       this.zone = ev.zone
       this.zoneTally = new Tally()
+      this.clearZoneWindow()
       this.noteZone(ev.t, ev.zone)
       return
     }
@@ -1696,6 +1706,7 @@ export class Session {
   }
 
   private closeFight() {
+    if (this.fight) this.noteWindowFightClosed(this.fight)
     if (this.compact && this.fight) {
       this.keepSummary(this.summarize(this.fight, this.prefixFights.length + 1), this.fight.bow)
       const idx = this.fights.lastIndexOf(this.fight)
@@ -1703,6 +1714,17 @@ export class Session {
     }
     this.fight = null
     if (!this.compact) this.pruneFights()
+  }
+
+  private noteWindowFightClosed(fight: Tally) {
+    const end = fight.end || fight.start
+    const zoneStart = Math.max(fight.start, this.zoneWindowFrom || fight.start)
+    const sessionStart = Math.max(fight.start, this.sessionWindowFrom || fight.start)
+    this.zoneWindowMs += Math.max(0, end - zoneStart)
+    this.sessionWindowMs += Math.max(0, end - sessionStart)
+    this.zoneWindowFrom = 0
+    this.sessionWindowFrom = 0
+    if (this.fightWindowReset?.id === fight.id) this.fightWindowReset = null
   }
 
   /** Keep a bounded set of full fights. Older ones stay as summaries. */
@@ -1751,6 +1773,8 @@ export class Session {
       this.fight.opener = target ? keyOf(target) : ""
       this.fight.seq = this.nextFightSeq(t, this.fight.opener)
       this.fights.push(this.fight)
+      this.zoneWindowFrom = t
+      this.sessionWindowFrom = t
     }
     return this.fight
   }
@@ -2237,7 +2261,91 @@ export class Session {
   ) {
     this.addProc(this.session, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
     this.addProc(this.zoneTally, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    this.addProc(this.zoneWindow, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+    this.addProc(this.sessionWindow, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
     if (fight) this.addProc(fight, name, sourceType, trigger, note, damage, healing, rank, inferred, fire)
+  }
+
+  /** Proc-window rows for Zone and Session, plus a fight delta after Reset fight. */
+  procWindow(fightId: number | "session" | null): {
+    zone: ProcRow[]
+    session: ProcRow[]
+    fight: ProcRow[] | null
+    zoneCombatMs: number
+    sessionCombatMs: number
+  } {
+    const zoneCombatMs = this.windowCombatMs("zone")
+    const sessionCombatMs = this.windowCombatMs("session")
+    return {
+      zone: this.windowRows(this.zoneWindow, zoneCombatMs),
+      session: this.windowRows(this.sessionWindow, sessionCombatMs),
+      fight: this.fightWindowRows(fightId),
+      zoneCombatMs,
+      sessionCombatMs
+    }
+  }
+
+  resetProcWindow(view: "fight" | "zone" | "session", fightId: number | null) {
+    this.bumpRevision()
+    if (view === "zone") {
+      this.clearZoneWindow()
+      if (this.fight) this.zoneWindowFrom = this.lastEventT || this.fight.end || this.fight.start
+      return
+    }
+    if (view === "session") {
+      this.sessionWindow = new Tally()
+      this.sessionWindowMs = 0
+      this.sessionWindowFrom = this.fight ? (this.lastEventT || this.fight.end || this.fight.start) : 0
+      return
+    }
+    const fight = fightId != null ? this.fights.find((row) => row.id === fightId) ?? this.fight : this.fight
+    if (!fight) {
+      this.fightWindowReset = null
+      return
+    }
+    const procs = new Map<string, ProcRow>()
+    for (const [key, row] of fight.procs) procs.set(key, copyProc(row))
+    this.fightWindowReset = { id: fight.id, t: this.lastEventT || fight.end || fight.start, procs }
+  }
+
+  private clearZoneWindow() {
+    this.zoneWindow = new Tally()
+    this.zoneWindowMs = 0
+    this.zoneWindowFrom = 0
+  }
+
+  private windowCombatMs(kind: "zone" | "session"): number {
+    const closed = kind === "zone" ? this.zoneWindowMs : this.sessionWindowMs
+    if (!this.fight) return closed
+    const from = kind === "zone" ? this.zoneWindowFrom : this.sessionWindowFrom
+    const start = Math.max(this.fight.start, from || this.fight.start)
+    return closed + Math.max(0, (this.fight.end || start) - start)
+  }
+
+  private windowRows(tally: Tally, combatMs: number): ProcRow[] {
+    const minutes = combatMs / 60000
+    return [...tally.procs.values()].map((row) => ({
+      ...copyProc(row),
+      ppm: minutes > 0 ? row.fires / minutes : 0
+    })).sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
+  }
+
+  private fightWindowRows(fightId: number | "session" | null): ProcRow[] | null {
+    const reset = this.fightWindowReset
+    if (!reset || fightId == null || fightId === "session" || fightId !== reset.id) return null
+    const fight = this.fights.find((row) => row.id === reset.id)
+    if (!fight) return null
+    const start = Math.max(fight.start, reset.t)
+    const duration = Math.max(0, (fight.end || start) - start)
+    const minutes = duration / 60000
+    const rows: ProcRow[] = []
+    for (const [key, row] of fight.procs) {
+      const delta = deltaProc(row, reset.procs.get(key), reset.t)
+      if (!delta) continue
+      delta.ppm = minutes > 0 ? delta.fires / minutes : 0
+      rows.push(delta)
+    }
+    return rows.sort((a, b) => b.damage + b.healing - (a.damage + a.healing) || b.count - a.count || a.name.localeCompare(b.name))
   }
 
   private mergeProc(row: ProcRow) {
@@ -2888,4 +2996,24 @@ function procKey(ownerKind: "you" | "pet", owner: string, name: string): string 
 
 function copyProc(row: ProcRow): ProcRow {
   return { ...row, ranks: [...row.ranks], recent: row.recent.map((hit) => ({ ...hit })) }
+}
+
+/** Fight-window rows after Reset fight: only what landed after the reset. */
+function deltaProc(now: ProcRow, base: ProcRow | undefined, resetT: number): ProcRow | null {
+  const row = copyProc(now)
+  if (base) {
+    row.count = Math.max(0, now.count - base.count)
+    row.hits = Math.max(0, now.hits - base.hits)
+    row.fires = Math.max(0, now.fires - base.fires)
+    row.resists = Math.max(0, now.resists - base.resists)
+    row.bossFires = Math.max(0, now.bossFires - base.bossFires)
+    row.bossResists = Math.max(0, now.bossResists - base.bossResists)
+    row.bossDamage = Math.max(0, now.bossDamage - base.bossDamage)
+    row.crits = Math.max(0, now.crits - base.crits)
+    row.damage = Math.max(0, now.damage - base.damage)
+    row.healing = Math.max(0, now.healing - base.healing)
+  }
+  row.recent = now.recent.filter((hit) => hit.t > resetT).map((hit) => ({ ...hit }))
+  if (!row.count && !row.fires && !row.damage && !row.healing) return null
+  return row
 }

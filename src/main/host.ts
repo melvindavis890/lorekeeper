@@ -647,6 +647,7 @@ export class Host {
       fights: listed.slice(-40).reverse(),
       fightCount: listed.length,
       logProcs: active.procs.map((proc) => ({ ...proc, ppm: activeMs > 0 ? proc.fires / (activeMs / 60000) : 0 })),
+      procWindow: this.session.procWindow(selected),
       buffs,
       loot: this.lootRows(),
       playSession: { id: this.session.playSessionId, start: this.session.playSessionStart },
@@ -752,6 +753,12 @@ export class Host {
         this.pin = cmd.id === "live" ? null : cmd.id
         persist = false
         break
+      case "reset-proc-window": {
+        const view = cmd.view === "zone" || cmd.view === "session" ? cmd.view : "fight"
+        this.session.resetProcWindow(view, this.procWindowFightId())
+        persist = false
+        break
+      }
       case "select-log":
         this.settings.logPath = cmd.path
         this.settings.followNewest = false
@@ -2489,6 +2496,19 @@ export class Host {
   private joinedDetail(ids: number[], label: string, lean: boolean): Detail {
     const key = `${lean ? "lean" : "full"}:${label}:${ids.join(",")}`
     return this.rememberDetail(key, () => this.session.detailOf(ids, label, lean))
+  }
+
+  /** The fight the proc window is looking at, matching snapshot selection. */
+  private procWindowFightId(): number | null {
+    const { rows } = this.fightRows()
+    const listed = rows.filter(listedFight)
+    const openId = this.session.openFightId()
+    const open = openId == null ? null : listed.find((fight) => fight.parts.includes(openId))?.id ?? null
+    if (typeof this.pin === "number") this.pin = this.session.resolveId(this.pin)
+    if (this.pin === "session") return null
+    if (typeof this.pin === "number" && listed.some((fight) => fight.id === this.pin)) return this.pin
+    if (this.fileIsLive && open != null) return open
+    return listed.length ? listed[listed.length - 1].id : null
   }
 
   private cachedDetail(id: number | "session" | "zone") {

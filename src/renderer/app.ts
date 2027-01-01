@@ -90,6 +90,9 @@ let actorFilter: "all" | "players" = "all"
 let fightPicks: Set<number> | null = null
 let fightPicksLog = ""
 let breakdownScope: "fight" | "zone" = "fight"
+const PROC_SCOPE_KEY = "lorekeeper-proc-scope"
+type ProcScope = "fight" | "zone" | "session"
+let procScope: ProcScope = readProcScope()
 let lineFilter: LineFilter = "all"
 let invQuery = ""
 let invFilter: "all" | "worn" | "bag" | "bank" | "other" = "all"
@@ -321,6 +324,13 @@ window.__setBreakdown = (scope: string) => {
   }
 }
 
+window.__setProcScope = (scope: string) => {
+  if (scope === "fight" || scope === "zone" || scope === "session") {
+    setProcScope(scope)
+    render()
+  }
+}
+
 window.__queueAlertImport = (text: string) => {
   setAlertImportText(text)
   if (tab === "tells" && snap) {
@@ -446,7 +456,7 @@ function render(fromSnapshot = false) {
     const live = noteLiveRedraw(pointerCatch)
     pointerCatch = live.state
     if (!live.paint) return
-    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) === lastPaintKey) {
+    if (!paintFull && snap && paintedTab === tab && snapshotPaintKey(snap, tab, { breakdownScope, lineFilter, procScope }) === lastPaintKey) {
       if (tab === "spawns") tickCrawlElapsed()
       return
     }
@@ -467,7 +477,7 @@ function render(fromSnapshot = false) {
   rendering = false
   restoreScroll(root, kept)
   paintedTab = tab
-  lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter }) : ""
+  lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter, procScope }) : ""
   if (tab === "spawns") tickCrawlElapsed()
   paintFull = false
   lastView.set(sectionOf(tab).id, tab)
@@ -898,6 +908,25 @@ function revealCurrentSub() {
   bar.scrollLeft = revealTop(bar.scrollLeft, { top: left, bottom: right }, { top: at.left, bottom: at.right })
 }
 
+function readProcScope(): ProcScope {
+  try {
+    const saved = localStorage.getItem(PROC_SCOPE_KEY)
+    if (saved === "zone" || saved === "session" || saved === "fight") return saved
+  } catch {
+    // The preview still opens on the current fight.
+  }
+  return "fight"
+}
+
+function setProcScope(scope: ProcScope) {
+  procScope = scope
+  try {
+    localStorage.setItem(PROC_SCOPE_KEY, scope)
+  } catch {
+    // Remembering the toggle is optional.
+  }
+}
+
 function readSidebarCollapsed(): boolean {
   try {
     return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
@@ -1191,25 +1220,65 @@ function askAlert(line: string) {
 function procs(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
-  const viewingSession = s.selected === "session"
-  const all = viewingSession ? s.logProcs : s.meter.procs
+  wrap.append(procScopeBar())
+  const viewingZone = procScope === "zone"
+  const viewingRun = procScope === "session"
+  const viewingSession = !viewingZone && !viewingRun && s.selected === "session"
+  const windowRows = s.procWindow
+  const all = viewingZone ? (windowRows?.zone ?? []) : viewingRun ? (windowRows?.session ?? []) : (windowRows?.fight ?? (viewingSession ? s.logProcs : s.meter.procs))
   const groups = groupProcsByOwner(all)
   const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
-  wrap.append(el("p", "faint", viewingSession
-    ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
-    : `This view follows the selected fight. The whole log has ${s.logProcs.length} ${s.logProcs.length === 1 ? "proc" : "procs"}. Pick the whole log under Combat > Meter for steadier rates.`))
+  if (viewingZone) {
+    wrap.append(el("p", "faint", "Since the last zone-in. Rates use combat time in this zone only, so time between fights does not lower them."))
+  } else if (viewingRun) {
+    wrap.append(el("p", "faint", "Since app start or last reset. Rates use combat time only, so time between fights does not lower them."))
+  } else {
+    wrap.append(el("p", "faint", viewingSession
+      ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
+      : `This view follows the selected fight. The whole log has ${s.logProcs.length} ${s.logProcs.length === 1 ? "proc" : "procs"}. Pick the whole log under Combat > Meter for steadier rates.`))
+  }
   if (!groups.length) {
-    wrap.append(el("p", "", viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
+    wrap.append(el("p", "", viewingZone
+      ? "No procs in this zone yet."
+      : viewingRun
+        ? "No procs since app start or the last reset."
+        : viewingSession ? "No proc, invocation, or exaltation line in this log yet." : "No procs in this fight. The whole log may still have some."))
     return wrap
   }
-  const scope = viewingSession ? "Whole log, combat time only." : "Selected fight."
+  const scope = viewingZone ? "This zone, combat time only." : viewingRun ? "Session, combat time only." : viewingSession ? "Whole log, combat time only." : "Selected fight."
   const value = procValueCard(all, scope)
   if (value) wrap.append(value)
   if (s.gearProcs.length) wrap.append(gearProcCard(s.gearProcs, all, send))
-  const spells = spellResistCard(s.meter.spells, all, viewingSession)
+  const spells = spellResistCard(s.meter.spells, all, viewingSession || viewingZone || viewingRun)
   if (spells) wrap.append(spells)
   for (const group of groups) wrap.append(procGroupCard(group, s))
   return wrap
+}
+
+function procScopeBar(): HTMLElement {
+  const bar = el("div", "spread proc-scope")
+  const views = el("div", "row filters")
+  views.append(procScopeButton("Current fight", "fight"))
+  views.append(procScopeButton("Zone", "zone"))
+  views.append(procScopeButton("Session", "session"))
+  const reset = button("Reset", () => {
+    send({ type: "reset-proc-window", view: procScope })
+  }, "ghost")
+  reset.id = "proc-reset"
+  const hint = procScope === "zone" ? "Reset Zone totals" : procScope === "session" ? "Reset Session totals" : "Reset fight totals"
+  reset.title = hint
+  reset.setAttribute("aria-label", hint)
+  bar.append(views, reset)
+  return bar
+}
+
+function procScopeButton(label: string, scope: ProcScope): HTMLButtonElement {
+  const node = button(label, () => {
+    setProcScope(scope)
+    render()
+  }, "ghost")
+  node.setAttribute("aria-pressed", procScope === scope ? "true" : "false")
+  return node
 }
 
 const PROC_ROWS_PER_OWNER = 40
@@ -2983,6 +3052,7 @@ declare global {
     __showTab?: (tab: string) => void
     __sidebar?: (mode: string) => void
     __setBreakdown?: (scope: string) => void
+    __setProcScope?: (scope: string) => void
     __showEpicPane?: (pane: string) => void
     __openSwitcher?: (open?: boolean) => void
     __hoverItem?: (name: string) => Promise<boolean>

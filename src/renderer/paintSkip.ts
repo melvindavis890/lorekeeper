@@ -3,6 +3,7 @@ import type { Snapshot } from "../shared/view"
 export interface PaintView {
   breakdownScope?: "fight" | "zone"
   lineFilter?: string
+  procScope?: "fight" | "zone" | "session"
 }
 
 function tellStamp(view: Snapshot["tells"] | undefined): string {
@@ -86,10 +87,14 @@ function detailKey(detail: Snapshot["meter"]): string {
   ].join("\u0001")
 }
 
-/** Only the rows the Procs tab draws: the whole log, or the selected fight. */
-function procKey(snap: Snapshot): string {
+/** Only the rows the Procs tab draws: the current fight, this zone, or the session. */
+function procKey(snap: Snapshot, scope: PaintView["procScope"] = "fight"): string {
+  const view = scope ?? "fight"
+  if (view === "zone") return JSON.stringify(["zone", snap.procWindow?.zone, snap.procWindow?.zoneCombatMs, snap.meter.spells])
+  if (view === "session") return JSON.stringify(["session", snap.procWindow?.session, snap.procWindow?.sessionCombatMs, snap.meter.spells])
   const whole = snap.selected === "session"
-  return JSON.stringify([whole, snap.logProcs.length, whole ? snap.logProcs : snap.meter.procs, snap.meter.spells])
+  const fightRows = snap.procWindow?.fight ?? (whole ? snap.logProcs : snap.meter.procs)
+  return JSON.stringify(["fight", whole, fightRows, snap.meter.spells])
 }
 
 function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
@@ -99,7 +104,7 @@ function tabKey(snap: Snapshot, tab: string, view: PaintView): string {
     case "breakdown":
       return [meterKey(snap), view.breakdownScope ?? "fight", view.lineFilter ?? "all", detailKey(view.breakdownScope === "zone" ? snap.zoneDetail : snap.meter)].join("\u0001")
     case "procs":
-      return procKey(snap)
+      return procKey(snap, view.procScope)
     case "leveling":
       return [String(snap.levelUsed), String(snap.leveling.current.length), snap.leveling.rankNote, snap.charts.earned, snap.charts.spent, String(snap.charts.aa.length), String(snap.charts.levels.length)].join("\u0001")
     case "epics":

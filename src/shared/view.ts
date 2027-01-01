@@ -167,6 +167,14 @@ export interface Snapshot {
   fights: FightRow[]
   fightCount: number
   logProcs: ProcRow[]
+  /** Proc-window Zone and Session totals. Fight is set only after Reset fight. */
+  procWindow: {
+    zone: ProcRow[]
+    session: ProcRow[]
+    fight: ProcRow[] | null
+    zoneCombatMs: number
+    sessionCombatMs: number
+  }
   buffs: BuffView[]
   loot: LootRow[]
   /** Play session open in the loaded log. Loot rows carry the session they dropped in. */
@@ -384,6 +392,7 @@ export type Command =
   | { type: "set-hide-pet-tells"; on: boolean }
   | { type: "hide-tell-sender"; name: string }
   | { type: "unhide-tell-sender"; name: string }
+  | { type: "reset-proc-window"; view: "fight" | "zone" | "session" }
 
 export interface ProcRuleInput {
   name: string
