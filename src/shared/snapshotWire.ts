@@ -57,6 +57,9 @@ export type SnapshotLive = Omit<Snapshot, CatalogKey>
 /** The combat log Breakdown is showing. Null on every other tab. */
 export type DetailNeed = "fight" | "zone" | null
 
+/** The proc-window scope Procs is showing. Null on every other tab. */
+export type ProcNeed = "fight" | "zone" | "session" | null
+
 /** New rows for a list the window already holds: forget `drop` from the front, then add `add`. */
 export interface TailPatch<T> {
   /** Rows the window should hold before this patch. Any other count means it missed something. */
@@ -112,6 +115,7 @@ export interface WireSendOpts {
   includeTells: boolean
   includeLoot: boolean
   detail: DetailNeed
+  proc?: ProcNeed
   tellsRev: string
   lootRev: string
 }
@@ -140,6 +144,31 @@ export function leanDetail(detail: Detail): Detail {
 
 export function readDetailNeed(value: unknown): DetailNeed {
   return value === "fight" || value === "zone" ? value : null
+}
+
+export function readProcNeed(value: unknown): ProcNeed {
+  return value === "fight" || value === "zone" || value === "session" ? value : null
+}
+
+const EMPTY_AFFINITY = { with: 0, without: 0 }
+
+/** Keep only the proc-window scope the Procs tab is showing. Other tabs get an empty stub. */
+export function leanProcWindow(window: Snapshot["procWindow"], need: ProcNeed): Snapshot["procWindow"] {
+  const empty: Snapshot["procWindow"] = {
+    zone: [],
+    session: [],
+    fight: null,
+    zoneCombatMs: 0,
+    sessionCombatMs: 0,
+    fightCombatMs: 0,
+    zoneAffinity: EMPTY_AFFINITY,
+    sessionAffinity: EMPTY_AFFINITY,
+    fightAffinity: EMPTY_AFFINITY
+  }
+  if (!need || !window) return empty
+  if (need === "zone") return { ...empty, zone: window.zone, zoneCombatMs: window.zoneCombatMs, zoneAffinity: window.zoneAffinity }
+  if (need === "session") return { ...empty, session: window.session, sessionCombatMs: window.sessionCombatMs, sessionAffinity: window.sessionAffinity }
+  return { ...empty, fight: window.fight, fightCombatMs: window.fightCombatMs, fightAffinity: window.fightAffinity }
 }
 
 /** Names one combat log by its first line. Labels repeat: two fights with the same mob look alike. */
@@ -189,6 +218,7 @@ export function pickLive(snap: Snapshot, opts?: Partial<WireSendOpts>): Snapshot
     if (opts.detail !== "zone") live.zoneDetail = leanDetail(snap.zoneDetail)
     if (opts.detail !== "fight") live.meter = leanDetail(snap.meter)
   }
+  if (opts?.proc !== undefined) live.procWindow = leanProcWindow(snap.procWindow, opts.proc)
   return live
 }
 
@@ -204,6 +234,7 @@ export function encodeSnapshotWire(snap: Snapshot, catalogRev: string, includeCa
     includeTells: opts?.includeTells !== false,
     includeLoot: opts?.includeLoot !== false,
     detail: opts?.detail ?? null,
+    proc: opts?.proc,
     tellsRev: opts?.tellsRev ?? "",
     lootRev: opts?.lootRev ?? ""
   }
@@ -310,17 +341,18 @@ export class SnapshotFeed {
   }
 
   /** `force` follows a command or a window coming back. Every section is compared, whatever the stamp says. */
-  next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false): Snapshot | SnapshotWire {
+  next(snap: Snapshot, source: FeedSource, detail: DetailNeed, force = false, proc: ProcNeed = null): Snapshot | SnapshotWire {
     const commanded = source.takeFullMain() || force
     const first = !this.sections.size
     const catalog = commanded || first || source.catalogStamp !== this.stamp ? this.changed(snap) : undefined
     const payload = first
-      ? { ...snap, zoneDetail: detail === "zone" ? snap.zoneDetail : leanDetail(snap.zoneDetail), meter: detail === "fight" ? snap.meter : leanDetail(snap.meter) }
+      ? { ...snap, zoneDetail: detail === "zone" ? snap.zoneDetail : leanDetail(snap.zoneDetail), meter: detail === "fight" ? snap.meter : leanDetail(snap.meter), procWindow: leanProcWindow(snap.procWindow, proc) }
       : encodeSnapshotWire(snap, source.catalogStamp, false, {
         catalog,
         includeTells: commanded || source.tellsRevision !== this.tells,
         includeLoot: commanded || source.lootRevision !== this.loot,
         detail,
+        proc,
         tellsRev: source.tellsRevision,
         lootRev: source.lootRevision
       })
@@ -329,7 +361,7 @@ export class SnapshotFeed {
       this.patchLog(payload)
       payload.live = this.changedLive(payload.live, commanded)
     } else {
-      this.rememberLive(pickLive(snap))
+      this.rememberLive(pickLive(payload as Snapshot))
     }
     this.holdLog("zone", snap.zoneDetail, detail)
     this.holdLog("fight", snap.meter, detail)

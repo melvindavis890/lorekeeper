@@ -48,6 +48,7 @@ async function withHost(text: string, use: (host: Host, log: string) => Promise<
   try {
     await host.start()
     await host.whenIdle()
+    await host.whenHistoryIdle()
     await use(host, log)
   } finally {
     host.close()
@@ -72,6 +73,8 @@ describe("proc window accumulation", () => {
     expect(window.sessionCombatMs).toBeGreaterThan(0)
     expect(window.sessionCombatMs).toBeLessThan(20000)
     expect(row?.ppm).toBeCloseTo(2 / (window.sessionCombatMs / 60000), 5)
+    expect(window.sessionAffinity.with + window.sessionAffinity.without).toBe(window.sessionCombatMs)
+    expect(window.zoneAffinity.with + window.zoneAffinity.without).toBe(window.zoneCombatMs)
   })
 
   it("resets zone totals on a normal zone-in and on an instance zone-in", () => {
@@ -130,17 +133,25 @@ describe("proc window reset isolation", () => {
       at(21, "You hit a dune stalker for 30 points of magic damage by Ember Lash.")
     ].join("\n") + "\n"
     await withHost(text, async (host) => {
+      expect(host.snapshot().procWindow.session).toEqual([])
+      expect(host.snapshot().procWindow.zone.find((row) => row.name === "Ember Lash")?.fires).toBe(2)
+      const ingest = host as unknown as { ingestLine: (line: string, alert: boolean) => void }
+      ingest.ingestLine(at(22, "You slash a dune stalker for 20 points of damage."), true)
+      ingest.ingestLine(at(23, "You hit a dune stalker for 30 points of magic damage by Ember Lash."), true)
       const before = host.snapshot()
       const fightDamage = before.meter.damage
+      expect(before.procWindow.session.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
       await host.command({ type: "reset-proc-window", view: "session" })
       const afterSession = host.snapshot()
       expect(afterSession.procWindow.session).toEqual([])
-      expect(afterSession.procWindow.zone.find((row) => row.name === "Ember Lash")?.fires).toBe(2)
+      expect(afterSession.procWindow.zone.find((row) => row.name === "Ember Lash")?.fires).toBe(3)
       expect(afterSession.meter.damage).toBe(fightDamage)
+      expect(afterSession.procWindow.zoneAffinity.with + afterSession.procWindow.zoneAffinity.without).toBe(afterSession.procWindow.zoneCombatMs)
       await host.command({ type: "reset-proc-window", view: "zone" })
       const afterZone = host.snapshot()
       expect(afterZone.procWindow.zone).toEqual([])
       expect(afterZone.procWindow.session).toEqual([])
+      expect(afterZone.procWindow.sessionAffinity).toEqual({ with: 0, without: 0 })
       await host.command({ type: "reset-proc-window", view: "fight" })
       const afterFight = host.snapshot()
       expect(afterFight.procWindow.fight ?? []).toEqual([])
@@ -200,7 +211,8 @@ describe("proc classification and Weapon Affinity", () => {
     expect(row?.healing).toBe(9)
     expect(row?.meleeFires).toBe(1)
     expect(row?.rangedFires).toBe(1)
-    expect(row?.unknownSwingFires).toBeGreaterThanOrEqual(1)
+    expect(row?.unknownSwingFires).toBe(2)
+    expect((row?.meleeFires || 0) + (row?.rangedFires || 0) + (row?.unknownSwingFires || 0)).toBe(row?.fires)
   })
 
   it("splits Weapon Affinity time and counts a proc on the activate and fade boundary", () => {
@@ -217,9 +229,11 @@ describe("proc classification and Weapon Affinity", () => {
     const row = session.procWindow(null).session.find((proc) => proc.name === "Ember Lash")
     expect(row?.affinityWithoutFires).toBe(2)
     expect(row?.affinityWithFires).toBe(1)
-    const time = session.procWindow(null).sessionAffinity
-    expect(time.with).toBeGreaterThan(0)
-    expect(time.without).toBeGreaterThan(0)
+    const window = session.procWindow(null)
+    expect(window.sessionCombatMs).toBe(5000)
+    expect(window.sessionAffinity).toEqual({ with: 1000, without: 4000 })
+    expect(window.sessionAffinity.with + window.sessionAffinity.without).toBe(window.sessionCombatMs)
+    expect(window.fightAffinity.with + window.fightAffinity.without).toBe(window.fightCombatMs)
   })
 
   it("tracks Call of Sky Strike and stays quiet when those lines are absent", () => {
@@ -279,10 +293,238 @@ describe("proc window live wire", () => {
       const second = feed.next(secondSnap, host, null, false)
       expect(isSnapshotWire(second)).toBe(true)
       if (isSnapshotWire(second)) {
-        expect(second.live.procWindow === undefined || second.live.meter !== undefined || true).toBe(true)
+        expect(second.live.procWindow).toBeUndefined()
+        expect(second.live.meter).toBeUndefined()
         const decoded = decodeSnapshotWire(second, held.hold)
         expect(decoded.snap?.character).toBe("Tamsin")
       }
     })
+  })
+
+  it("opens Breakdown with fight lines after a lean first snapshot and no new log line", async () => {
+    const text = [
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You slash a clay guardian for 21 points of damage.")
+    ].join("\n") + "\n"
+    await withHost(text, async (host) => {
+      const feed = new SnapshotFeed()
+      const first = feed.next(host.snapshot(), host, null, true, null)
+      const held = decodeSnapshotWire(first, {})
+      expect(held.snap?.meter.lines.length).toBe(0)
+      const opened = feed.next(host.snapshot(), host, "fight", false, null)
+      const decoded = decodeSnapshotWire(opened, held.hold)
+      expect(decoded.lost).toBeUndefined()
+      expect(decoded.snap?.meter.lines.length).toBeGreaterThan(0)
+    })
+  })
+
+  it("sends only the open proc scope", async () => {
+    const text = [
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You hit a clay guardian for 40 points of magic damage by Ember Lash.")
+    ].join("\n") + "\n"
+    await withHost(text, async (host) => {
+      const feed = new SnapshotFeed()
+      const first = feed.next(host.snapshot(), host, null, true, "zone")
+      const held = decodeSnapshotWire(first, {})
+      expect(held.snap?.procWindow.zone.length).toBeGreaterThan(0)
+      expect(held.snap?.procWindow.session).toEqual([])
+      const tick = feed.next(host.snapshot(), host, null, false, "zone")
+      const decoded = decodeSnapshotWire(tick, held.hold)
+      expect(decoded.snap?.procWindow.session).toEqual([])
+    })
+  })
+})
+
+describe("proc window review fixes", () => {
+  it("keeps pending swing entries to the current second", () => {
+    const lines = [at(0, "You have entered East Commonlands.")]
+    for (let i = 1; i <= 40; i++) {
+      lines.push(at(i, "You slash a clay guardian for 20 points of damage."))
+      lines.push(at(i, "You healed Tamsin for 9 hit points by Vampiric Embrace IV."))
+    }
+    const session = play(lines)
+    expect(session.pendingSwingCount()).toBeLessThanOrEqual(8)
+    const row = session.procWindow(null).session.find((proc) => proc.name === "Vampiric Embrace")
+    expect((row?.meleeFires || 0) + (row?.rangedFires || 0) + (row?.unknownSwingFires || 0)).toBe(row?.fires)
+  })
+
+  it("does not count idle stance time as Weapon Affinity combat time", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(6, "You slash a clay guardian for 20 points of damage."),
+      atMin(5, 6, "You assume a Weapon Affinity stance."),
+      atMin(5, 7, "You slash a dune stalker for 20 points of damage."),
+      atMin(5, 12, "You slash a dune stalker for 20 points of damage.")
+    ])
+    const window = session.procWindow(null)
+    expect(window.sessionAffinity.with + window.sessionAffinity.without).toBe(window.sessionCombatMs)
+    expect(window.sessionAffinity.with).toBe(5000)
+    expect(window.sessionCombatMs).toBeLessThan(20000)
+  })
+
+  it("keeps the other view's Weapon Affinity time after a reset", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You assume a Weapon Affinity stance."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(12, "You slash a clay guardian for 20 points of damage.")
+    ])
+    const before = session.procWindow(1)
+    session.resetProcWindow("zone", 1)
+    const after = session.procWindow(1)
+    expect(after.sessionCombatMs).toBe(before.sessionCombatMs)
+    expect(after.sessionAffinity).toEqual(before.sessionAffinity)
+    expect(after.fightAffinity).toEqual(before.fightAffinity)
+    expect(after.zoneAffinity).toEqual({ with: 0, without: 0 })
+  })
+
+  it("tags melee and ranged from the whole second, whatever the line order", () => {
+    const orders = [
+      ["You hit a clay guardian for 18 points of magic damage by Vampiric Embrace IV.", "You slash a clay guardian for 20 points of damage."],
+      ["You slash a clay guardian for 20 points of damage.", "You hit a clay guardian for 18 points of magic damage by Vampiric Embrace IV.", "You shoot a clay guardian for 30 points of damage."],
+      ["You shoot a clay guardian for 30 points of damage.", "You hit a clay guardian for 18 points of magic damage by Vampiric Embrace IV.", "You slash a clay guardian for 20 points of damage."]
+    ]
+    const expectSwing = [
+      { melee: 1, ranged: 0, unknown: 0 },
+      { melee: 0, ranged: 0, unknown: 1 },
+      { melee: 0, ranged: 0, unknown: 1 }
+    ]
+    orders.forEach((bodies, index) => {
+      const session = play([
+        at(0, "You have entered East Commonlands."),
+        at(1, "You begin casting Vampiric Embrace VIII."),
+        ...bodies.map((body) => at(2, body)),
+        at(3, "You say, 'done'")
+      ])
+      const row = session.detail("session").procs.find((proc) => proc.name === "Vampiric Embrace")
+      expect(row?.meleeFires).toBe(expectSwing[index].melee)
+      expect(row?.rangedFires).toBe(expectSwing[index].ranged)
+      expect(row?.unknownSwingFires).toBe(expectSwing[index].unknown)
+    })
+  })
+
+  it("keeps Reset fight after the fight closes", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You hit a clay guardian for 40 points of magic damage by Ember Lash."),
+      at(3, "You hit a clay guardian for 10 points of magic damage by Ember Lash.")
+    ])
+    session.resetProcWindow("fight", 1)
+    session.ingest(parseLog(at(4, "You hit a clay guardian for 11 points of magic damage by Ember Lash.") + "\n"))
+    expect(session.procWindow(1).fight?.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
+    session.ingest(parseLog(atMin(1, 0, "You slash a dune stalker for 20 points of damage.") + "\n"))
+    expect(session.procWindow(1).fight?.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
+  })
+
+  it("reads Weapon Affinity time from a closed fight", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You assume a Weapon Affinity stance."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(6, "You slash a clay guardian for 20 points of damage."),
+      atMin(1, 0, "You slash a dune stalker for 20 points of damage."),
+      atMin(1, 4, "You slash a dune stalker for 20 points of damage.")
+    ])
+    const closed = session.procWindow(1)
+    expect(closed.fightAffinity.with).toBe(4000)
+    expect(closed.fightAffinity.without).toBe(0)
+    const live = session.procWindow(2)
+    expect(live.fightAffinity.with).toBe(4000)
+  })
+
+  it("does not reset a fight when the whole log is selected", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You hit a clay guardian for 40 points of magic damage by Ember Lash.")
+    ])
+    session.resetProcWindow("fight", null)
+    expect(session.procWindow(1).fight).toBeNull()
+    expect(session.detail(1).procs.find((row) => row.name === "Ember Lash")?.fires).toBe(1)
+  })
+
+  it("classifies a Spellblade spell from the stored trigger, not the current invocation", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You begin reciting the spellblade invocation."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(3, "You hit a clay guardian for 40 points of magic damage by Drifting Death."),
+      at(4, "You begin reciting the divine invocation.")
+    ])
+    const row = session.detail("session").procs.find((proc) => proc.name === "Drifting Death")
+    expect(row?.trigger).toBe("Spellblade")
+    expect(row?.sourceType).toBe("invocation")
+  })
+
+  it("names both candidates when a weapon proc is also Spellblade-compatible", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You begin reciting the spellblade invocation."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(3, "You hit a clay guardian for 40 points of magic damage by Firestrike.")
+    ])
+    const row = session.detail("session").procs.find((proc) => proc.name === "Firestrike")
+    expect(row?.sourceType).toBe("weapon")
+    expect(row?.note).toMatch(/Spellblade/)
+    expect(row?.note).toMatch(/weapon proc/)
+    expect(row?.inferred).toBe(true)
+  })
+
+  it("updates zone and session rows when a proc rule is mapped", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You hit a clay guardian for 40 points of magic damage by Made Up Spark.")
+    ])
+    session.setProcRule({ name: "Made Up Spark", sourceType: "weapon", trigger: "Test blade", note: "Mapped for the test." })
+    expect(session.procWindow(null).zone.find((row) => row.name === "Made Up Spark")?.sourceType).toBe("weapon")
+    expect(session.procWindow(null).session.find((row) => row.name === "Made Up Spark")?.sourceType).toBe("weapon")
+  })
+
+  it("splits exaltation counts across Weapon Affinity", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "Your Bone Wand (Exaltation) feels alive with power."),
+      at(3, "You assume a Weapon Affinity stance."),
+      at(4, "Your Bone Wand (Exaltation) feels alive with power.")
+    ])
+    const row = session.procWindow(null).session.find((proc) => proc.name === "Bone Wand")
+    expect(row?.affinityWithoutFires).toBe(1)
+    expect(row?.affinityWithFires).toBe(1)
+  })
+
+  it("does not treat an area message as a zone-in", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You slash a clay guardian for 20 points of damage."),
+      at(2, "You hit a clay guardian for 40 points of magic damage by Ember Lash."),
+      at(3, "You have entered an Arena (PvP) area."),
+      at(4, "You slash a clay guardian for 20 points of damage."),
+      at(5, "You hit a clay guardian for 10 points of magic damage by Ember Lash.")
+    ])
+    expect(session.procWindow(null).zone.find((row) => row.name === "Ember Lash")?.fires).toBe(2)
+  })
+
+  it("keeps Weapon Affinity across a zone-in and a death", () => {
+    const session = play([
+      at(0, "You have entered East Commonlands."),
+      at(1, "You assume a Weapon Affinity stance."),
+      at(2, "You slash a clay guardian for 20 points of damage."),
+      at(4, "You have entered West Freeport."),
+      at(5, "You slash a rat for 10 points of damage."),
+      at(6, "You hit a rat for 12 points of magic damage by Ember Lash."),
+      at(7, "You have been slain by a rat!"),
+      at(8, "You slash a rat for 10 points of damage."),
+      at(9, "You hit a rat for 12 points of magic damage by Ember Lash.")
+    ])
+    const row = session.procWindow(null).session.find((proc) => proc.name === "Ember Lash")
+    expect(row?.affinityWithFires).toBe(2)
+    expect(row?.affinityWithoutFires).toBe(0)
   })
 })

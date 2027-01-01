@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld("lorekeeper", {
   onAlerts: (cb: (pulse: unknown) => void) => listen("alerts", cb),
   setMainDrawing: (drawing: boolean) => ipcRenderer.send("main-drawing", drawing),
   needDetail: (need: unknown) => ipcRenderer.send("detail-need", need),
+  needProc: (need: unknown) => ipcRenderer.send("proc-need", need),
   createAlertFromLine: (line: string) => ipcRenderer.invoke(ALERT_FROM_LINE_CHANNEL, line),
   openFeedback: (url: unknown) => ipcRenderer.invoke("open-feedback", url),
   system: {

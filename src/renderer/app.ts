@@ -26,8 +26,8 @@ import { formatDuration, formatNumber, formatXp, normalizeItemName } from "../sh
 import { createReportGuard } from "../shared/reportGuard"
 import type { SystemInfo } from "../shared/feedback"
 import { DEFAULT_LOG_DIR, type Command, type CommandAck, type Snapshot } from "../shared/view"
-import { decodeSnapshotWire, isSnapshotWire, type DetailNeed, type WireHold } from "../shared/snapshotWire"
-import { pageIsHidden, snapshotPaintKey } from "./paintSkip"
+import { decodeSnapshotWire, isSnapshotWire, type DetailNeed, type ProcNeed, type WireHold } from "../shared/snapshotWire"
+import { chromeKey, pageIsHidden, snapshotPaintKey } from "./paintSkip"
 import {
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
@@ -146,6 +146,8 @@ let paintFull = true
 let wireHold: Partial<WireHold> = {}
 /** What the main process was last told. Undefined until the first paint, so a reload tells it again. */
 let toldDetail: DetailNeed | undefined
+let toldProc: ProcNeed | undefined
+let lastChrome = ""
 let overlayOpacityEngaged = false
 let tipLog = ""
 let pointerDrag = false
@@ -246,9 +248,15 @@ function noteMainDrawing() {
 /** Only Breakdown reads the combat log lines, and only one log at a time. */
 function noteDetailNeed() {
   const need = tab === "breakdown" ? breakdownScope : null
-  if (need === toldDetail) return
-  toldDetail = need
-  api?.needDetail?.(need)
+  if (need !== toldDetail) {
+    toldDetail = need
+    api?.needDetail?.(need)
+  }
+  const proc = tab === "procs" ? procScope : null
+  if (proc !== toldProc) {
+    toldProc = proc
+    api?.needProc?.(proc)
+  }
 }
 
 api?.onSnapshot((payload) => {
@@ -476,7 +484,7 @@ function render(fromSnapshot = false) {
   const caret = caretOf(active)
   document.documentElement.dataset.theme = snap?.theme || "dark"
   rendering = true
-  if (fromSnapshot && !paintFull && tab === "procs" && paintedTab === "procs" && snap && document.getElementById("proc-window")) {
+  if (fromSnapshot && !paintFull && tab === "procs" && paintedTab === "procs" && snap && document.getElementById("proc-window") && chromeKey(snap) === lastChrome) {
     patchProcWindow(snap)
   } else {
     paintShell(root)
@@ -485,6 +493,7 @@ function render(fromSnapshot = false) {
   restoreScroll(root, kept)
   paintedTab = tab
   lastPaintKey = snap ? snapshotPaintKey(snap, tab, { breakdownScope, lineFilter, procScope }) : ""
+  lastChrome = snap ? chromeKey(snap) : ""
   if (tab === "spawns") tickCrawlElapsed()
   paintFull = false
   lastView.set(sectionOf(tab).id, tab)
@@ -1224,21 +1233,36 @@ function askAlert(line: string) {
   else send({ type: "create-alert-from-line", line })
 }
 
+function procCombatMs(s: Snapshot, viewingZone: boolean, viewingRun: boolean): number {
+  if (viewingZone) return s.procWindow?.zoneCombatMs ?? 0
+  if (viewingRun) return s.procWindow?.sessionCombatMs ?? 0
+  if (s.procWindow?.fight) return s.procWindow.fightCombatMs ?? 0
+  return s.meter.duration
+}
+
+function withProcPpm(rows: ProcRow[], combatMs: number): ProcRow[] {
+  const minutes = combatMs / 60000
+  return rows.map((row) => ({ ...row, ppm: minutes > 0 ? row.fires / minutes : 0 }))
+}
+
 function procs(s: Snapshot): HTMLElement {
   if (!s.logPath) return emptyLog(s)
   const wrap = el("div", "stack")
-  wrap.append(procScopeBar())
+  wrap.id = "proc-window"
+  wrap.append(procScopeBar(s))
   const viewingZone = procScope === "zone"
   const viewingRun = procScope === "session"
   const viewingSession = !viewingZone && !viewingRun && s.selected === "session"
   const windowRows = s.procWindow
-  const all = viewingZone ? (windowRows?.zone ?? []) : viewingRun ? (windowRows?.session ?? []) : (windowRows?.fight ?? (viewingSession ? s.logProcs : s.meter.procs))
+  const combatMs = procCombatMs(s, viewingZone, viewingRun)
+  const raw = viewingZone ? (windowRows?.zone ?? []) : viewingRun ? (windowRows?.session ?? []) : (windowRows?.fight ?? (viewingSession ? s.logProcs : s.meter.procs))
+  const all = withProcPpm(raw, combatMs)
   const groups = groupProcsByOwner(all)
   const sources = groups.length === 1 ? "1 character" : `${groups.length} characters`
   if (viewingZone) {
     wrap.append(el("p", "faint", "Since the last zone-in. Rates use combat time in this zone only, so time between fights does not lower them."))
   } else if (viewingRun) {
-    wrap.append(el("p", "faint", "Since app start or last reset. Rates use combat time only, so time between fights does not lower them."))
+    wrap.append(el("p", "faint", "Since app start or last reset. The log read at launch is not counted. Rates use combat time only, so time between fights does not lower them."))
   } else {
     wrap.append(el("p", "faint", viewingSession
       ? `${all.length} procs from ${sources} in the whole log. Click a proc to see what it did.`
@@ -1261,7 +1285,6 @@ function procs(s: Snapshot): HTMLElement {
   const spells = spellResistCard(s.meter.spells, all, viewingSession || viewingZone || viewingRun)
   if (spells) wrap.append(spells)
   for (const group of groups) wrap.append(procGroupCard(group, s, affinity))
-  wrap.id = "proc-window"
   return wrap
 }
 
@@ -1272,7 +1295,7 @@ function affinityCard(affinity: { with: number; without: number } | undefined): 
   const withMs = affinity?.with ?? 0
   const withoutMs = affinity?.without ?? 0
   card.append(el("p", "faint", `Combat time with Weapon Affinity: ${formatAffinityTime(withMs)}. Without: ${formatAffinityTime(withoutMs)}. Each PPM uses only the combat time in that state.`))
-  card.append(el("p", "faint", "Weapon Affinity activate and fade wording is unverified. See the proc notes."))
+  card.append(el("p", "faint", "Unverified: Weapon Affinity is read from “You assume a/an Weapon Affinity stance.” The repo has no sample-log line for that stance and no fade line. The stance is treated as ending only when a different stance is assumed. Zoning and death are assumed not to end it. Time before the first stance line is counted as without, because the stance is unknown."))
   return card
 }
 
@@ -1294,10 +1317,31 @@ function affinityText(fires: number, ppm: number, ms: number): string {
 function patchProcWindow(s: Snapshot) {
   const current = document.getElementById("proc-window")
   if (!current) return
-  current.replaceWith(procs(s))
+  const next = procs(s)
+  const open = new Set([...current.querySelectorAll<HTMLDetailsElement>("details[open]")].map((node) => node.dataset.proc || node.dataset.fold || ""))
+  for (const node of next.querySelectorAll<HTMLDetailsElement>("details")) {
+    const key = node.dataset.proc || node.dataset.fold || ""
+    if (key && open.has(key)) node.open = true
+  }
+  const before = [...current.querySelectorAll<HTMLElement>("[data-proc]")]
+  const after = [...next.querySelectorAll<HTMLElement>("[data-proc]")]
+  if (before.length && before.length === after.length && before.every((node, index) => node.dataset.proc === after[index].dataset.proc)) {
+    for (let index = 0; index < before.length; index++) {
+      const row = before[index]
+      const fresh = after[index]
+      const wasOpen = row.hasAttribute("open")
+      row.innerHTML = fresh.innerHTML
+      if (wasOpen) row.setAttribute("open", "")
+    }
+    const affinity = current.querySelector("#proc-affinity")
+    const nextAffinity = next.querySelector("#proc-affinity")
+    if (affinity && nextAffinity) affinity.innerHTML = nextAffinity.innerHTML
+    if (current.innerHTML === next.innerHTML) return
+  }
+  current.replaceWith(next)
 }
 
-function procScopeBar(): HTMLElement {
+function procScopeBar(s?: Snapshot): HTMLElement {
   const bar = el("div", "spread proc-scope")
   const views = el("div", "row filters")
   views.append(procScopeButton("Current fight", "fight"))
@@ -1307,7 +1351,11 @@ function procScopeBar(): HTMLElement {
     send({ type: "reset-proc-window", view: procScope })
   }, "ghost")
   reset.id = "proc-reset"
-  const hint = procScope === "zone" ? "Reset Zone totals" : procScope === "session" ? "Reset Session totals" : "Reset fight totals"
+  const fightReset = procScope !== "fight" || (s ? typeof s.selected === "number" : true)
+  reset.disabled = !fightReset
+  const hint = !fightReset
+    ? "Reset fight needs a selected fight"
+    : procScope === "zone" ? "Reset Zone totals" : procScope === "session" ? "Reset Session totals" : "Reset fight totals"
   reset.title = hint
   reset.setAttribute("aria-label", hint)
   bar.append(views, reset)
@@ -1353,8 +1401,8 @@ function procRow(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { with
   const name = el("span", "proc-name", proc.name)
   summary.append(name)
   const tags = el("span", "proc-tags")
-  tags.append(tag(procClassLabel(proc.sourceType, proc.name, s.invocation), proc.sourceType === "unclassified" ? "warn" : "good"))
-  tags.append(tag(swingLabel(proc.swing), proc.swing === "unknown" || !proc.swing ? "warn" : "good"))
+  tags.append(tag(procClassLabel(proc.sourceType, proc.name, proc.trigger), proc.sourceType === "unclassified" ? "warn" : "good"))
+  tags.append(tag(swingLabel(proc.swing), "warn"))
   if (proc.effect) tags.append(tag(proc.effect, "good"))
   if (proc.inferred) tags.append(tag("Inferred", "warn"))
   summary.append(tags)
@@ -1380,10 +1428,16 @@ function procDetail(group: ProcGroup, proc: ProcRow, s: Snapshot, affinity?: { w
     stats.append(cell)
   }
   stat("Procced", proc.fires ? `${timesText(proc.fires)} · ${proc.ppm.toFixed(1)} / min` : timesText(proc.count))
-  const withPpm = affinityPpm(proc.affinityWithFires || 0, affinity?.with ?? 0)
-  const withoutPpm = affinityPpm(proc.affinityWithoutFires || 0, affinity?.without ?? 0)
-  stat("With Weapon Affinity", affinityText(proc.affinityWithFires || 0, withPpm, affinity?.with ?? 0))
-  stat("Without Weapon Affinity", affinityText(proc.affinityWithoutFires || 0, withoutPpm, affinity?.without ?? 0))
+  const tracked = (proc.affinityWithFires || 0) + (proc.affinityWithoutFires || 0)
+  if (!tracked && (proc.count || proc.fires)) {
+    stat("With Weapon Affinity", "Not tracked")
+    stat("Without Weapon Affinity", "Not tracked")
+  } else {
+    const withPpm = affinityPpm(proc.affinityWithFires || 0, affinity?.with ?? 0)
+    const withoutPpm = affinityPpm(proc.affinityWithoutFires || 0, affinity?.without ?? 0)
+    stat("With Weapon Affinity", affinityText(proc.affinityWithFires || 0, withPpm, affinity?.with ?? 0))
+    stat("Without Weapon Affinity", affinityText(proc.affinityWithoutFires || 0, withoutPpm, affinity?.without ?? 0))
+  }
   stat("Trigger", swingLabel(proc.swing))
   stat("Landed", formatNumber(proc.hits))
   stat("Resisted", group.ownerKind === "pet" && proc.resists === 0 ? "Not tracked" : formatNumber(proc.resists))
@@ -3098,6 +3152,7 @@ declare global {
       onAlerts?: (cb: (pulse: Pick<Snapshot, "alertTick" | "alertQueue" | "speech">) => void) => void
       setMainDrawing?: (drawing: boolean) => void
       needDetail?: (need: DetailNeed) => void
+      needProc?: (need: ProcNeed) => void
       createAlertFromLine?: (line: string) => Promise<CommandAck>
       lookupItem?: (name: string) => Promise<ItemNote | null>
       openFeedback?: (url: string) => Promise<boolean>

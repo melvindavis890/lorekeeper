@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Host } from "../src/main/host"
 import { invalidateLogList, listLogFiles } from "../src/main/logList"
 import { LOG_SCAN_MS } from "../src/main/publishPace"
-import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed } from "../src/shared/snapshotWire"
+import { decodeSnapshotWire, encodeSnapshotWire, isSnapshotWire, SnapshotFeed, type DetailNeed, type ProcNeed } from "../src/shared/snapshotWire"
 import type { Command, Snapshot } from "../src/shared/view"
 
 const ROOT = path.join(__dirname, "..")
@@ -16,6 +16,7 @@ let deliver: (payload: unknown) => void
 let open: Host | null = null
 let opened = 0
 let need: DetailNeed = null
+let procNeed: ProcNeed = null
 let feed = new SnapshotFeed()
 
 type Inner = {
@@ -29,7 +30,7 @@ const inner = (host: Host) => host as unknown as Inner
 
 /** Sends what the main process sends: a full snapshot, or a live tick that leaves out what did not change. */
 function send(host: Host, force = false) {
-  const payload = feed.next(host.snapshot(), host, need, force)
+  const payload = feed.next(host.snapshot(), host, need, force, procNeed)
   deliver(structuredClone(payload))
   return payload
 }
@@ -71,6 +72,10 @@ beforeAll(async () => {
     },
     needDetail: (next) => {
       need = next
+      if (open) send(open)
+    },
+    needProc: (next) => {
+      procNeed = next
       if (open) send(open)
     }
   }
@@ -170,6 +175,26 @@ describe("live ticks keep the open tab current", () => {
     document.getSelection()?.removeAllRanges()
     document.dispatchEvent(new Event("selectionchange"))
     expect(document.getElementById("main")?.textContent).toContain("Renamed while selected")
+  })
+
+  it("redraws the Procs sidebar when stance changes, and patches proc rows in place", async () => {
+    const host = await start([
+      `${at(0)} You have entered East Commonlands.`,
+      `${at(1)} You slash a rat for 40 points of damage.`,
+      `${at(2)} You hit a rat for 20 points of magic damage by Ember Lash.`
+    ])
+    show("procs")
+    send(host, true)
+    expect(document.querySelector("[data-proc]")).toBeTruthy()
+    inner(host).ingestLine(`${at(3)} You assume a Defensive stance.`, true)
+    send(host)
+    expect(document.getElementById("app")?.textContent).toContain("Defensive")
+    const row = document.querySelector("[data-proc]")
+    inner(host).ingestLine(`${at(4)} You hit a rat for 21 points of magic damage by Ember Lash.`, true)
+    send(host)
+    expect(document.getElementById("main")?.textContent).toContain("× 2")
+    expect(document.getElementById("main")?.textContent).toContain("Ember Lash")
+    expect(row).toBeTruthy()
   })
 
   it("sends a combat log only while Breakdown shows it", async () => {

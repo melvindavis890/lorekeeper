@@ -443,6 +443,7 @@ export class Host {
     this.timers = this.makeTimers()
     this.spawns = this.makeSpawns()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.pauseSessionWindow()
     this.bindSessionLookups()
     this.patches = new PatchBook(path.join(opts.userData, "patches.json"))
     this.overrideInventory = opts.inventoryPath || null
@@ -757,7 +758,8 @@ export class Host {
         break
       case "reset-proc-window": {
         const view = cmd.view === "zone" || cmd.view === "session" ? cmd.view : "fight"
-        this.session.resetProcWindow(view, this.procWindowFightId())
+        const fightId = view === "fight" ? this.procWindowFightId() : null
+        if (view !== "fight" || fightId != null) this.session.resetProcWindow(view, fightId)
         persist = false
         break
       }
@@ -1397,6 +1399,7 @@ export class Host {
     this.book.load(this.settings.observed)
     this.timers = this.makeTimers()
     this.session = new Session(this.character, this.mergedRules(), this.links, this.catalog.notProcs)
+    this.session.pauseSessionWindow()
     if (this.settings.fightEdits.old?.length) this.session.traceOldFights()
     this.bindSessionLookups()
     this.reincarnationNoticeDismissed = false
@@ -1824,7 +1827,10 @@ export class Host {
       // Lines that arrived during this read queue a tail read. Older history still has to load.
       const willHistory = (!queued || queued === "tail") && historyFrom > 0 && gen === this.historyGen && this.settings.history !== "40mb"
       // Older history names the zone of the first lines, so a live read must not settle it while that loads.
-      if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) this.progressionBook.sealLeading()
+      if (!willHistory && !this.historyLoading && !this.historyRetry && !this.firstRead) {
+        this.progressionBook.sealLeading()
+        this.session.beginLiveProcWindow()
+      }
       this.spawns.reconcileCrawl(this.session.zone)
       // History can still hold a same-second twin. Migrating now would save the tail key alone.
       if (done && first && !willHistory) this.moveFightEdits(true)
@@ -1958,6 +1964,7 @@ export class Host {
       if (this.historyFarm === farm) this.historyFarm = null
       if (gen === this.historyGen) {
         this.historyLoading = false
+        this.session.beginLiveProcWindow()
         this.finishHistory()
         this.publish()
       }

@@ -174,6 +174,7 @@ export interface Snapshot {
     fight: ProcRow[] | null
     zoneCombatMs: number
     sessionCombatMs: number
+    fightCombatMs: number
     zoneAffinity: { with: number; without: number }
     sessionAffinity: { with: number; without: number }
     fightAffinity: { with: number; without: number }

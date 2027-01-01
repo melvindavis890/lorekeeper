@@ -14,8 +14,8 @@ export function swingFromSecond(sawMelee: boolean, sawArrow: boolean): ProcSwing
 }
 
 export function swingLabel(swing: ProcSwing | "mixed" | undefined): string {
-  if (swing === "melee") return "Melee"
-  if (swing === "ranged") return "Ranged"
-  if (swing === "mixed") return "Melee and ranged"
+  if (swing === "melee") return "Melee, inferred from the same second"
+  if (swing === "ranged") return "Ranged, inferred from the same second"
+  if (swing === "mixed") return "Melee and ranged, inferred from the same second"
   return "Trigger unknown"
 }

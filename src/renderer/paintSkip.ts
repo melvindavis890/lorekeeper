@@ -14,7 +14,7 @@ function tellStamp(view: Snapshot["tells"] | undefined): string {
   return [messages.length, first?.id ?? "", first?.t ?? "", last?.id ?? "", last?.t ?? "", last?.message ?? "", view.threads.length].join("|")
 }
 
-function chromeKey(snap: Snapshot): string {
+export function chromeKey(snap: Snapshot): string {
   return [
     snap.theme,
     snap.character,
